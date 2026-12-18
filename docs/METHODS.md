@@ -1,0 +1,51 @@
+# Methods and scope · 0.1.0
+
+## Before importing
+
+METIR begins with processed features. Inspect extraction and integration in MZmine. Review solvent blanks, carryover, pooled QC variation, batch drift, missingness and technical replicates before inferential analysis. Remove technical controls from the biological matrix or use a design that models them elsewhere. Confirm biological independence. The app does not perform QC drift correction, batch adjustment or repeated-measures inference.
+
+Feature keys are the pair of polarity and original aligned row ID. Keep leading zeros consistent. Review unmatched IDs in Study. Never merge by rounded m/z, RT alone, SIRIUS internal ID, scan number or a plotting index. Validate the first few joins manually. The app keeps one aligned row per key. A changed alignment requires a new study.
+
+## ASCA+ and imported selections
+
+An imported selection requires `feature_id`, with optional `effect`, `loading`, `contribution` in percent and `section`. Use one row per feature and effect. A saved notebook can contain multiple occurrences of a feature. Confirm each figure with an informative effect name. Separate comparisons need distinct names. Numeric labels from saved tables are suggestions. Neither sign nor magnitude is imputed from images.
+
+A local fit uses **all aligned features** in the selected polarity and complete, non-negative areas. The app computes log₂(1 + area), column centers and optionally scales each varying feature by its sample standard deviation. Constant features receive zero weight. For one or two categorical factors it uses sum-to-zero coding, with the interaction in the two-factor fit. Empty cells, confounding and fewer than two residual degrees of freedom stop the fit. Use the same transformations and design as a previous analysis before comparing it with this implementation.
+
+- Let X be the design matrix and Y the processed matrix. For term j, the fitted effect is Xⱼ Bⱼ using coefficients from the full least-squares model. The first right singular vector is the PC1 loading. Its largest absolute entry is oriented positive. Samples show the effect plus full-model residual projected onto this loading.
+- Each contribution is the feature’s squared column norm within that fitted effect, divided by total fitted effect energy. PC1 variance uses the first squared singular value divided by the same denominator. A single binary factor generally gives rank one. A 100% effect PC1 can therefore coexist with little total explained variation.
+- Partial SS / total uses the increase in residual sum of squares when that term’s columns are removed from the full design, divided by total centered SS. Other columns remain, including the interaction. This tests a sum-coded average effect conditional on those columns. For unbalanced designs, partial shares can overlap and need not sum to 100%.
+- Pseudo-F divides the incremental SS per removed column by residual SS per residual degree of freedom. Freedman–Lane permutations preserve the reduced fit and permute rows of its residuals. The Monte Carlo p value is (1 + exceedances) / (1 + permutations). Seed 82 is fixed. With 199 permutations the smallest p is 0.005. BH adjustment covers the fitted terms within one polarity. Exchangeable errors are required. These tests are approximate with nuisance covariates.
+- Feature ranking is descriptive. Component signs can reverse. To understand direction inspect the group distributions or prespecified contrasts. A signal can represent an adduct, isotope, fragment or contaminant.
+
+## Exploratory statistics
+
+The Statistics tab uses an independent preprocessing path and does not change ASCA+. Complete-only removes columns containing missing values and retains zero. Half-minimum treats zeros as missing, removes features above 20% missingness, and fills remaining missing values with half the minimum observed value per feature. This assumption can bias results. Repeat with alternative choices.
+
+Optional total-area normalization rescales each retained sample to the median total area. It assumes total signal is a reasonable scale factor. Check sensitivity to dominant ions. All subsequent statistics use log₂(1 + area).
+
+- PCA centers columns and optionally divides by sample standard deviation. Scores come from a thin SVD. Labels only color the samples.
+- The volcano x-axis is comparison minus reference mean on the log scale. It corresponds to a ratio of geometric means with a pseudocount. Independent two-sided Welch tests use the chosen two groups only, without adjustment for other factors. BH covers all retained varying features in that comparison and polarity. Untestable constant pairs count as p = 1 for adjustment and have empty p and q cells in the CSV.
+- The heatmap uses up to 25 features with the lowest raw p values. Rows use sample z scores and average-linkage Euclidean clustering. Columns are grouped by metadata. This is a selected view of the same observations and cannot validate the contrast independently.
+
+## Molecular review
+
+For MGF the join field is `FEATURE_ID`. Missing tags are skipped and counted. All matching blocks are retained. The tool checks explicit contradictory charges, but a missing charge requires manual verification. The handoff checklist suggests Orbitrap, 15 ppm **MS²** tolerance, all available databases and spectral matching. Confirm the adduct lists and polarity with the acquisition method. Halide adducts conventionally add chloride or bromide in negative mode. Verify ambiguous signs and water losses with the operator.
+
+Use `mappingFeatureId` in SIRIUS exports and check for generated fallback IDs. A top structure can correspond to a different formula from the first formula hit. A reported structure rank takes precedence. Without rank, comparable CSI:FingerID scores are sorted highest first. Ties and incomplete orders require review. The first displayed candidate in these cases is a preview. The CSV exports the current choice. The project keeps alternatives.
+
+Chemical groups use compatible CANOPUS results first, then available NPClassifier classes that pass basic checks, then an imported or locally matched family. CANOPUS predictions are imported from SIRIUS. NPClassifier is a published model for natural products. METIR queries its GNPS service on explicit request. Structural checks flag two obvious class conflicts and cannot validate predictions. Some model names differ across ontologies. Per-feature counts may overcount molecules and combine taxonomies. Use the CSV for source-specific analysis.
+
+The local reference panel contains 18 examples with contextual prompts. It is not a classifier or a validated rat plasma reference database. A full key match can support the name of a proposed structure. A connectivity block alone cannot resolve stereochemistry. A library analog is weaker evidence than an exact spectral hit. Require independent retention time and MS² agreement with a reference standard before claiming a confirmed identification. Check diet, exposure, anticoagulants, blanks and species-specific evidence before interpreting a biological role.
+
+## References
+
+- [SIRIUS 6 file formats and summary semantics](https://v6.docs.sirius-ms.io/io/)
+- [Dührkop et al. · CANOPUS, Nature Biotechnology](https://doi.org/10.1038/s41587-020-0740-8)
+- [Kim et al. · NPClassifier, Journal of Natural Products](https://doi.org/10.1021/acs.jnatprod.1c00399)
+- [Djoumbou Feunang et al. · ClassyFire](https://doi.org/10.1186/s13321-016-0174-y)
+- [Thiel et al. · ASCA+ for unbalanced designs](https://doi.org/10.1002/cem.2895)
+- [Winkler et al. · Permutation inference for the general linear model](https://doi.org/10.1016/j.neuroimage.2014.01.060)
+- [Sumner et al. · Minimum reporting standards for chemical analysis](https://doi.org/10.1007/s11306-007-0082-2)
+- [PubChem PUG REST](https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest) · [KEGG REST](https://www.kegg.jp/kegg/rest/keggapi.html) · [GNPS NPClassifier](https://npclassifier.gnps2.org/)
+
