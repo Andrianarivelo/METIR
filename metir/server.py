@@ -55,6 +55,10 @@ def dispatch(path, data):
     if path == "/api/search":
         return chem.search(data["query"])
     p = data["project"]
+    if path == "/api/block-pca":
+        from .study_pca import block_scores
+
+        return block_scores(p, data["mode"], data["keys"], data.get("factor", ""))
     if path == "/api/explore":
         from .stats import explore
 

@@ -17,6 +17,7 @@
 <li><a href="#fit-asca">Fit ASCA+</a></li>
 <li><a href="#compare-two-groups">Compare two groups</a></li>
 <li><a href="#investigate-a-difference">Investigate a difference</a></li>
+<li><a href="#compare-molecular-blocks">Compare molecular blocks</a></li>
 <li><a href="#inspect-saved-evidence">Inspect saved evidence</a></li>
 <li><a href="#search-and-identify">Search and identify</a></li>
 <li><a href="#inspect-spectra">Inspect spectra</a></li>
@@ -29,14 +30,14 @@
 </div>
 </nav></aside><main><h1 id="metir-studio-field-guide">METIR Studio field guide</h1>
 <p>Work from a measured ion to a hypothesis you can check. The examples below use <strong>simulated data</strong>. You can try the complete workflow without opening a private study.</p>
-<p><strong>New here?</strong> Follow <a href="#your-first-session">your first session</a>. For a specific task, jump to <a href="#process-injections">injections</a>, <a href="#import-an-alignment">aligned tables</a>, <a href="#edit-metadata">metadata</a>, <a href="#check-data-quality">QC</a>, <a href="#fit-asca">ASCA+</a>, <a href="#inspect-spectra">spectra</a>, <a href="#style-a-plot">plot styling</a> or <a href="#assemble-a-figure">multi-panel figures</a>.</p>
+<p><strong>New here?</strong> Follow <a href="#your-first-session">your first session</a>. For a specific task, jump to <a href="#process-injections">injections</a>, <a href="#import-an-alignment">aligned tables</a>, <a href="#edit-metadata">metadata</a>, <a href="#check-data-quality">QC</a>, <a href="#fit-asca">ASCA+</a>, <a href="#compare-molecular-blocks">molecular blocks</a>, <a href="#inspect-spectra">spectra</a>, <a href="#style-a-plot">plot styling</a> or <a href="#assemble-a-figure">multi-panel figures</a>.</p>
 <blockquote>
-<p>The figure editor, spectrum viewer and additional formats are in the current source. The 0.2.0 installers predate these additions. For offline help choose <strong>Guide → Illustrated manual</strong> in the updated app.</p>
+<p>METIR Studio v0.3.0 includes this searchable guide under <strong>Guide → Illustrated manual</strong>. Use the desktop downloads for your operating system.</p>
 </blockquote>
 <h2 id="your-first-session">Your first session</h2>
 <ol>
-<li>Download the source, extract the folder and open a terminal beside <code>install.py</code>. With Conda installed, run <code>python install.py --conda</code>. With 64-bit Python 3.12 instead, run <code>python install.py</code> on Windows or <code>python3 install.py</code> on macOS and Linux. The installer checks the environment and opens the app.</li>
-<li>On subsequent launches use <strong>Start METIR.cmd</strong> or <strong>Start METIR.command</strong> for the local environment, or run <code>conda activate metir</code> followed by <code>python run_metir.py</code>. In VS Code select the installed interpreter and run <code>run_metir.py</code>.</li>
+<li>Install the desktop app for your computer and launch <strong>METIR Studio</strong>. To install from source instead, download the source, extract the folder and open a terminal beside <code>install.py</code>. With Conda installed, run <code>python install.py --conda</code>. With 64-bit Python 3.12 instead, run <code>python install.py</code> on Windows or <code>python3 install.py</code> on macOS and Linux. The installer checks the environment and opens the app.</li>
+<li>If you installed from source, on subsequent launches use <strong>Start METIR.cmd</strong> or <strong>Start METIR.command</strong> for the local environment, or run <code>conda activate metir</code> followed by <code>python run_metir.py</code>. In VS Code select the installed interpreter and run <code>run_metir.py</code>.</li>
 <li>Look for the <strong>Synthetic demo</strong> badge. Click the project name and choose <strong>Example</strong> to return to the demonstration. Export your work first. <strong>Tour</strong> walks through the current workflow. Use the arrow keys to advance and Esc to return. <strong>Guide</strong> lets you start any chapter.</li>
 <li>Choose <strong>Explore</strong>, <strong>POS</strong>, and type <code>1042</code> in the feature search box. Check the peak area dots on the right. Try <strong>Evidence</strong> inside the feature panel to inspect the proposed structure.</li>
 <li>Choose <strong>Search → Scan offline</strong>. Find <code>1042</code>. Look for L-tryptophan and compare the other candidates before deciding what evidence is missing.</li>
@@ -275,6 +276,47 @@
 </tbody>
 </table>
 <p>The small models train locally. They may be unavailable when too few independent samples or varying features remain. The app explains the reason. Use <strong>View CSV</strong> for all results on a tab. Use the chart’s <strong>CSV</strong> for the displayed subset. See Insights methods and limitations.</p>
+<h2 id="compare-molecular-blocks">Compare molecular blocks</h2>
+<p><img loading="lazy" alt="From the category wheel to a fitted block, original measurements and a custom review" src="guide-blocks.gif" /></p>
+<ol>
+<li>Choose <strong>Blocks → POS</strong> in the synthetic demo. Keep <strong>Welch · Diet · Enriched − Control</strong> and <strong>BH q below</strong> at 0.05. You should see 10 significant features out of 158 tested. In a real study, run <strong>Statistics</strong> or <strong>Insights</strong> first or import a full contrast table under <strong>Evidence</strong>. You can inspect detection alone before fitting a model.</li>
+<li>Start with <strong>Original families</strong>. The chemical labels come from the same CANOPUS, NPClassifier and candidate evidence as <strong>Classes</strong>. Unclassified features remain visible. Choose <strong>My blocks</strong> to include your own groupings.</li>
+<li>Read the wheel clockwise. Each sector has the same width so that small families remain visible. Read the count bars for actual block sizes. The center summarizes up to 12 blocks on the current page. The line above summarizes the entire polarity. Inside each sector the lowest q comes first. Narrow slices may combine several features. Hover to check, or export the CSV to recover the individual IDs and bin numbers.</li>
+<li>Choose <strong>Amino acids</strong>. The demo has 5 significant features among 13. Change the ranking between absolute <strong>Change</strong>, <strong>Significance</strong> and <strong>Detection</strong>. A signed bar shows which group has the larger estimate. Click a feature for its measurements and candidate evidence.</li>
+<li>Check the PCA using <strong>Diet</strong>, then <strong>Sex</strong>. The colors change with the field. The model uses all eligible biological samples and complete, varying features from the block, including those above the q cutoff. It uses processed, retained areas when available, log₂(1 + area) and unit scaling. A two-dimensional plot requires two independent components. Ellipses show two standard deviations of within-group spread. They are descriptive and give no measure of predictive accuracy.</li>
+<li>Scroll to <strong>Original areas</strong>. Inspect the first six ranked features by group. The dots are original measurements on a log₂(1 + area) scale. The box spans the middle 50%, the line marks the median and whiskers stop at observations within 1.5 interquartile ranges. Zeros remain visible. Missing values are omitted. These plots cover all biological groups in the chosen field, regardless of adjustment or contrast.</li>
+<li>Click <strong>Review this block</strong> and select <strong>Detected + significant</strong>. Check candidate identities, group spread, batch, blank and QC behavior. Use <strong>Edit</strong> beside a row or <strong>Edit matching</strong> to apply a review to all matching rows across pages. Check the count before applying.</li>
+<li>Try <strong>Edit blocks</strong>. Paste <code>1042, 1079, 1116</code> and name the block <code>Aromatic amino acids</code>. Choose <strong>Of interest</strong>, enter <code>Check identity against standards</code> and click <strong>Apply</strong>. Alternatively, tick <strong>Fatty acids</strong> and <strong>Glycerolipids</strong> to combine two entire families into <code>Lipids</code>. Each feature belongs to one current block. A new assignment replaces its previous custom assignment. Use <strong>Restore original chemical families</strong> to remove overrides. Original annotations remain intact.</li>
+<li>Return to <strong>Overview</strong>. Use <strong>All features CSV</strong> for the complete audit or <strong>Filtered CSV</strong> on <strong>Review</strong> for a subset. Each chart has its own <strong>Style</strong> and export controls. Save a <code>.metir</code> copy to retain assignments and reasons. Recheck the comparison and cutoffs after reopening. Display filters are temporary.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Ring from outside in</th>
+<th>How to interpret it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detection</td>
+<td>Blue means at least one original positive area and the chosen minimum percentage. A zero or missing area counts against detection. Exclude blanks, QC and excluded samples. Local contrasts use the two named groups. Other views use all biological samples or the imported detection fraction when a matched matrix is unavailable.</td>
+</tr>
+<tr>
+<td>Change</td>
+<td>Mint means higher, peach means lower. Local changes are comparison minus reference on log₂(1 + area). Imported log₂ fold changes follow the saved contrast direction. An effect-only F test gives no direction.</td>
+</tr>
+<tr>
+<td>Significance</td>
+<td>Gold means a valid feature-level BH q strictly below the threshold. Slate means another tested feature. Dark cells with no usable q remain untested. Selecting a family leaves the original multiple-testing correction intact.</td>
+</tr>
+<tr>
+<td>Biological review</td>
+<td>Violet means <strong>Of interest</strong> and pink means <strong>Background</strong>. Unreviewed features remain dark. Set these labels based on the study question and supporting evidence.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Check the evidence source.</strong> Insights uses the fitted area model. Welch uses the two-group test. Imported contrasts can have separate order-adjusted estimates. Descriptive rows and global ASCA+ permutation tests do not establish feature significance. An imported per-feature exploratory F test is available separately. The significance ranking displays −log₁₀ q with a floor at 10⁻³⁰⁰ for plotting. The CSV keeps the original q.</p>
+<p><strong>Counts refer to features.</strong> Several adducts, fragments or isotopes may represent a single compound. Check <strong>Evidence → Ion links</strong> and MS² support before reporting unique molecules. For a formal overrepresentation test of original families, use <strong>Insights → Families</strong>. A block with many hits may simply contain many tested features.</p>
 <h2 id="inspect-saved-evidence">Inspect saved evidence</h2>
 <ol>
 <li>Choose <strong>Import → Jupyter notebook or Gmail .eml</strong>. METIR reads supported saved outputs without running notebook code. In <strong>Figures</strong>, inspect the image and the extracted labels. Zoom in before confirming an effect and its IDs. Correct overlapping or ambiguous labels from the original table.</li>
@@ -382,8 +424,8 @@
 </thead>
 <tbody>
 <tr>
-<td>Style or Browse spectra is missing</td>
-<td>The v0.2.0 binaries predate these tools. Launch the updated source checkout.</td>
+<td>Blocks, Style or Browse spectra is missing</td>
+<td>Install METIR Studio v0.3.0 or later and reopen the project.</td>
 </tr>
 <tr>
 <td>An injection has no peaks</td>

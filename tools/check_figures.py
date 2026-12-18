@@ -458,7 +458,7 @@ def check(page, shots):
     assert "Inspect spectra" in viewer.locator("nav a:visible").all_text_contents()
     search.fill("")
     images = viewer.locator("main img")
-    assert images.count() == 11
+    assert images.count() == 12
     for i in range(images.count()):
         image = images.nth(i)
         image.scroll_into_view_if_needed()

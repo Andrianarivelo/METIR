@@ -121,7 +121,11 @@ def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False):
                 """document.querySelector("#ref-detail")?.textContent.includes("L-tryptophan")
                && document.querySelector('nav [data-act="go-insights"]')""",
                 'document.querySelector("#ins-run")',
-                'document.querySelector("#ins-plot svg") && p.insights.POS.rows.length === 158',
+                """document.querySelector("#ins-plot svg") && p.insights.POS.rows.length === 158
+                && document.querySelector('nav [data-act="go-blocks"]')""",
+                """document.querySelector("#blk-wheel svg") && document.querySelector("#blk-summary svg")
+                && document.querySelector('[data-blktab="Inside a block"]')""",
+                'document.querySelector("#blk-pca svg") && document.querySelector("#blk-rank svg") && !!document.querySelector("#blk-boxes svg")',
             ]
         )
         current = next(steps)
@@ -139,7 +143,7 @@ def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False):
                 current = next(steps, None)
                 if current is None:
                     print(
-                        "[OK] Desktop: offline lookup and 158-feature Insights plot",
+                        "[OK] Desktop: offline lookup, 158-feature Insights, molecular blocks, PCA and area plots",
                         flush=True,
                     )
                     app.exit(0)

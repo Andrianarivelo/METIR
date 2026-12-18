@@ -6,31 +6,31 @@ Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a P
 
 ## Start here
 
-**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
+**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
 
-> **New on `main`** — To use the figure editor, expanded file readers, spectrum viewer and offline manual, [download the current source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and [install with Conda or Python](#install-from-source). These additions are newer than the v0.2.0 installers below.
+> **Molecular blocks and the figure editor** are included starting with v0.3.0. If your installation is older, [download the current source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and [install with Conda](#install-with-conda) or update using the latest installer.
 
-**[METIR Studio v0.2.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.2.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
+**[Latest METIR Studio release](https://github.com/Andrianarivelo/METIR/releases/latest)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
 
 | Platform | Download | How to install |
 | --- | --- | --- |
-| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/METIR-Windows-x64-Setup.exe) · 275 MB | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
-| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/METIR-macOS-arm64.dmg) · 307 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
-| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/METIR-macOS-x86_64.dmg) · 326 MB | Drag **METIR** into **Applications** and eject the image. |
-| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/METIR-Linux-amd64.deb) · 368 MB | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
-| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/METIR-Linux-x86_64.tar.gz) · 348 MB | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
+| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Windows-x64-Setup.exe) | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
+| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-arm64.dmg) | Open the image, drag **METIR** into **Applications** and eject the image. |
+| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-x86_64.dmg) | Drag **METIR** into **Applications** and eject the image. |
+| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-amd64.deb) | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
+| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-x86_64.tar.gz) | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
 
 On a Mac, check **Apple menu → About This Mac**. An M-series chip uses the Apple silicon download. Both Mac builds were tested on macOS 15.
 
 Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple notarization. If your system blocks a download, use the [Conda instructions](#install-with-conda).
 
-[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/runs/50370083249)
+[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/workflows/release.yml)
 
 **First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
 
 ### Install from source
 
-For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For a reproducible installation of the previous release, use the [v0.2.0 source](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.2.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
+For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For a specific release, use the corresponding source ZIP on the [releases page](https://github.com/Andrianarivelo/METIR/releases). Open a terminal in the folder containing `install.py` and `environment.yml`.
 
 Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
@@ -92,6 +92,12 @@ The Windows desktop uses software compositing for web content to avoid flashing 
 
 ## Try the new tools
 
+### Find the features driving each molecular block
+
+Open **Blocks** in the synthetic study and select **Amino acids**. Five of its 13 tested features meet the default BH q cutoff. Inspect the direction of change, sample PCA and individual measurements. Use **Edit blocks** to group families or paste IDs, then record why you consider a feature biologically interesting or background. [Follow the walkthrough](docs/MANUAL.md#compare-molecular-blocks).
+
+![Comparing molecular families, inspecting PCA and individual measurements, then assigning a custom block](metir/static/guide-blocks.gif)
+
 ### Prepare a figure with its data
 
 In **Explore**, click **Style** below a plot. Choose a palette, adjust text and markers, edit a label or set heatmap limits. **Copy style** transfers the appearance to another panel. **Add to board** lets you arrange up to eight charts from different pages of the same study.
@@ -108,7 +114,7 @@ Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** incl
 
 ### Explore the synthetic study
 
-Open the **synthetic demo** in POS mode. Choose **Tour** for the 18-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
+Open the **synthetic demo** in POS mode. Choose **Tour** for the 19-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
 
 ![A 42-second walkthrough of metadata presets, offline ChEBI scanning, effect intervals, score associations and neural views](docs/discovery.gif)
 
@@ -123,7 +129,7 @@ Open the **synthetic demo** in POS mode. Choose **Tour** for the 18-step walkthr
 | Which samples deserve another look? | Select a point in **Neural map**. Inspect the ions with the largest reconstruction errors. Check the original traces before excluding samples. |
 | Is apparent separation stronger than chance? | **Prediction** compares held-out classifier scores against 39 full refits with shuffled labels. Check for confounding and use independent validation. The synthetic study deliberately has strong separation. |
 
-Charts on `main` export to SVG, PNG, vector PDF and plotted CSV. **View CSV** exports all results for the current Insights tab. **Matches CSV** exports the current filtered scan across all pages. **Export → HTML report** includes the last comparison and pinned hypotheses. The desktop saves pins separately from SIRIUS candidates.
+Charts export to SVG, PNG, vector PDF and plotted CSV. **View CSV** exports all results for the current Insights tab. **Matches CSV** exports the current filtered scan across all pages. **Export → HTML report** includes the last comparison and pinned hypotheses. The desktop saves pins separately from SIRIUS candidates.
 
 ### Edit metadata like a spreadsheet
 
@@ -196,7 +202,7 @@ Keep positive and negative modes separate. For statistics, match metadata sample
 
 [Download an installer](#start-here) and save a copy of important projects before upgrading. Keep portable installations together with their `_internal` folder. Projects and revision history are stored separately from the app.
 
-To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/download/v0.2.0/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
+To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
 
 After installing, run **Doctor** in a terminal to verify the offline library, the embedded mass detector, the desktop dependencies and the sample analysis.
 
@@ -207,9 +213,9 @@ After installing, run **Doctor** in a terminal to verify the offline library, th
 | Ubuntu package | `metir --doctor` |
 | Portable Linux from the extraction directory | `./METIR/METIR --doctor` |
 
-**Reproducing a structure check** — Keep the Doctor output with your analysis. In v0.2.0, the Intel Mac build uses RDKit 2025.09.3, while the Apple silicon, Windows and Linux builds use RDKit 2026.09.3. All five downloads include the same ChEBI 258 index.
+**Reproducing a structure check** — Keep the Doctor output with your analysis. RDKit versions may differ by platform. All five downloads include the same ChEBI 258 index.
 
-Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot and close automatically. Use `--browser` if the desktop renderer has display problems.
+Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot, inspect molecular blocks, PCA and area distributions, then close automatically. Use `--browser` if the desktop renderer has display problems.
 
 ## For developers
 
@@ -243,9 +249,9 @@ python tools/notices.py
 python tools/package_desktop.py
 ```
 
-Run `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+Run `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
 
-The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed.
+The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed.
 
 Plot and ZIP writers are bundled for offline use. To update the bundle, run `npm ci` and `node build.mjs` inside [tools/writers](tools/writers). See the [writer licenses](metir/static/writers-LICENSE.txt) and [DejaVu font license](metir/static/DejaVu-LICENSE.txt). Ordinary installs require no Node toolchain.
 

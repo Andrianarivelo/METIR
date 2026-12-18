@@ -5,6 +5,7 @@ import numpy as np
 from .chem import annotate, references
 from .io import analyse, feature, project
 from .metadata import finalize, initialize
+from .stats import explore
 
 
 def demo():
@@ -109,4 +110,16 @@ def demo():
         p.setdefault("sheets", {})[mode] = state["sheet"]
         p["samples"][mode] = state["samples"]
         analyse(p, mode, ["Diet", "Sex"], 199, "Unit variance")
+        # Include a real two-group comparison so the simulated block overview
+        # can distinguish test results from detection at first launch.
+        features = [f for f in p["features"].values() if f["mode"] == mode]
+        p.setdefault("statistics", {})[mode] = explore(
+            features,
+            p["samples"][mode],
+            "Diet",
+            ["Control", "Enriched"],
+            "None",
+            "Complete only",
+            "Unit variance",
+        )
     return p

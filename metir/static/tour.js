@@ -399,6 +399,18 @@ const tour = (() => {
       ],
     },
     {
+      page: "blocks",
+      chapter: 7,
+      anchors: ["#blk-wheel", "#main .empty"],
+      title: "Which families deserve a closer look?",
+      lead: "Open Blocks after Statistics, Insights or a saved contrast. Each sector groups features by chemical family or your own assignment.",
+      sections: [
+        ["Read the rings", "From outside in, check detection, direction, BH significance and your biological review. Untested features have no usable q value. The numbers count ions, so check for redundant adducts."],
+        ["Focus a block", "Select a sector for ranked changes, individual measurements and descriptive PCA. The score plot uses the complete block regardless of q."],
+        ["Make your own", "Use Edit blocks to combine families or paste IDs. Mark features of interest or background and record why. Save the project to keep your choices."],
+      ],
+    },
+    {
       page: "explore",
       chapter: 7,
       anchors: [".mapcard", "#cloud", "#main .split"],

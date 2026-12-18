@@ -1,4 +1,6 @@
-# Unreleased
+# METIR 0.3.0
+
+- Explore molecular families or custom blocks. Compare detection, signed effects, BH significance and independent review decisions with a circular plot, ranked bars, PCA, group distributions and traceable CSV exports.
 
 - Prepare individual plots and multi-panel figures with a shared style editor, custom heatmap ranges, plotted data in CSV, true vector PDF, SVG, PNG and ZIP downloads.
 - Process mzXML, mzData, classic ANDI-MS NetCDF and MS¹ tables. Import OpenMS features and mzTab-M. Map custom sample columns with explicit retention-time units.

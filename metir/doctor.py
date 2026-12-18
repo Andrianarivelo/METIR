@@ -76,6 +76,9 @@ def check():
             "plots.js",
             "plots.css",
             "formats.js",
+            "blocks.js",
+            "block_charts.js",
+            "blocks.css",
             "manual.html",
             "manual.css",
             "manual.js",
@@ -83,6 +86,7 @@ def check():
                 f"guide-{name}.gif"
                 for name in (
                     "board",
+                    "blocks",
                     "insights",
                     "mapping",
                     "metadata",

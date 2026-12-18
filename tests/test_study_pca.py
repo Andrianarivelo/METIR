@@ -180,3 +180,56 @@ def test_invalid_measurements_and_unavailable_subsets():
         run(study([[2], [2], [2], [2]]), "POS")
     with pytest.raises(ValueError, match="positive"):
         run(study([[None], [0], [0], [0]]), "POS")
+
+
+def test_block_scores_uses_full_block_excludes_qc_and_incomplete():
+    from metir.server import dispatch
+
+    p = study(
+        [
+            [1, 4, 8, 8],
+            [2, 1, None, 8],
+            [1, 2, 6, 8],
+            [4, 5, 1, 8],
+            [90, 2, 8, 1],
+            [1, 3, 5, 1],
+        ]
+    )
+    p["samples"]["POS"]["subject4"]["sample_type"] = "QC"
+    p["samples"]["POS"]["subject5"]["sample_type"] = "blank"
+    p["statistics"] = {"POS": {"tests": [{"key": "POS/0", "q": 1.0}]}}
+    before = deepcopy(p)
+    result = dispatch(
+        "/api/block-pca",
+        {"project": p, "mode": "POS", "keys": list(p["features"]), "factor": "group"},
+    )
+    assert result["ids"] == [f"subject{i}" for i in range(4)]
+    assert result["groups"] == ["high", "low", "high", "low"]
+    assert result["keys"] == ["POS/0", "POS/1"]
+    check_direct_svd(np.log2(1 + np.array([[1, 4], [2, 1], [1, 2], [4, 5]])), result)
+    assert p == before
+
+
+def test_block_scores_constrain_selection_and_avoid_false_axes():
+    from metir.study_pca import block_scores
+
+    p = study([[1, 4, 1], [1, 2, 1], [3, 1, 3], [4, 2, 4]])
+    with pytest.raises(ValueError, match="two retained"):
+        block_scores(p, "POS", ["POS/0", "POS/0", "NEG/1"], "group")
+    with pytest.raises(ValueError, match="one independent"):
+        block_scores(p, "POS", ["POS/0", "POS/2"], "group")
+    p["processing"] = {
+        "POS": {
+            "settings": {},
+            "samples": list(p["samples"]["POS"]),
+            "metrics": [
+                {"id": "0", "retained": True},
+                {"id": "1", "retained": False},
+                {"id": "2", "retained": True},
+            ],
+            "matrix": {"0": [3, 4, 7, 9], "2": [6, 2, 4, 7]},
+        }
+    }
+    result = block_scores(p, "POS", list(p["features"]), "sex")
+    assert result["keys"] == ["POS/0", "POS/2"]
+    check_direct_svd(np.log2(1 + np.array([[3, 6], [4, 2], [7, 4], [9, 7]])), result)

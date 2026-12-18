@@ -99,7 +99,8 @@ const insights = (() => {
   function pageView() {
     const title = pageTop(
       "Study insights",
-      btn("go-metadata", "metadata", "Metadata"),
+      btn("go-blocks", "blocks", "Compare blocks", "soft") +
+        btn("go-metadata", "metadata", "Metadata"),
     );
     if (!aligned().length || !fields().length)
       return (

@@ -6,13 +6,17 @@
 
 ## Démarrer
 
-[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec onze GIF. Dans la version de [la branche principale](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip), ouvre **Guide → Illustrated manual** pour le consulter hors ligne. Les installeurs v0.2.0 précèdent ces nouveautés.
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec douze GIF. Dans la version 0.3.0, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
+
+Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, choisis **Amino acids**. Parmi les 13 signaux testés, 5 ont un q inférieur à 0,05. Examine les changements, l’ACP du bloc et les mesures individuelles. Les anneaux indiquent, de l’extérieur vers le centre, la détection, le sens de variation, la significativité et ton appréciation biologique.
+
+Avec **Edit blocks**, coche des familles ou colle les identifiants `1042, 1079, 1116`. Nomme le bloc, choisis **Of interest** ou **Background**, indique pourquoi puis clique sur **Apply**. Cette appréciation reste indépendante du q. Un même composé peut produire plusieurs signaux. Utilise **Review** pour filtrer et exporter les résultats, puis sauvegarde le projet. [Voir la démonstration](MANUAL.md#compare-molecular-blocks).
 
 Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les symboles et les légendes, puis choisis **Add to board**. Depuis **Export → Figure board**, organise les panneaux et utilise **All + CSV.zip** pour récupérer le PDF vectoriel, le SVG, le PNG et un CSV par panneau. Exporte la planche avant de changer de projet.
 
 Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
 
-[Télécharge METIR Studio v0.2.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+[Télécharge METIR Studio v0.3.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
 
 - **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
 - **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
@@ -20,7 +24,7 @@ Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l�
 
 L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
 
-Pour travailler avec les sources, [télécharge le code de la version 0.2.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.2.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+Pour travailler avec les sources, [télécharge le code de la version 0.3.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.3.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 
@@ -43,7 +47,7 @@ Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé.
 
 ## Essayer les nouveaux outils
 
-Le bouton **Tour** propose 18 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+Le bouton **Tour** propose 19 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
 
 ![Démonstration avec des données simulées](discovery.gif)
 

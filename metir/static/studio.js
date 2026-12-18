@@ -169,6 +169,7 @@ function header() {
     asca: "ASCA+",
     fit: "Statistics",
     insights: "Insights",
+    blocks: "Blocks",
     classes: "Classes",
     figures: "Figures",
     transfer: "SIRIUS",
@@ -393,6 +394,7 @@ async function render(keep = false) {
       results: evidencePage,
       asca,
       classes,
+      blocks: blocks.page,
       figures,
       transfer,
       files,
@@ -401,6 +403,7 @@ async function render(keep = false) {
       insights: insights.page,
       fit: statistics,
     }[page]();
+  if (page === "blocks") blocks.bind();
   if (page === "search") references.bind();
   if (page === "insights") insights.bind();
   if (page === "metadata") bindGrid();
@@ -490,7 +493,8 @@ function statistics() {
   const r = p.statistics?.[mode],
     t = pageTop(
       "Statistics",
-      btn("go-insights", "insights", "Insights", "soft") +
+      btn("go-blocks", "blocks", "Blocks") +
+        btn("go-insights", "insights", "Insights", "soft") +
         btn("stats", "settings", "Analysis settings"),
     );
   if (!r)
@@ -544,7 +548,8 @@ function classes() {
     n = data.filter((f) => family(f)).length;
   const t = pageTop(
     "Molecular classes",
-    btn("batch", "classes", "Classify structures") +
+    btn("go-blocks", "blocks", "Compare blocks", "soft") +
+      btn("batch", "classes", "Classify structures") +
       btn("import", "plus", "Import CANOPUS"),
   );
   if (!n)
@@ -871,6 +876,7 @@ async function resetStudy(newp, book = null, destination = "") {
   fig = 0;
   lastSearch = "";
   figuresLab.reset();
+  blocks.reset();
   references.reset();
   insights.reset();
   dirty = false;
@@ -1037,6 +1043,7 @@ async function act(a) {
   }
   if (a.startsWith("mode-")) {
     mode = a.slice(5);
+    blocks.reset();
     references.reset();
     insights.reset();
     resetGrid();
