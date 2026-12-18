@@ -187,6 +187,8 @@ After installing, run **Doctor** in a terminal to verify the offline library, th
 | Ubuntu package | `metir --doctor` |
 | Portable Linux from the extraction directory | `./METIR/METIR --doctor` |
 
+**Reproducing a structure check** — Keep the Doctor output with your analysis. In v0.2.0, the Intel Mac build uses RDKit 2025.09.3, while the Apple silicon, Windows and Linux builds use RDKit 2026.09.3. All five downloads include the same ChEBI 258 index.
+
 Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot and close automatically. Use `--browser` if the desktop renderer has display problems.
 
 ## For developers
