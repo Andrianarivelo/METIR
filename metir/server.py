@@ -1,0 +1,161 @@
+"""Stateless same-origin API. Bind to loopback in the native application."""
+
+import base64
+import functools
+import json
+import mimetypes
+import shutil
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from . import io, chem
+from .demo import demo
+
+STATIC = Path(__file__).parent / "static"
+LIMIT = 128 * 1024**2
+demo = functools.lru_cache(maxsize=1)(demo)
+
+
+def dispatch(path, data):
+    if path == "/api/demo":
+        return demo()
+    if path == "/api/new":
+        return io.project(data.get("title", "New study")[:100])
+    if path == "/api/draw":
+        return dict(svg=chem.drawing(data["smiles"]))
+    if path == "/api/pubchem":
+        return chem.pubchem(data["key"])
+    if path == "/api/subset":
+        return io.subset(base64.b64decode(data["bytes"]), data["ids"], data["mode"])
+    if path == "/api/classify":
+        return chem.npclassifier(data["smiles"])
+    if path == "/api/search":
+        return chem.search(data["query"])
+    p = data["project"]
+    if path == "/api/explore":
+        from .stats import explore
+
+        mode = data["mode"]
+        return explore(
+            [
+                f
+                for f in p["features"].values()
+                if f["mode"] == mode and f.get("aligned")
+            ],
+            p["samples"][mode],
+            data["factor"],
+            data["contrasts"],
+            data["normalization"],
+            data["missing"],
+            data["scaling"],
+        )
+    if path == "/api/add":
+        return io.add(
+            p, data["mode"], data["kind"], data["name"], base64.b64decode(data["bytes"])
+        )
+    if path == "/api/confirm":
+        return io.confirm(p, data["index"], data["term"].strip(), data["ids"])
+    if path == "/api/fit":
+        return io.analyse(
+            p, data["mode"], data["factors"], data["permutations"], data["scaling"]
+        )
+    raise ValueError("Unknown request.")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send(self, data, mime, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urlsplit(self.path).path
+        if path == "/api/info":
+            return self.send(
+                json.dumps(dict(download=bool(self.server.archive))).encode(),
+                "application/json",
+            )
+        # Only expose the named release artifacts. Never expose the working tree,
+        # project files or an arbitrary path passed by the browser.
+        if self.server.archive and path in (
+            "/METIR.zip",
+            "/METIR-linux-x86_64.tar.gz",
+            "/SHA256SUMS",
+            "/tour.gif",
+        ):
+            artifact = self.server.archive.with_name(path[1:])
+            if artifact.is_file():
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type",
+                    {
+                        ".zip": "application/zip",
+                        ".gif": "image/gif",
+                        ".gz": "application/gzip",
+                    }.get(artifact.suffix, "text/plain"),
+                )
+                if artifact.suffix in (".zip", ".gz"):
+                    self.send_header(
+                        "Content-Disposition", f'attachment; filename="{artifact.name}"'
+                    )
+                self.send_header("Content-Length", str(artifact.stat().st_size))
+                self.end_headers()
+                with artifact.open("rb") as stream:
+                    shutil.copyfileobj(stream, self.wfile, 1024 * 1024)
+                return
+        name = path.removeprefix("/") or "index.html"
+        file = STATIC / name
+        if not file.is_file() or file.resolve().parent != STATIC.resolve():
+            return self.send(b"Not found", "text/plain", 404)
+        self.send(
+            file.read_bytes(),
+            mimetypes.guess_type(name)[0] or "application/octet-stream",
+        )
+
+    def do_POST(self):
+        try:
+            if (
+                self.headers.get("X-Metir") != "studio"
+                or self.headers.get_content_type() != "application/json"
+            ):
+                raise ValueError("Expected a request from METIR.")
+            if self.headers.get("Sec-Fetch-Site", "same-origin") not in (
+                "same-origin",
+                "none",
+            ):
+                raise ValueError("Cross-origin requests are disabled.")
+            length = int(self.headers.get("Content-Length", 0))
+            if not 0 < length <= LIMIT:
+                raise ValueError("Request exceeds 128 MiB. Split your files.")
+            req = json.loads(self.rfile.read(length))
+            payload = json.dumps(dispatch(self.path, req), allow_nan=False).encode()
+        except Exception as exc:
+            self.send(
+                json.dumps(
+                    {
+                        "error": str(exc)
+                        or "No usable data found. Check the file format."
+                    }
+                ).encode(),
+                "application/json",
+                400,
+            )
+            return
+        self.send(payload, "application/json")
+
+
+def serve(host="127.0.0.1", port=0, archive=None):
+    service = ThreadingHTTPServer((host, port), Handler)
+    service.archive = archive
+    return service

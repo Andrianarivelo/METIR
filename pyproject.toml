@@ -7,7 +7,7 @@ name = "metir-studio"
 version = "0.1.0"
 description = "Metabolomics exploration, interpretation and review"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26,<3","rdkit>=2024.3", "PySide6>=6.7,<7"]
+dependencies = ["numpy>=1.26,<3", "scipy>=1.11","rdkit>=2024.3", "PySide6>=6.8,<6.11"]
 [project.optional-dependencies]
 test = ["pytest>=8", "playwright>=1.44"]
 

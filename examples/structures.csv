@@ -1,0 +1,4 @@
+mappingFeatureId,name,molecularFormula,adduct,structureRank,CSI:FingerIDScore,smiles
+101,L-Tryptophan,C11H12N2O2,[M+H]+,1,-17.4,N[C@@H](Cc1c[nH]c2ccccc12)C(=O)O
+101,D-Tryptophan,C11H12N2O2,[M+H]+,2,-19.2,N[C@H](Cc1c[nH]c2ccccc12)C(=O)O
+102,L-Phenylalanine,C9H11NO2,[M+H]+,1,-22.3,N[C@@H](Cc1ccccc1)C(=O)O

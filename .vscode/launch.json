@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {"name": "METIR Desktop", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run_metir.py", "console": "integratedTerminal"},
+    {"name": "METIR Doctor", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run_metir.py", "args": ["--doctor"], "console": "integratedTerminal"}
+  ]
+}
