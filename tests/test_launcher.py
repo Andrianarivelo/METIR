@@ -1,0 +1,67 @@
+"""Regression checks for source launches from a different Python environment."""
+
+import os
+import subprocess
+import sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+
+# The IDE script lives outside the installed metir package. Load that exact
+# checkout even when pytest's console entry point omits it from sys.path.
+ROOT = Path(__file__).resolve().parents[1]
+spec = spec_from_file_location("run_metir", ROOT / "run_metir.py")
+run_metir = module_from_spec(spec)
+spec.loader.exec_module(run_metir)
+
+
+def test_missing_rdkit_uses_named_conda_environment(tmp_path, monkeypatch):
+    """Reproduce an editor using base Python with no project .venv."""
+    base = tmp_path / "Conda installation"
+    monkeypatch.setenv("CONDA_EXE", str(base / "Scripts" / "conda.exe"))
+    monkeypatch.setattr(run_metir, "find_spec", lambda name: name != "rdkit")
+    target = (
+        base / "envs" / "metir" / ("python.exe" if os.name == "nt" else "bin/python")
+    )
+    target.parent.mkdir(parents=True)
+    target.touch()
+    assert run_metir.source_python(tmp_path) == target
+
+
+def test_environment_precedence(tmp_path, monkeypatch):
+    """A working interpreter stays active unless this checkout has a .venv."""
+    monkeypatch.setattr(run_metir, "find_spec", lambda name: True)
+    assert run_metir.source_python(tmp_path) is None
+    local = tmp_path / ".venv"
+    target = local / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    target.parent.mkdir(parents=True)
+    target.touch()
+    assert run_metir.source_python(tmp_path) == target
+    monkeypatch.setattr(sys, "prefix", str(local))
+    assert run_metir.source_python(tmp_path) is None
+
+
+def test_no_relaunch_into_same_incomplete_environment(tmp_path, monkeypatch):
+    """A broken environment should reach diagnostics without starting a loop."""
+    monkeypatch.setattr(run_metir, "find_spec", lambda name: None)
+    monkeypatch.setattr(run_metir, "conda_environments", lambda: [Path(sys.prefix)])
+    assert run_metir.source_python(tmp_path) is None
+
+
+def test_missing_packages_do_not_disable_diagnostics():
+    """-S simulates a fresh Python with no site-packages, independent of Conda."""
+    for args, message in (
+        (["--doctor"], "[FAIL] rdkit"),
+        ([], "python install.py --no-launch"),
+    ):
+        result = subprocess.run(
+            [sys.executable, "-S", "-m", "metir", *args],
+            check=False,
+            cwd=ROOT,
+            env=dict(os.environ, PYTHONPATH="", PYTHONUTF8="1"),
+            capture_output=True,
+            encoding="utf-8",
+            timeout=20,
+        )
+        assert result.returncode == 1
+        assert message in result.stdout + result.stderr
+        assert "Traceback" not in result.stderr

@@ -1,18 +1,20 @@
 """Desktop entry point with a local WebEngine view or browser fallback."""
 
 import argparse
+import sys
 import threading
 import webbrowser
 from pathlib import Path
-from .server import serve, STATIC
 
 
 def desktop(url):
     from PySide6.QtCore import QTimer, QUrl
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
-    from PySide6.QtGui import QIcon, QDesktopServices
-    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtGui import QDesktopServices, QIcon
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+
+    from .server import STATIC
 
     app = QApplication([])
     app.setApplicationName("METIR")
@@ -119,6 +121,17 @@ def main():
         raise SystemExit(check())
     if args.host != "127.0.0.1" and not args.serve:
         parser.error("Use --serve for a private hosted preview.")
+    # Keep --doctor and --help available even if a scientific dependency is missing.
+    try:
+        from .server import serve
+    except ModuleNotFoundError as exc:
+        if not exc.name or exc.name.partition(".")[0] == "metir":
+            raise
+        raise SystemExit(
+            f"METIR cannot import {exc.name!r} using {sys.executable}.\n"
+            "Select the metir environment or run python install.py --no-launch "
+            "in the project folder. Then run python run_metir.py --doctor."
+        ) from exc
     service = serve(args.host, args.port, args.archive)
     url = f"http://127.0.0.1:{service.server_port}/"
     print("METIR Studio", url, flush=True)

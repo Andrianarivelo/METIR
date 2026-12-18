@@ -8,13 +8,14 @@ from pathlib import Path
 
 def check():
     print("METIR doctor  •  Python", sys.version.split()[0])
+    print("Interpreter", sys.executable)
     errors = []
 
     def step(label, task):
         try:
             detail = task()
             print("[OK]", label, detail or "")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Run the remaining independent checks.
             errors.append(label)
             print("[FAIL]", label, exc)
 
@@ -27,12 +28,15 @@ def check():
         "PySide6",
         "PySide6.QtWebEngineWidgets",
     ):
-        step(name, lambda: getattr(importlib.import_module(name), "__version__", ""))
+        step(
+            name,
+            lambda name=name: getattr(importlib.import_module(name), "__version__", ""),
+        )
 
     def analysis():
+        from .chem import drawing
         from .demo import demo
         from .stats import explore
-        from .chem import drawing
 
         study = demo()
         rows = [f for f in study["features"].values() if f["mode"] == "POS"]
