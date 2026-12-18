@@ -5,20 +5,22 @@ TIC overview, so the complete raw spectra need not travel into the GUI.
 """
 
 import base64
-from bisect import bisect_left, bisect_right
-from dataclasses import dataclass, fields, asdict
 import gzip
 import math
 import os
-from pathlib import Path
 import sys
 import threading
 import time
 import zlib
+from bisect import bisect_left, bisect_right
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from xml.etree import ElementTree as LocalXML
 
-from defusedxml import ElementTree as XML
 import numpy as np
+from defusedxml import ElementTree as XML
 
+from . import raw
 from .io import feature, project
 from .results import ion_links
 
@@ -79,6 +81,8 @@ class Parameters:
     rt: float = 0.10
     ms2ppm: float = 15
     prevalence: float = 0
+    ms1_only: bool = False
+    profile: bool = False
 
     @classmethod
     def parse(cls, values):
@@ -86,7 +90,10 @@ class Parameters:
             f.name for f in fields(cls)
         }:
             raise ValueError("Unexpected LC-MS parameter.")
-        opts = {k: float(v) for k, v in values.items()}
+        flags = {"ms1_only", "profile"}
+        if any(not isinstance(values[k], bool) for k in flags & values.keys()):
+            raise ValueError("Invalid acquisition settings.")
+        opts = {k: v if k in flags else float(v) for k, v in values.items()}
         if not all(math.isfinite(x) and x >= 0 for x in opts.values()):
             raise ValueError("Use finite, non-negative LC-MS thresholds.")
         if "scans" in opts:
@@ -112,16 +119,13 @@ class Parameters:
 
 
 # PSI-MS CV accessions are stable across different instrument vendor labels.
-def _tag(e):
-    return e.tag.rsplit("}", 1)[-1]
-
-
 def _cv(e, groups):
     values = {}
     for x in e.iter():
-        if _tag(x) == "cvParam":
+        tag = x.tag.rpartition("}")[2]
+        if tag == "cvParam":
             values[x.get("accession")] = x.attrib
-        elif _tag(x) == "referenceableParamGroupRef":
+        elif tag == "referenceableParamGroupRef":
             values.update(groups[x.get("ref")])
     return values
 
@@ -163,19 +167,39 @@ def _array(element, cv, length):
     return a
 
 
-def spectra(handle, mode):
+def spectra(handle, mode, *, progress=None, converted=False, ms1_only=False):
     """Read ordinary or indexed mzML in acquisition order, one spectrum at a time."""
     if mode not in ("POS", "NEG"):
         raise ValueError("Choose POS or NEG.")
     groups = {}
-    for _, el in XML.iterparse(handle, events=("end",), forbid_dtd=True):
-        if _tag(el) == "referenceableParamGroup":
-            groups[el.get("id")] = _cv(el, groups)
-        if _tag(el) != "spectrum":
+    # Only the locally invoked writer can supply this pipe. Keep incoming
+    # user-authored XML on the defused reader, including compressed uploads.
+    events = ("start", "end")
+    iterator = (
+        LocalXML.iterparse(handle, events=events)
+        if converted
+        else XML.iterparse(handle, events=events, forbid_dtd=True)
+    )
+    count = total = 0
+    for event, el in iterator:
+        if event == "start":
+            if el.tag.rpartition("}")[2] == "spectrumList":
+                total = int(el.get("count", 0))
             continue
+        tag = el.tag.rpartition("}")[2]
+        if tag == "referenceableParamGroup":
+            groups[el.get("id")] = _cv(el, groups)
+        if tag != "spectrum":
+            continue
+        count += 1
+        if progress and (count % 64 == 1 or count == total):
+            step = "Converting RAW and detecting" if converted else "Detecting ions"
+            fraction = min(1, count / total) if total > 0 else 0
+            observed = f"{count:,} / {total:,}" if total else f"{count:,}"
+            progress(0.1 + 0.7 * fraction, f"{step} · {observed} scans")
         cv = _cv(el, groups)
         level = int(cv.get("MS:1000511", {}).get("value", 0))
-        if level not in (1, 2):
+        if level not in (1, 2) or (ms1_only and level != 1):
             el.clear()
             continue
         if ("MS:1000130" in cv) == ("MS:1000129" in cv):
@@ -267,15 +291,47 @@ def _attach_ms2(peaks, spectra, q):
     return matched
 
 
-def process(handle, name, mode, q):
-    """Process one binary stream. Report measured, skipped and matched counts."""
-    t0 = time.perf_counter()
-    if not name.lower().endswith((".mzml", ".mzml.gz")) or any(
-        c in name for c in "/\\\r\n\x00"
+def validate_name(name):
+    """Keep the original injection ID, but never treat it as a local path."""
+    if (
+        not isinstance(name, str)
+        or not name.lower().endswith((".mzml", ".mzml.gz", ".raw"))
+        or any(c in name for c in "/\\\r\n\x00")
     ):
-        raise ValueError("Use a named .mzML or .mzML.gz file.")
+        raise ValueError("Use a named .raw, .mzML or .mzML.gz file.")
+
+
+def process(handle, name, mode, q, progress=None):
+    """Read an open injection or stream an uploaded RAW directly to staging."""
+    validate_name(name)
+    t0 = time.perf_counter()
+    if name.lower().endswith(".raw"):
+        chunks = (
+            iter(lambda: handle.read(1024**2), b"")
+            if hasattr(handle, "read")
+            else handle
+        )
+        try:
+            with raw.converted(
+                chunks, profile=q.profile, ms1_only=q.ms1_only, progress=progress
+            ) as stream:
+                result = _process(stream, name, mode, q, progress, t0, converted=True)
+        except LocalXML.ParseError as exc:
+            raise ValueError(
+                "ThermoRawFileParser did not return a complete mzML stream. "
+                "Check the RAW file, or convert to mzML independently."
+            ) from exc
+        result["summary"]["converter"] = (
+            "ThermoRawFileParser " + raw.capabilities()["version"]
+        )
+        return result
     if name.lower().endswith(".gz"):
         handle = gzip.GzipFile(fileobj=handle)
+    return _process(handle, name, mode, q, progress, t0)
+
+
+def _process(handle, name, mode, q, progress, t0, converted=False):
+    """Pass measured spectra into the shared engine, whichever the file format."""
     core = engine()(
         q.noise,
         q.absolute,
@@ -291,7 +347,10 @@ def process(handle, name, mode, q):
     fragments = []
     n2 = 0
     profile_count = 0
-    for level, rt, mz, y, profile, precursor, charge in spectra(handle, mode):
+    scans = spectra(
+        handle, mode, progress=progress, converted=converted, ms1_only=q.ms1_only
+    )
+    for level, rt, mz, y, profile, precursor, charge in scans:
         if level == 1:
             if tic and rt <= tic[-1][0]:
                 raise ValueError(
@@ -321,6 +380,8 @@ def process(handle, name, mode, q):
             )
     if not tic:
         raise ValueError(f"No {mode} MS1 scans in {name}. Check polarity.")
+    if progress:
+        progress(0.81, f"Resolving peaks · {len(tic):,} MS¹ scans")
     peaks = []
     for a in core.finish():
         v = np.asarray(a)
@@ -335,6 +396,8 @@ def process(handle, name, mode, q):
                 trace=v[6:].reshape(-1, 2).copy(),
             )
         )
+    if progress:
+        progress(0.96, f"Matching fragments · {len(peaks):,} peaks")
     matched = _attach_ms2(peaks, fragments, q)
     # Downsample the overview by retaining the strongest TIC point in each bin.
     step = max(1, math.ceil(len(tic) / 500))
@@ -353,14 +416,20 @@ def process(handle, name, mode, q):
     return dict(summary=summary, peaks=peaks)
 
 
-def align(runs, q):
+def align(runs, q, progress=None):
     """Join by MZmine centre score with equal weights and one peak per file.
 
     Largest list first. Candidate scores use the row mean at the start of
     each pass, so accepting one pair cannot move a competing row mid-pass.
     """
     rows = []
-    for run in sorted(runs, key=lambda r: (-len(r["peaks"]), r["summary"]["name"])):
+    ordered = sorted(runs, key=lambda r: (-len(r["peaks"]), r["summary"]["name"]))
+    for index, run in enumerate(ordered):
+        if progress:
+            progress(
+                0.65 * index / len(ordered),
+                f"Aligning · {index + 1} / {len(ordered)} injections",
+            )
         name = run["summary"]["name"]
         rows.sort(key=lambda r: r["mz"])
         masses = [r["mz"] for r in rows]
@@ -391,7 +460,7 @@ def align(runs, q):
     return sorted(rows, key=lambda a: (a["rt"], a["mz"]))
 
 
-def assemble(runs, mode, q):
+def assemble(runs, mode, q, progress=None):
     names = sorted(run["summary"]["name"] for run in runs)
     if not names or len(set(names)) != len(names):
         raise ValueError("Each injection needs a unique file name.")
@@ -401,22 +470,28 @@ def assemble(runs, mode, q):
             dict(
                 name=r["summary"]["name"],
                 mode=mode,
-                kind="mzML",
+                kind="Thermo RAW" if "converter" in r["summary"] else "mzML",
                 rows=len(r["peaks"]),
                 new=0,
             )
         )
-    aligned = align(runs, q)
+    aligned = align(runs, q, progress)
+    if progress:
+        progress(0.65, f"Filtering · {len(aligned):,} aligned rows")
     p["raw"] = {
         mode: dict(
             engine="mzmine 4.11.15 · METIR adaptation 1",
             settings=asdict(q),
             runs=[r["summary"] for r in runs],
             before=len(aligned),
+            # Keep the distribution before filtering. The marginal counts
+            # explain the effect of the threshold without storing excluded rows.
+            detectionCounts=[0] * len(names),
         )
     }
     for row in aligned:
         samples = row["samples"]
+        p["raw"][mode]["detectionCounts"][len(samples) - 1] += 1
         if 100 * len(samples) < q.prevalence * len(runs):
             continue
         f = feature(p, mode, str(len(p["features"]) + 1))
@@ -445,5 +520,7 @@ def assemble(runs, mode, q):
         raise ValueError(
             "No retained peaks. Check mode, noise, height, prevalence, scan count and shape."
         )
+    if progress:
+        progress(0.8, f"Checking ion relationships · {len(p['features']):,} rows")
     ion_links(p, mode)
     return p

@@ -1,5 +1,7 @@
 # METIR 0.2.0 development preview
 
+The new study pipeline starts from Thermo RAW, mzML or an aligned table. It includes a spreadsheet for biological metadata and injection order, local autosave with revision recovery, configurable internal standard normalization, pooled QC drift correction, feature screening, stratified PCA, order diagnostics and exports. ASCA+ and contrasts use the retained biological matrix after processing. An optional local Thermo converter is available separately. See the [walkthrough](README.md#run-a-study).
+
 Embedded Java mass detection and local minimum resolution from mzmine 4.11.15, adapted ADAP building, multi-injection alignment, DDA spectra, exports and synthetic mzML walkthrough. Added saved ASCA+ evidence, workbook parsing, order sensitivity and ion links. Notebook import accepts percent-style headings and long dividers.
 
 # METIR 0.1.0

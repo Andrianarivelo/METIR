@@ -306,7 +306,8 @@ def ion_links(p, mode, ppm=5, minutes=0.08):
     """
     from bisect import bisect_left, bisect_right
 
-    from scipy.stats import spearmanr
+    import numpy as np
+    from scipy.stats import rankdata
 
     fs = sorted(
         (
@@ -337,7 +338,12 @@ def ion_links(p, mode, ppm=5, minutes=0.08):
                 ]
                 rho = None
                 if len(pairs) >= 6 and all(len(set(col)) > 1 for col in zip(*pairs)):
-                    rho = float(spearmanr(*zip(*pairs)).statistic)
+                    # The review uses only Spearman's coefficient. Ranking both
+                    # vectors together avoids a separate hypothesis test per edge.
+                    ranks = rankdata(pairs, axis=0)
+                    ranks -= ranks.mean(axis=0)
+                    x, y = ranks.T
+                    rho = float(np.clip((x @ y) / math.sqrt((x @ x) * (y @ y)), -1, 1))
                     if not math.isfinite(rho):
                         rho = None
                 edges.append(

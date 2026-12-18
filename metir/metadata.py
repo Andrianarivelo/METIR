@@ -1,0 +1,306 @@
+"""Build a reversible sample sheet around the original area-column keys."""
+
+import base64
+import csv
+from datetime import date
+from decimal import Decimal, InvalidOperation
+import io
+from pathlib import Path
+import re
+from zipfile import ZipFile
+
+from .chem import normal
+
+# The RPPOS naming rules are restricted to recognized QC filenames. All other
+# studies can supply their own sample types, factors and dilution definitions.
+DILUTIONS = {"A": ("pur", "1"), "B": ("1/3", str(1 / 3)), "C": ("1/6", str(1 / 6))}
+CORE = ("sample_id", "injection_order", "sample_type")
+TECHNICAL = ("dilution", "dilution_factor", "replicate")
+ALIASES = {
+    normal(k): k
+    for k in (
+        *CORE,
+        *TECHNICAL,
+        "rat_id",
+        "rat_number",
+        "sex",
+        "group",
+        "phase",
+        "score_test",
+        "score_rechute",
+        "series",
+        "raw_filename",
+        "sample_group",
+    )
+}
+LIMIT_ROWS = 50000
+LIMIT_CELLS = 1_000_000
+
+
+def cell(value):
+    """Use lossless textual factor labels, ISO dates and explicit empty cells."""
+    if value is None:
+        return ""
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value).strip()
+
+
+def identifier(value):
+    """Only remove known acquisition extensions and terminal method labels."""
+    stem = re.split(r"[/\\]", cell(value))[-1]
+    stem = re.sub(r"\.(?:mzml|mzxml|raw)(?:\.gz)?$", "", stem, flags=re.I)
+    return re.sub(r"_(?:RPPOS|RPNEG|HILICPOS|HILICNEG|POS|NEG)$", "", stem, flags=re.I)
+
+
+def _unique(values, field):
+    """Ambiguity must fail before any changes reach the application."""
+    seen = set()
+    for value in values:
+        if not value:
+            raise ValueError(f"Missing {field}. Every source row needs a value.")
+        if value in seen:
+            raise ValueError(f"Duplicate {field} '{value}'. Check the source mapping.")
+        seen.add(value)
+
+
+def order(value):
+    """Reject missing, fractional, nonfinite, zero and negative orders."""
+    try:
+        n = Decimal(value)
+        if n.is_finite() and 0 < n <= 2**53 - 1 and n == n.to_integral_value():
+            return str(int(n))
+    except InvalidOperation:
+        pass
+    raise ValueError(f"Invalid injection order '{value}'. Use positive whole numbers.")
+
+
+def initialize(names, existing=None):
+    """Keep immutable area keys, even when two stems would otherwise collide."""
+    existing = existing or {}
+    _unique(names, "area column")
+    stems = [identifier(k) for k in names]
+    if len(set(stems)) != len(names) or not all(stems):
+        stems = names[:]
+    theo = any(re.fullmatch(r"CQ-RPOS-\d+-[ABC]", k, re.I) for k in stems)
+    samples = {}
+    for key, stem in zip(names, stems):
+        kind = "Plasma" if theo and re.fullmatch(r"[FM]\d+", stem) else "Sample"
+        sample = dict(sample_id=stem, sample_type=kind, injection_order="")
+        if qc := re.fullmatch(r"CQ-RPOS-(\d+)-([ABC])", stem, re.I):
+            label, factor = DILUTIONS[qc[2].upper()]
+            sample.update(
+                sample_type="QC",
+                dilution=label,
+                dilution_factor=factor,
+                replicate=str(int(qc[1])),
+            )
+        sample.update({k: cell(v) for k, v in existing.get(key, {}).items()})
+        samples[key] = sample
+    if existing.keys() - samples.keys():
+        raise ValueError("Existing sample keys do not match these area columns.")
+    sheet = dict(imports=[], factors=[], columns=list(CORE))
+    return finalize(samples, sheet)
+
+
+def finalize(samples, sheet):
+    """Maintain the same factor definitions for the grid and exported design."""
+    columns = list(
+        dict.fromkeys([*sheet["columns"], *(k for s in samples.values() for k in s)])
+    )
+    fields = [k for k in columns if k not in (*CORE, *TECHNICAL, "sample_group")]
+    sheet["columns"] = [*CORE, *fields, *TECHNICAL, "sample_group"]
+    for s in samples.values():
+        for k in sheet["columns"]:
+            s.setdefault(k, "")
+        if s["sample_type"].casefold() == "qc":
+            s["sample_group"] = ("QC-" + s["dilution"]).rstrip("-")
+        else:
+            s["sample_group"] = "-".join(s.get(k, "") for k in sheet["factors"]).strip(
+                "-"
+            )
+    return dict(samples=samples, sheet=sheet)
+
+
+def read_table(name, content, sheet=None):
+    """Read one selected worksheet. Use cached formula values, never run macros."""
+    if Path(name).suffix.lower() == ".xlsx":
+        import openpyxl
+
+        stream = io.BytesIO(content)
+        with ZipFile(stream) as z:
+            if sum(f.file_size for f in z.infolist()) > 128 * 1024**2:
+                raise ValueError("Expanded sample workbook exceeds 128 MiB.")
+        book = openpyxl.load_workbook(
+            stream, read_only=True, data_only=True, keep_links=False
+        )
+        try:
+            tabs = book.sheetnames
+            chosen = sheet or next(
+                (
+                    s
+                    for s in tabs
+                    if normal(s) in {"metadata", "injectionorder", "samplemetadata"}
+                ),
+                tabs[0],
+            )
+            if chosen not in tabs:
+                raise ValueError("Choose a worksheet in this file.")
+            ws = book[chosen]
+            if (ws.max_column or 0) > 1024:
+                raise ValueError("Sample worksheet has too many columns.")
+            # Some instrument workbooks omit worksheet dimensions entirely.
+            return _table(ws.iter_rows(values_only=True), chosen, tabs)
+        finally:
+            book.close()
+    text = content.decode("utf-8-sig")
+    first = next((s for s in text.splitlines() if s.strip()), "")
+    return _table(
+        csv.reader(io.StringIO(text), delimiter=max("\t;,", key=first.count)), "", []
+    )
+
+
+def _table(rows, sheet, tabs):
+    """Validate a rectangular header, retaining blank data fields and leading IDs."""
+    names, items = [], []
+    for i, row in enumerate(rows):
+        if i > LIMIT_ROWS or i * len(names) > LIMIT_CELLS:
+            raise ValueError("Metadata exceeds 50,000 rows or one million cells.")
+        values = [cell(v) for v in row]
+        if not any(values):
+            continue
+        if not names:
+            while not values[-1]:
+                values.pop()
+            _unique(values, "column header")
+            names = values
+            continue
+        if any(values[len(names) :]):
+            raise ValueError(f"Missing column header above row {i + 1}.")
+        items.append(dict(zip(names, values + [""] * (len(names) - len(values)))))
+    if not items:
+        raise ValueError("No sample rows in this sheet. Choose a table with a header.")
+    key = next((n for n in names if normal(n) in ("sampleid", "sample")), names[0])
+    order_field = next((n for n in names if normal(n) == "injectionorder"), "")
+    return dict(
+        columns=names, rows=items, tabs=tabs, tab=sheet, key=key, order=order_field
+    )
+
+
+def merge(samples, sheet, table, name, key, order_field="", mapping=None):
+    """Join by explicit sample ID or original filename, without positional matches."""
+    if key not in table["columns"] or (
+        order_field and order_field not in table["columns"]
+    ):
+        raise ValueError("Choose an ID column and a valid injection order column.")
+    if order_field == key:
+        raise ValueError("Use separate ID and injection order columns.")
+    _unique((s["sample_id"] for s in samples.values()), "sample ID in project")
+    ids = {s["sample_id"]: raw for raw, s in samples.items()}
+    mapping = mapping or {}
+    fields = {}
+    for k in table["columns"]:
+        if k == key:
+            continue
+        alias = (
+            "injection_order"
+            if k == order_field
+            else mapping.get(k, ALIASES.get(normal(k), k))
+        )
+        if alias in ("", "sample_group", "raw_filename"):
+            continue
+        if alias in ("__proto__", "constructor", "prototype"):
+            raise ValueError("Rename the reserved column " + alias)
+        fields[k] = alias
+    _unique(fields.values(), "mapped field")
+    if not fields:
+        raise ValueError("Include at least one metadata column in the mapping.")
+    seen, matched, extra, conflicts, orders = set(), set(), [], [], []
+    for row in table["rows"]:
+        sid = row[key]
+        if not sid or sid in seen:
+            raise ValueError(f"Missing or duplicate sample ID '{sid}' in {name}.")
+        seen.add(sid)
+        # Match literal identifiers first. Only try the normalized stem when
+        # exact filenames/IDs did not yield an unambiguous counterpart.
+        hits = {k for k in (ids.get(sid), sid if sid in samples else None) if k}
+        if not hits and identifier(sid) in ids:
+            hits.add(ids[identifier(sid)])
+        values = {alias: row[k] for k, alias in fields.items()}
+        if "injection_order" in values:
+            values["injection_order"] = order(values["injection_order"])
+            orders.append(values["injection_order"])
+        if not hits:
+            extra.append(row)
+            continue
+        raw = next(iter(hits))
+        if len(hits) > 1 or raw in matched:
+            raise ValueError(f"Ambiguous match for {sid}. Check filenames and IDs.")
+        matched.add(raw)
+        sample = samples[raw]
+        for col, value in values.items():
+            if value:
+                if sample.get(col) and sample[col] != value:
+                    conflicts.append([sid, col, sample[col], value])
+                sample[col] = value
+    _unique(orders, "injection order")
+    _unique((s["sample_id"] for s in samples.values()), "sample ID after mapping")
+    _unique(
+        (s["injection_order"] for s in samples.values() if s.get("injection_order")),
+        "injection order in project",
+    )
+    if not matched:
+        raise ValueError(
+            "No matching sample IDs. Check the ID field and the current polarity."
+        )
+    missing = [
+        s["sample_id"]
+        for k, s in samples.items()
+        if k not in matched
+        and (orders or s["sample_type"].casefold() not in ("qc", "blank", "exclude"))
+    ]
+    info = dict(
+        name=name,
+        tab=table["tab"],
+        key=key,
+        fields=fields,
+        matched=len(matched),
+        total=len(seen),
+        extra=extra,
+        missing=missing,
+    )
+    sheet["imports"].append(info)
+    sheet["columns"].extend(fields.values())
+    if not sheet["factors"] and any(
+        v not in (*CORE, *TECHNICAL) for v in fields.values()
+    ):
+        sheet["factors"] = [
+            k for k in ("sex", "group", "phase") if k in sheet["columns"]
+        ]
+        if not sheet["factors"]:
+            sheet["factors"] = [
+                k
+                for k in fields.values()
+                if k not in (*CORE, *TECHNICAL)
+                and 1 < len({s.get(k) for s in samples.values() if s.get(k)}) <= 12
+            ][:2]
+    return dict(**finalize(samples, sheet), conflicts=conflicts, info=info)
+
+
+def prepare(data):
+    """Preview is isolated from commit. The user can change keys or decline a join."""
+    if data["action"] == "initialize":
+        return initialize(data["names"], data.get("samples"))
+    if data["action"] == "read":
+        return read_table(
+            data["name"], base64.b64decode(data["bytes"]), data.get("tab")
+        )
+    return merge(
+        data["samples"],
+        data["sheet"],
+        data["table"],
+        data["name"],
+        data["key"],
+        data.get("order"),
+        data.get("mapping"),
+    )

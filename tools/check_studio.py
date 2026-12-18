@@ -1,6 +1,8 @@
 """Repeat the import-to-export check in a local browser using synthetic files."""
 
 from pathlib import Path
+import os
+from tempfile import TemporaryDirectory
 import threading
 import shutil
 import sys
@@ -25,6 +27,7 @@ def check(page):
         picker.value.set_files(root / "examples" / name)
 
     # Loading a first file must replace the simulated demonstration.
+    click("go-explore")
     page.wait_for_selector("#structure")
     files = [
         ("notebook", "selection.ipynb"),
@@ -69,9 +72,15 @@ def check(page):
 
 
 if __name__ == "__main__":
-    with serve() as server, sync_playwright() as pw:
+    with (
+        TemporaryDirectory() as temp,
+        serve(library_path=Path(temp) / "studies.db") as server,
+        sync_playwright() as pw,
+    ):
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        browser = pw.chromium.launch(
+            executable_path=os.getenv("METIR_CHROMIUM") or shutil.which("chromium")
+        )
         try:
             page = browser.new_page(viewport={"width": 1360, "height": 864})
             page.goto(f"http://127.0.0.1:{server.server_port}/")

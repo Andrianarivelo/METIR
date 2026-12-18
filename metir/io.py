@@ -80,10 +80,10 @@ def pick(row, *fields):
     return ""
 
 
-def parse_areas(raw):
+def area_columns(raw):
+    """Resolve classic and current MZmine area headers once per table."""
     areas = {}
-    # Classic and current MZmine exports use different area suffixes.
-    for key, value in raw.items():
+    for key in raw:
         match = re.fullmatch(
             r"(?:(?:datafile|sample)[:_ ])?(.+?)(?:[:_ ](?:peak )?area)", key, re.I
         )
@@ -98,8 +98,13 @@ def parse_areas(raw):
             sample = match[1].strip()
             if sample in areas:
                 raise ValueError(f"Ambiguous area columns for {sample}.")
-            areas[sample] = number(value)
+            areas[sample] = key
     return areas
+
+
+def parse_areas(raw):
+    """Read a single row for callers without a cached column mapping."""
+    return {s: number(raw[k]) for s, k in area_columns(raw).items()}
 
 
 def candidate(row):
@@ -137,7 +142,7 @@ def rank(candidates):
     return reason
 
 
-def add(p, mode, kind, filename, content):
+def add(p, mode, kind, filename, content, progress=None):
     # HTTP imports receive a private JSON copy. A rejected row aborts the
     # request, so the browser still holds the previous valid project.
     if mode not in ("POS", "NEG"):
@@ -166,8 +171,19 @@ def add(p, mode, kind, filename, content):
         mode = " + ".join(sorted(set(x["mode"] for x in figs)))
         n = len(figs)
     else:
+        # A typical study has hundreds of area columns. Re-parsing their
+        # names and normalizing the same keys per row dominates import time.
+        total = max(1, content.count(b"\n") - 1) if progress else 1
         for n, raw in enumerate(rows(content), 1):
-            row = {normal(k): v for k, v in raw.items()}
+            if n == 1:
+                areas = area_columns(raw) if kind == "mzmine" else {}
+                if areas:
+                    p.setdefault("areaColumns", {})[mode] = areas
+                excluded = set(areas.values())
+                keys = [(normal(k), k) for k in raw if k not in excluded]
+            row = {label: raw[key] for label, key in keys}
+            if progress and n % 100 == 1:
+                progress(min(77, 5 + 72 * n // total), f"Reading row {n:,}")
             polarity = pick(row, "polarity", "ionMode").upper()
             if polarity in ("POS", "NEG", "POSITIVE", "NEGATIVE", "+", "-") and (
                 (polarity in ("POS", "POSITIVE", "+")) != (mode == "POS")
@@ -217,7 +233,19 @@ def add(p, mode, kind, filename, content):
                 from .results import reconcile
 
                 reconcile(f, mz, rt)
-                f.update(aligned=True, mz=mz, rt=rt, areas=parse_areas(raw))
+                f.update(
+                    aligned=True,
+                    mz=mz,
+                    rt=rt,
+                    areas={s: number(raw[k]) for s, k in areas.items()},
+                )
+                for field, column in (
+                    ("annotation", "row identity (main ID)"),
+                    ("correlationGroup", "correlation group ID"),
+                ):
+                    value = pick(row, column)
+                    if value:
+                        f[field] = value
             elif kind == "asca":
                 term = (
                     pick(row, "effect", "term", "factor", "comparison")
@@ -295,6 +323,8 @@ def add(p, mode, kind, filename, content):
     if kind in ("results", "mzmine"):
         from .results import ion_links
 
+        if progress:
+            progress(80, "Checking coeluting ion relationships")
         ion_links(p, mode)
     if not n:
         raise ValueError("No rows found.")
@@ -306,22 +336,67 @@ def add(p, mode, kind, filename, content):
     return p
 
 
-def analyse(p, mode, factors, permutations, scaling):
-    feats = [
-        f for f in p["features"].values() if f["mode"] == mode and f.get("aligned")
-    ]
-    fits = fit(feats, p["samples"][mode], factors, int(permutations), scaling=scaling)
-    for f in feats:
+def analysis_inputs(p, mode):
+    """Project the active matrix onto independent biological samples only."""
+    if p.get("processing", {}).get(mode):
+        from .preprocess import processed_features
+
+        feats = processed_features(p, mode)
+    else:
+        feats = [
+            f for f in p["features"].values() if f["mode"] == mode and f.get("aligned")
+        ]
+    samples = p["samples"][mode]
+    removed = {
+        key
+        for key, s in samples.items()
+        if str(s.get("sample_type", "")).casefold()
+        in {
+            "exclude",
+            "blank",
+            "qc",
+            str(
+                p.get("processing", {})
+                .get(mode, {})
+                .get("settings", {})
+                .get("qcLabel", "QC")
+            ).casefold(),
+        }
+    }
+    if removed:
+        samples = {k: v for k, v in samples.items() if k not in removed}
+        feats = [
+            dict(f, areas={k: v for k, v in f["areas"].items() if k not in removed})
+            for f in feats
+        ]
+    subjects = [s.get("rat_id") for s in samples.values() if s.get("rat_id")]
+    if len(set(subjects)) != len(subjects):
+        raise ValueError(
+            "Repeated rat IDs require a blocked analysis. Check the sample sheet."
+        )
+    return feats, samples
+
+
+def analyse(p, mode, factors, permutations, scaling, progress=None):
+    feats, samples = analysis_inputs(p, mode)
+    fits = fit(
+        feats, samples, factors, int(permutations), scaling=scaling, progress=progress
+    )
+    for f in p["features"].values():
+        if f["mode"] != mode:
+            continue
         f["effects"] = {k: v for k, v in f["effects"].items() if v["source"] != "fit"}
     for result in fits:
         name = result["term"]
-        if any(name in f["effects"] for f in feats):
+        if any(name in p["features"][f["key"]]["effects"] for f in feats):
             name += " (fit)"
             result["term"] = name
         for f, loading, share in zip(
             feats, result.pop("loadings"), result.pop("contributions")
         ):
-            f["effects"][name] = dict(source="fit", loading=loading, share=share)
+            p["features"][f["key"]]["effects"][name] = dict(
+                source="fit", loading=loading, share=share
+            )
     p["models"][mode] = fits
     return p
 

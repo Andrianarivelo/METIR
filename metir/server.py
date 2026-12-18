@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 from . import io, chem
 from .demo import demo
 from .batches import Batches
+from .workflow import Jobs
+from .workspace import Library
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
@@ -18,6 +20,10 @@ demo = functools.lru_cache(maxsize=1)(demo)
 
 
 def dispatch(path, data):
+    if path == "/api/sheet":
+        from .metadata import prepare
+
+        return prepare(data)
     if path == "/api/demo":
         return demo()
     if path == "/api/new":
@@ -38,12 +44,7 @@ def dispatch(path, data):
 
         mode = data["mode"]
         return explore(
-            [
-                f
-                for f in p["features"].values()
-                if f["mode"] == mode and f.get("aligned")
-            ],
-            p["samples"][mode],
+            *io.analysis_inputs(p, mode),
             data["factor"],
             data["contrasts"],
             data["normalization"],
@@ -64,6 +65,19 @@ def dispatch(path, data):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def local(self):
+        """Persistent private studies and optional software are desktop-only."""
+        return (
+            not self.server.archive
+            and self.server.server_address[0] == "127.0.0.1"
+            and self.client_address[0] == "127.0.0.1"
+            and self.headers.get("Host")
+            in (
+                f"127.0.0.1:{self.server.server_port}",
+                f"localhost:{self.server.server_port}",
+            )
+        )
+
     def log_message(self, *args):
         pass
 
@@ -84,7 +98,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/info":
             return self.send(
-                json.dumps(dict(download=bool(self.server.archive))).encode(),
+                json.dumps(
+                    dict(download=bool(self.server.archive), local=self.local())
+                ).encode(),
                 "application/json",
             )
         # Only expose the named release artifacts. Never expose the working tree,
@@ -143,9 +159,14 @@ class Handler(BaseHTTPRequestHandler):
             if binary:
                 if not 0 < length <= 8 * 1024**3:
                     raise ValueError(
-                        "Each mzML file must be nonempty and at most 8 GiB."
+                        "Each injection must be nonempty and at most 8 GiB."
                     )
-                result = jobs.add(self.headers.get("X-Job"), self.rfile, length)
+                result = jobs.add(
+                    self.headers.get("X-Job"),
+                    self.rfile,
+                    length,
+                    self.headers.get("X-Injection"),
+                )
             else:
                 if not 0 < length <= LIMIT:
                     raise ValueError("Request exceeds 128 MiB. Split your files.")
@@ -156,6 +177,20 @@ class Handler(BaseHTTPRequestHandler):
                     result = jobs.abort(req["token"])
                 elif self.path == "/api/lcms-finish":
                     result = jobs.finish(req["token"])
+                elif self.path == "/api/lcms-status":
+                    result = jobs.status(req["token"])
+                elif self.path == "/api/lcms-capabilities":
+                    result = jobs.capabilities()
+                elif self.path == "/api/lcms-install" and self.local():
+                    result = jobs.install(req)
+                elif self.path.startswith("/api/library/") and self.local():
+                    result = self.server.library.request(self.path.split("/")[-1], req)
+                elif self.path == "/api/job-start":
+                    result = self.server.jobs.begin(req)
+                elif self.path == "/api/job-status":
+                    result = self.server.jobs.poll(req["token"])
+                elif self.path == "/api/job-cancel":
+                    result = self.server.jobs.cancel(req["token"])
                 else:
                     result = dispatch(self.path, req)
             payload = json.dumps(
@@ -176,8 +211,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send(payload, "application/json")
 
 
-def serve(host="127.0.0.1", port=0, archive=None):
+def serve(host="127.0.0.1", port=0, archive=None, library_path=None):
     service = ThreadingHTTPServer((host, port), Handler)
     service.batches = Batches()
+    service.jobs = Jobs()
+    service.library = Library(library_path)
     service.archive = archive
     return service

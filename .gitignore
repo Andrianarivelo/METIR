@@ -26,3 +26,6 @@ dist/
 *.mzmine
 !metir/static/synthetic-1.mzML
 !metir/static/synthetic-2.mzML
+/SESSION_MEMORY.md
+/outputs/
+*.sqlite3*

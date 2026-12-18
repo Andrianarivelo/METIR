@@ -1,0 +1,182 @@
+"""Independent references for the QC and within-stratum PCA calculations."""
+
+from copy import deepcopy
+import json
+
+import numpy as np
+import pytest
+from scipy.stats import false_discovery_control, spearmanr
+
+from metir.io import feature, project
+from metir.study_pca import quality, run
+
+
+def study(x):
+    """Build a synthetic study with unique animals and known acquisition blocks."""
+    p = project()
+    names = [f"subject{i}" for i in range(len(x))]
+    for i, name in enumerate(names):
+        p["samples"]["POS"][name] = dict(
+            sample_type="Sample",
+            sex="A" if i < len(x) // 2 else "B",
+            phase="early" if i % (len(x) // 2) < len(x) // 4 else "late",
+            group="low" if i % 2 else "high",
+            rat_id=f"ID{i + 1}",
+            injection_order=str(i + 10),
+        )
+    for i, column in enumerate(np.array(x, dtype=object).T):
+        feature(p, "POS", i).update(aligned=True, areas=dict(zip(names, column)))
+    return p
+
+
+def check_direct_svd(x, model, scaling="Unit variance"):
+    """Check all retained components and sign conventions against direct SVD."""
+    centered = x - x.mean(axis=0)
+    if scaling != "Center only":
+        sd = x.std(axis=0)
+        centered /= np.sqrt(sd) if scaling == "Pareto" else sd
+    u, s, vt = np.linalg.svd(centered, full_matrices=False)
+    n = len(model["variance"])
+    direction = np.sign(vt[np.arange(n), abs(vt[:n]).argmax(axis=1)])
+    expected_scores = u[:, :n] * s[:n] * direction
+    np.testing.assert_allclose(model["scores"], expected_scores, atol=1e-10)
+    np.testing.assert_allclose(model["variance"], 100 * s[:n] ** 2 / (s @ s))
+
+
+@pytest.mark.parametrize("features", [4, 51])
+@pytest.mark.parametrize("scaling", ["Unit variance", "Pareto", "Center only"])
+def test_subset_fit_matches_independent_svd(features, scaling):
+    # Exercise both tall and wide matrices and recompute each subset floor.
+    x = np.random.default_rng(16).lognormal(size=(24, features))
+    x[::5, 0] = 0
+    p = study(np.column_stack([x, np.zeros(24), np.full(24, 0.1)]))
+    source = deepcopy(p)
+    reports = []
+    opts = dict(components=4, scaling=scaling, permutations=199)
+    result = run(p, "POS", opts, lambda pct, text: reports.append(pct))
+    assert p == source
+    assert reports == sorted(reports) and reports[-1] == 100
+    assert len(result["models"]) == 7
+    assert result == run(p, "POS", opts)
+    assert result["models"][0]["blocks"] == ["sex (A 10–21, B 22–33)"]
+    assert result["models"][1]["blocks"] == ["phase (early 10–15, late 16–21)"]
+    tests = []
+    for model in result["models"]:
+        ids = [int(s.removeprefix("subject")) for s in model["ids"]]
+        subset = x[ids].copy()
+        subset[subset[:, 0] == 0, 0] = subset[subset[:, 0] > 0, 0].min() / 2
+        check_direct_svd(np.log10(subset), model, scaling)
+        assert model["used"] == features and model["input"] == features + 2
+        assert model["exact"] == (len(ids) <= 7)
+        for pc, test in enumerate(model["tests"]):
+            rho, p_value = spearmanr(np.array(model["scores"])[:, pc], model["order"])
+            assert test["rho"] == pytest.approx(rho)
+            assert test["asymptotic"] == pytest.approx(p_value)
+            tests.append(test)
+    expected = false_discovery_control([t["p"] for t in tests])
+    np.testing.assert_allclose([t["q"] for t in tests], expected)
+    json.dumps(result, allow_nan=False)
+
+
+def test_qc_only_uses_unlogged_areas_and_original_id_order():
+    x = np.random.default_rng(12).lognormal(size=(13, 30))
+    x[6, 3] = np.nan
+    source = x.copy()
+    pure = np.arange(13) % 2 == 0
+    qc = np.arange(13) != 3
+    ids = list("ABCDEFGHIJKLM")
+    result = quality(x, ids, pure, qc)
+    np.testing.assert_equal(source, x)
+    for name, mask in (("all", qc), ("pure", pure)):
+        m = result[name]
+        assert m["ids"] == np.array(ids)[mask].tolist()
+        assert m["filled"] == 1
+        check_direct_svd(np.nan_to_num(x[mask]), m)
+    skipped = quality(x, ids, np.zeros(13, bool), qc)["pure"]
+    assert skipped["warning"] and not skipped["scores"]
+    assert quality(x[:, :0], ids, pure, qc)["all"]["warning"]
+
+
+def test_exact_order_and_incomplete_subjects():
+    p = study(np.arange(1, 7).reshape(6, 1))
+    opts = dict(strata=[], transform="None")
+    study_fit = run(p, "POS", opts)["models"][0]
+    assert len(study_fit["variance"]) == 1
+    assert study_fit["tests"][0]["p"] == pytest.approx(2 / 720)
+    row = p["samples"]["POS"]["subject0"]
+    row["rat_id"] = "ID2"
+    fit = run(p, "POS", opts)["models"][0]
+    assert fit["order_note"] and "p" not in fit["tests"][0]
+    assert fit["tests"][0]["rho"] == pytest.approx(1.0)
+    row["injection_order"] = "11"
+    fit = run(p, "POS", opts)["models"][0]
+    assert "distinct" in fit["order_note"] and not fit["tests"]
+    row["injection_order"] = ""
+    assert not run(p, "POS", opts)["models"][0]["tests"]
+
+
+def test_roles_replacement_and_processed_matrix():
+    p = study(np.random.default_rng(14).uniform(1, 15, size=(12, 4)))
+    rows = list(p["samples"]["POS"].values())
+    rows[0].update(sample_type="QC", dilution="pur")
+    rows[1].update(sample_type="QC", dilution="1/3")
+    rows[2].update(sample_type="Exclude")
+    rows[3].update(sample_type="Blank")
+    p["features"]["POS/1"]["areas"]["subject4"] = None
+    opts = dict(strata=[], order="")
+    result = run(p, "POS", opts)
+    bio, combined = result["models"]
+    assert len(bio["ids"]) == 8 and bio["used"] == 3
+    assert combined["ids"] == bio["ids"] + ["subject0"]
+    assert not combined["tests"] and result["tests"] == 0
+    m = run(p, "POS", {**opts, "missing": "Replace missing"})["models"][0]
+    assert m["replaced"] == 1 and m["used"] == 4
+
+    # Processed areas differ from the input. Verify the retained rows and
+    # a custom QC role with a metadata-only blank absent from the matrix.
+    ids = list(p["samples"]["POS"])
+    ids.remove("subject3")
+    rows[0]["sample_type"] = "Pool"
+    p["processing"] = {
+        "POS": dict(
+            samples=ids,
+            qc=[True, True] + [False] * 9,
+            reference=[True] + [False] * 10,
+            metrics=[dict(id="0", retained=True), dict(id="1", retained=False)],
+            matrix={"0": list(range(1, 12))},
+        )
+    }
+    processed = run(p, "POS", opts)
+    assert processed["source"] == "Filtered"
+    assert processed["models"][0]["used"] == 1
+    assert processed["models"][1]["ids"] == combined["ids"]
+
+
+@pytest.mark.parametrize(
+    "opts",
+    [
+        {"replacement": 0},
+        {"missing": "guess"},
+        {"components": 0},
+        {"strata": ["unknown"]},
+        {"strata": ["phase", "phase"]},
+        {"order": "not a column"},
+        {"permutations": -1},
+    ],
+)
+def test_invalid_options(opts):
+    with pytest.raises(ValueError):
+        run(study([[1], [2], [3], [4]]), "POS", opts)
+
+
+def test_invalid_measurements_and_unavailable_subsets():
+    p = study([[1], [2], [3], [4]])
+    results = run(p, "POS")
+    assert results["models"][1]["warning"]
+    p["features"]["POS/0"]["areas"]["subject0"] = -1
+    with pytest.raises(ValueError, match="nonnegative"):
+        run(p, "POS")
+    with pytest.raises(ValueError, match="varying"):
+        run(study([[2], [2], [2], [2]]), "POS")
+    with pytest.raises(ValueError, match="positive"):
+        run(study([[None], [0], [0], [0]]), "POS")

@@ -8,8 +8,8 @@ from .server import serve, STATIC
 
 
 def desktop(url):
-    from PySide6.QtCore import QUrl
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+    from PySide6.QtCore import QTimer, QUrl
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
     from PySide6.QtGui import QIcon, QDesktopServices
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -17,7 +17,48 @@ def desktop(url):
     app = QApplication([])
     app.setApplicationName("METIR")
     app.setWindowIcon(QIcon(str(STATIC / "mark.svg")))
-    win = QMainWindow()
+
+    class StudioWindow(QMainWindow):
+        """Commit a focused cell or note before stopping the local server."""
+
+        closing = False
+        ready = False
+
+        def closeEvent(self, event):
+            if self.ready:
+                event.accept()
+                return
+            event.ignore()
+            if not self.closing:
+                self.closing = True
+                self.check_save()
+
+        def check_save(self):
+            """Use a short poll so the GUI remains responsive during disk writes."""
+            view.page().runJavaScript(
+                "typeof desktopCloseState === 'function' ? desktopCloseState() : ''",
+                self.on_save,
+            )
+
+        def on_save(self, state):
+            if state == "saving":
+                QTimer.singleShot(100, self.check_save)
+                return
+            if state:
+                answer = QMessageBox.question(
+                    self,
+                    "Close METIR?",
+                    state + "\nClose anyway?",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    self.closing = False
+                    return
+            self.ready = True
+            QTimer.singleShot(0, self.close)
+
+    win = StudioWindow()
     win.setWindowTitle("METIR Studio")
     win.resize(1480, 930)
     win.setMinimumSize(980, 670)

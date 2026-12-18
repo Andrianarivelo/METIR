@@ -22,7 +22,13 @@ def _bh(ps):
 
 
 def fit(
-    features, metadata, factors, permutations=199, seed=82, scaling="Unit variance"
+    features,
+    metadata,
+    factors,
+    permutations=199,
+    seed=82,
+    scaling="Unit variance",
+    progress=None,
 ):
     """Fit one polarity only. Reject non-identifiable or unmatched designs."""
     if len(factors) not in (1, 2) or len(set(factors)) != len(factors):
@@ -94,7 +100,7 @@ def fit(
     rng = np.random.default_rng(seed)
     start = 1
     fits = []
-    for name, columns in terms.items():
+    for index, (name, columns) in enumerate(terms.items()):
         end = start + columns.shape[1]
         effect = columns @ beta[start:end]
         X0 = np.delete(X, np.s_[start:end], axis=1)
@@ -107,7 +113,12 @@ def fit(
         count = 0
         # Freedman–Lane keeps nuisance terms fixed and permutes reduced-model
         # residual rows as whole sample vectors. This requires exchangeability.
-        for _ in range(permutations):
+        for i in range(permutations):
+            if progress and i % 25 == 0:
+                progress(
+                    10 + 87 * (index + i / permutations) / len(terms),
+                    f"{name} · permutation {i + 1} of {permutations}",
+                )
             yp = H0 + rng.permutation(r0)
             full_ss = np.sum((yp - Q @ (Q.T @ yp)) ** 2)
             red_ss = np.sum((yp - Q0 @ (Q0.T @ yp)) ** 2)

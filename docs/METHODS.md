@@ -1,8 +1,8 @@
-# Methods and scope · 0.1.0
+# Methods and scope · 0.2 development build
 
 ## Before importing
 
-METIR begins with processed features. Inspect extraction and integration in MZmine. Review solvent blanks, carryover, pooled QC variation, batch drift, missingness and technical replicates before inferential analysis. Remove technical controls from the biological matrix or use a design that models them elsewhere. Confirm biological independence. The app does not perform QC drift correction, batch adjustment or repeated-measures inference.
+Start from an existing alignment or [process injections](MZMINE.md). Inspect extraction and integration, solvent blanks, carryover, pooled QC variation, missingness and technical replicates. The optional [preprocessing workflow](PREPROCESSING.md) corrects within-batch drift and filters features. [Study PCA](STUDY_PCA.md) compares QC behavior and tests associations with injection order. Review group order and confirm biological independence before interpreting any model. Separate acquisition blocks can make drift indistinguishable from biological effects. Multi-batch harmonization and repeated-measures inference require separate analyses.
 
 Feature keys are the pair of polarity and original aligned row ID. Keep leading zeros consistent. Review unmatched IDs in Study. Never merge by rounded m/z, RT alone, SIRIUS internal ID, scan number or a plotting index. Validate the first few joins manually. The app keeps one aligned row per key. A changed alignment requires a new study.
 
@@ -10,7 +10,9 @@ Feature keys are the pair of polarity and original aligned row ID. Keep leading 
 
 An imported selection requires `feature_id`, with optional `effect`, `loading`, `contribution` in percent and `section`. Use one row per feature and effect. A saved notebook can contain multiple occurrences of a feature. Confirm each figure with an informative effect name. Separate comparisons need distinct names. Numeric labels from saved tables are suggestions. Neither sign nor magnitude is imputed from images.
 
-A local fit uses **all aligned features** in the selected polarity and complete, non-negative areas. The app computes log₂(1 + area), column centers and optionally scales each varying feature by its sample standard deviation. Constant features receive zero weight. For one or two categorical factors it uses sum-to-zero coding, with the interaction in the two-factor fit. Empty cells, confounding and fewer than two residual degrees of freedom stop the fit. Use the same transformations and design as a previous analysis before comparing it with this implementation.
+A local fit uses the **active matrix** for the selected polarity. Before processing this contains the aligned features. After processing it contains the retained, corrected features. Both ASCA+ and Statistics exclude labeled QCs, blanks and excluded injections. Check the sample sheet first. The feature explorer's display filters do not change the matrix.
+
+ASCA+ requires complete, non-negative areas. The app computes log₂(1 + area), column centers and optionally scales each varying feature by its sample standard deviation. Constant features receive zero weight. For one or two categorical factors it uses sum-to-zero coding, with the interaction in the two-factor fit. Empty cells, confounding and fewer than two residual degrees of freedom stop the fit. Use the same transformations and design as a previous analysis before comparing it with this implementation.
 
 - Let X be the design matrix and Y the processed matrix. For term j, the fitted effect is Xⱼ Bⱼ using coefficients from the full least-squares model. The first right singular vector is the PC1 loading. Its largest absolute entry is oriented positive. Samples show the effect plus full-model residual projected onto this loading.
 - Each contribution is the feature’s squared column norm within that fitted effect, divided by total fitted effect energy. PC1 variance uses the first squared singular value divided by the same denominator. A single binary factor generally gives rank one. A 100% effect PC1 can therefore coexist with little total explained variation.
@@ -20,7 +22,7 @@ A local fit uses **all aligned features** in the selected polarity and complete,
 
 ## Exploratory statistics
 
-The Statistics tab uses an independent preprocessing path and does not change ASCA+. Complete-only removes columns containing missing values and retains zero. Half-minimum treats zeros as missing, removes features above 20% missingness, and fills remaining missing values with half the minimum observed value per feature. This assumption can bias results. Repeat with alternative choices.
+The Statistics tab applies its own transformations to the active matrix without changing ASCA+. Complete-only removes columns containing missing values and retains zero. Half-minimum treats zeros as missing, removes features above 20% missingness, and fills remaining missing values with half the minimum observed value per feature. This assumption can bias results. Repeat with alternative choices.
 
 Optional total-area normalization rescales each retained sample to the median total area. It assumes total signal is a reasonable scale factor. Check sensitivity to dominant ions. All subsequent statistics use log₂(1 + area).
 

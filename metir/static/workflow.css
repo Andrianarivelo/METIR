@@ -1,0 +1,546 @@
+/* Desktop analysis workbench, extending the shared chart and review palette. */
+:root {
+  --cornflower: #75b9ff;
+  --danger: #ffac99;
+  --panel-shade: #101925;
+}
+button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+dialog.wide {
+  width: 765px;
+  max-height: 90vh;
+}
+dialog:has(#injection-map) {
+  width: 1050px;
+}
+#injection-map svg {
+  display: block;
+  background: #111a28;
+  border-radius: 8px;
+}
+dialog .compact,
+.compact .evidence-table {
+  max-height: 174px;
+}
+#save-state {
+  color: var(--mint);
+  padding: 4px 6px;
+}
+#save-state.warn {
+  color: var(--danger);
+}
+#head .small {
+  font-size: 12px;
+}
+#body nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hi) transparent;
+}
+#body nav button {
+  flex-shrink: 0;
+}
+#body nav button:first-child {
+  margin-bottom: 4px;
+}
+#body nav button:nth-child(6),
+#body nav button:nth-child(11) {
+  margin-top: 5px;
+}
+@media (min-width: 1050px) {
+  #body nav {
+    width: 149px;
+    gap: 3px;
+    padding: 13px 10px;
+  }
+  #body nav button {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 36px;
+    font-size: 13px;
+    gap: 11px;
+    padding: 8px 10px;
+  }
+  #body nav button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+.stages {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+  padding-top: 14px;
+}
+.stages button {
+  flex: 1;
+  background: transparent;
+  color: var(--sub);
+  padding: 6px 5px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+.stages button span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--elev);
+  font-size: 11px;
+}
+.stages button.complete span {
+  color: var(--mint);
+  background: #143631;
+}
+.stages button.current,
+.stages button:hover {
+  color: var(--mint);
+  border-color: #316358;
+  background: #10292c;
+}
+.stages + .top {
+  min-height: 62px;
+}
+.start-panel {
+  padding: 24px 28px;
+  background: linear-gradient(115deg, #112532, #12202e 58%, #171f35);
+  border-color: #2a4357;
+}
+.start-panel h2 {
+  margin-top: 7px;
+  font-size: 26px;
+}
+.start-panel p {
+  margin: 6px 0 15px;
+}
+.start-panel .over {
+  color: var(--mint);
+}
+.start-panel label {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.start-panel input {
+  width: 310px;
+  margin: 0;
+}
+.entry-options,
+.proc-plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.entry-options {
+  max-width: 970px;
+}
+.entry-options button,
+.roadmap button,
+.books button {
+  text-align: left;
+  white-space: normal;
+  justify-content: space-between;
+}
+.entry-options button {
+  padding: 16px 18px;
+  font-size: 13px;
+  color: var(--sub);
+  background: #111c29;
+  border-radius: 10px;
+  gap: 15px;
+}
+.entry-options button:hover {
+  border-color: var(--mint);
+  background: #163235;
+}
+.entry-options button > svg:first-child {
+  color: var(--mint);
+}
+.entry-options button:nth-child(2) > svg:first-child {
+  color: var(--purple);
+}
+.entry-options span,
+.roadmap button span {
+  flex: 1;
+  min-width: 0;
+}
+.entry-options strong,
+.roadmap strong {
+  display: block;
+  color: var(--txt);
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+.roadmap {
+  padding: 0 12px 10px;
+}
+.roadmap button,
+.books button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  padding: 12px 10px;
+  gap: 13px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.roadmap button:hover,
+.books button:hover {
+  background: var(--elev);
+}
+.roadmap strong {
+  font-size: 14px;
+}
+.roadmap button b {
+  font-weight: 550;
+  color: var(--mint);
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.roadmap em {
+  white-space: nowrap;
+  margin: 0;
+}
+.roadmap button:last-child {
+  border-bottom: 0;
+}
+.run-stats {
+  display: flex;
+  align-items: center;
+  gap: 35px;
+  flex-wrap: wrap;
+}
+.run-stats strong {
+  font-size: 19px;
+  color: var(--txt);
+}
+.bookhead {
+  margin-top: 19px;
+}
+.books {
+  max-height: 295px;
+  overflow: auto;
+}
+.books strong {
+  color: var(--txt);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.activity {
+  font-size: 13px;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.activity span {
+  display: block;
+  font-size: 11px;
+  color: var(--sub);
+}
+.job {
+  padding-top: 8px;
+}
+.job progress {
+  width: 100%;
+  height: 13px;
+  accent-color: var(--mint);
+  margin-top: 12px;
+}
+.job p {
+  margin: 4px 0 10px;
+}
+dialog:has(.job) [inert] {
+  display: none;
+}
+/* A sticky row number and ID keep the sample identity visible as users
+   scroll through wide factors. Each grid edit applies to the project copy. */
+.sheet-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sheet-tools button {
+  padding: 6px 10px;
+}
+.sheet-tools,
+.sheet-search {
+  gap: 7px;
+}
+#sheet-summary {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
+}
+#sheet-summary svg[role="img"] {
+  display: block;
+  margin: 6px 0 1px;
+  max-height: 31px;
+}
+#sheet-summary button {
+  min-height: 24px;
+  padding: 1px 5px;
+}
+#sheet-hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55%;
+}
+.sheet-scroll {
+  flex: 1;
+  min-height: 160px;
+  background: var(--panel);
+  border: 1px solid var(--hi);
+  border-radius: 9px;
+}
+.sheet-scroll td,
+.sheet-scroll th {
+  padding: 0;
+  border-right: 1px solid var(--line);
+  height: 31px;
+  min-width: 124px;
+}
+.sheet-scroll th {
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  user-select: none;
+  z-index: 3;
+  top: 0;
+}
+.sheet-scroll th i {
+  color: var(--mint);
+  padding-left: 6px;
+  font-size: 9px;
+}
+.sheet-scroll th:hover {
+  color: white;
+}
+.sheet-scroll input {
+  width: 100%;
+  display: block;
+  border: 0;
+  background: transparent;
+  min-height: 30px;
+  font: inherit;
+  padding: 5px 10px;
+  border-radius: 0;
+}
+.sheet-scroll input[readonly] {
+  color: var(--sub);
+}
+.sheet-scroll input:focus {
+  outline: 1.5px solid var(--mint);
+  outline-offset: -1.5px;
+  background: #133031;
+  color: white;
+}
+.sheet-scroll input.bad-cell {
+  background: #4a2630;
+  box-shadow: inset 0 -2px #e68576;
+}
+.sheet-scroll tr:nth-child(even) {
+  background: #131e2d;
+}
+.sheet-scroll tr.technical input {
+  color: var(--purple);
+}
+.sheet-scroll tr:focus-within,
+.sheet-scroll tr:hover {
+  background: #192b40;
+}
+.sheet-scroll tr > :first-child,
+.sheet-scroll tr > :nth-child(2) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #142133;
+}
+.sheet-scroll tr > :first-child {
+  color: var(--muted);
+  text-align: center;
+  min-width: 48px;
+  width: 48px;
+  max-width: 48px;
+  font-size: 11px;
+}
+.sheet-scroll tr > :nth-child(2) {
+  left: 48px;
+  min-width: 160px;
+  border-right-color: var(--hi);
+}
+.sheet-scroll tr > :nth-child(2) input {
+  font-weight: 600;
+}
+.sheet-scroll tr > th:first-child,
+.sheet-scroll tr > th:nth-child(2) {
+  z-index: 4;
+  background: #1a293b;
+}
+#sheet-checks {
+  gap: 15px;
+  min-height: 24px;
+}
+.mapping {
+  margin-top: 10px;
+}
+summary {
+  color: var(--cornflower);
+  cursor: pointer;
+  font-size: 13px;
+}
+.field-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 4px 12px;
+  margin: 8px 0 16px;
+}
+.field-checks label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.field-checks label:has(input),
+label.inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.field-checks input,
+label.inline input {
+  margin: 0;
+  width: 15px;
+  min-height: 16px;
+  accent-color: var(--mint);
+}
+/* Processing controls and evidence plots. */
+#proc-form {
+  padding: 16px 18px;
+}
+.proc-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(6, minmax(95px, 1fr));
+  align-items: center;
+  margin: 14px 0;
+}
+.proc-fields label {
+  margin: 0;
+  font-size: 12px;
+}
+.proc-fields label.inline {
+  margin-top: 20px;
+  font-size: 13px;
+}
+#proc-status {
+  margin: 7px 0 0;
+  font-size: 12px;
+}
+#processing .large {
+  padding: 15px 20px;
+}
+.proc-tabs {
+  gap: 20px;
+}
+.proc-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.proc-count .track {
+  flex: 1;
+}
+.proc-count span {
+  width: 135px;
+  color: var(--sub);
+}
+.proc-count b {
+  font-weight: 500;
+  min-width: 35px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.proc-outline {
+  padding: 6px 0 12px;
+}
+#drift-id {
+  width: 125px;
+}
+.plot-pad {
+  padding: 10px 14px;
+}
+.plot-pad svg {
+  display: block;
+  max-height: 345px;
+}
+.plot-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 3px 4px;
+  line-height: 1;
+}
+.plot-tools button {
+  min-height: 22px;
+  border: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.5px;
+  background: transparent;
+  color: var(--sub);
+  padding: 4px 7px;
+}
+.plot-tools button:hover {
+  background: var(--elev);
+  color: var(--mint);
+}
+button[data-drift] {
+  padding: 3px 6px;
+  min-height: 25px;
+}
+@media (max-width: 1100px) {
+  .proc-fields {
+    gap: 8px;
+  }
+  .proc-fields label.inline {
+    font-size: 12px;
+  }
+  .stages button {
+    gap: 4px;
+  }
+  .sheet-tools button {
+    padding: 6px 7px;
+  }
+}
+@media (max-width: 850px) {
+  .stages {
+    flex-wrap: wrap;
+  }
+  .proc-fields {
+    grid-template-columns: repeat(3, minmax(110px, 1fr));
+  }
+  .entry-options,
+  .proc-plots {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .sheet-scroll {
+    max-height: 65vh;
+    flex: none;
+  }
+  .sheet-work {
+    flex: none;
+  }
+}

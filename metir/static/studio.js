@@ -1,5 +1,5 @@
 "use strict";
-// The single in-memory project is the source of truth. No auto-sync or silent uploads.
+// The active project has a local revision history. External queries remain opt-in.
 // The remaining variables describe view state and never change the underlying fit.
 let p,
   mode = "POS",
@@ -89,23 +89,29 @@ const sources = () => [
   ...new Set(all().flatMap((f) => Object.keys(f.effects))),
 ];
 const model = () => p.models[mode].find((m) => m.term === term);
-const fields = () => Object.keys(Object.values(p.samples[mode])[0] || {});
+const fields = () => analysisFields();
 const groupNames = () => [
   ...new Set(Object.values(p.samples[mode]).map((s) => s[fields()[0]])),
 ];
 const statuses = ["Open", "Prioritise", "Hold", "Exclude"];
 // Search and filter a copy so exports still have access to every row.
 function sorted() {
-  const values = (f) =>
-    ({
-      id: f.id,
-      name: display(f),
-      rt: f.rt,
-      mz: f.mz,
-      family: family(f),
-      effect: importance(f),
-      review: f.status,
-    })[order];
+  const retained =
+    filter === "Retained"
+      ? new Set(
+          activeData()
+            ?.metrics.filter((m) => m.retained)
+            .map((m) => m.id),
+        )
+      : null;
+  // Evaluate only the chosen sort key for large raw alignments.
+  const values =
+    {
+      name: display,
+      family,
+      effect: importance,
+      review: (f) => f.status,
+    }[order] || ((f) => f[order]);
   return all()
     .filter(
       (f) =>
@@ -124,29 +130,36 @@ function sorted() {
             .toLowerCase()
             .includes(query.toLowerCase())) &&
         (!filter ||
+          retained?.has(f.id) ||
           (filter === "Selected" && f.target) ||
           (filter === "With structure" && compound(f)) ||
           (filter === "No structure" && !compound(f)) ||
           filter === f.status ||
           filter === "family:" + family(f)),
     )
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      const x = values(a),
+        y = values(b);
+      if (x == null || y == null) return (x == null) - (y == null);
+      return (
         (asc ? 1 : -1) *
-        (typeof values(a) === "number"
-          ? values(a) - values(b)
-          : byName(String(values(a)), String(values(b)))),
-    );
+        (typeof x === "number" ? x - y : byName(String(x), String(y)))
+      );
+    });
 }
 function header() {
   $("#head").innerHTML =
     `<div class="logo"><img src="mark.svg">METIR</div><div class="divider"></div>
  <button class="ghost title" data-act="project">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
- ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<span class="small">${dirty ? "Unsaved changes" : "Study"}</span>`}
+ ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<button id="save-state" class="ghost small" data-act="history">${esc(saveState())}</button>`}
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
  ${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
   let pages = {
+    pipeline: "Pipeline",
     mzmine: "MZmine",
+    metadata: "Metadata",
+    processing: "Processing",
+    pca: "Study PCA",
     explore: "Explore",
     results: "Evidence",
     asca: "ASCA+",
@@ -176,7 +189,25 @@ function pageTop(title, tools = "", factor = false) {
 const card = (heading, body, tools = "", cls = "") =>
   `<section class="${cls}"><div class="bar row"><h3>${heading}</h3><b class="space"></b>${tools}</div>${body}</section>`;
 const tools = () =>
-  action("svg", icon("download"), "icon", "Download chart as SVG");
+  action("svg", icon("download"), "icon", "Download charts as SVG, PNG or PDF");
+// Limit table DOM size while keeping the map, keyboard navigation, search,
+// rankings and exports on the full filtered list. Follow the selected ion.
+const rowsPerPage = 400;
+function featureRange(data) {
+  if (data.length <= rowsPerPage) return "";
+  const current = Math.floor(
+    Math.max(
+      0,
+      data.findIndex((f) => f.key === selected),
+    ) / rowsPerPage,
+  );
+  const ranges = Array.from(
+    { length: Math.ceil(data.length / rowsPerPage) },
+    (_, i) =>
+      `<option value="${i}" ${i === current ? "selected" : ""}>${i * rowsPerPage + 1}–${Math.min(data.length, (i + 1) * rowsPerPage)}</option>`,
+  );
+  return `<select id="feature-range" aria-label="Visible feature rows" title="Visible feature rows">${ranges.join("")}</select>`;
+}
 function explore() {
   const data = sorted();
   if (!data.find((f) => f.key === selected)) selected = data[0]?.key || "";
@@ -189,7 +220,7 @@ function explore() {
       `<div class="row legends">${dot(colors[0], "Structure")}${dot(colors[1], "Class only")}${dot("#7290b7", "Unknown")}</div><b class="space"></b>${sel("map", ["RT × m/z", "Loading × m/z"], tab === "map" ? "RT × m/z" : "Loading × m/z")}${tools()}`,
       "mapcard",
     )}
- ${card(`Features <em>${data.length}</em>`, table(data), `<div class="searchbox">${icon("search")}<input id="query" placeholder="Search ID, name, m/z…" value="${esc(query)}"></div>${sel("filter", ["All rows", "Selected", "With structure", "No structure", ...statuses, ...(filter.startsWith("family:") ? [filter] : [])], filter)}`, "listcard")}
+ ${card(`Features <em>${data.length}</em>`, table(data), `${featureRange(data)}<div class="searchbox">${icon("search")}<input id="query" placeholder="Search ID, name, m/z…" value="${esc(query)}"></div>${sel("filter", ["All rows", ...(activeData() ? ["Retained"] : []), "Selected", "With structure", "No structure", ...statuses, ...(filter.startsWith("family:") ? [filter] : [])], filter)}`, "listcard")}
  </div><aside>${f ? detail(f) : empty("No selection", "Choose a row or change the filter.")}</aside></div>`
   );
 }
@@ -200,7 +231,13 @@ function table(data) {
       "Clear filters or import a feature list.",
       action("reset", "Clear filters"),
     );
-  let mx = Math.max(...data.map(importance), 1e-10);
+  const mx = data.reduce((m, f) => Math.max(m, importance(f)), 1e-10);
+  const i = Math.max(
+    0,
+    data.findIndex((f) => f.key === selected),
+  );
+  const start = i - (i % rowsPerPage);
+  data = data.slice(start, start + rowsPerPage);
   return `<div class="scroll"><table><thead><tr>${Object.entries({
     id: "ID",
     name: "Candidate",
@@ -226,20 +263,33 @@ function table(data) {
     })
     .join("")}</tbody></table></div>`;
 }
+let areaView = "Processed";
 function group(f) {
-  const m = model();
-  let pairs = Object.entries(f.areas).filter(([, v]) => v != null);
+  const m = model(),
+    field = fields()[0],
+    result = activeData();
+  const metric = result?.metrics.find((row) => row.id === f.id);
+  const processed = areaView === "Processed" && metric?.retained;
+  let pairs = (
+    processed
+      ? result.samples
+          .map((id, i) => [id, result.matrix[f.id][i]])
+          .filter(([id]) => isBiological(p.samples[mode][id]))
+      : Object.entries(f.areas)
+  ).filter(([, v]) => v != null);
   let g = pairs.map(([id]) =>
     m
       ? m.group[m.ids.indexOf(id)] || "Other"
-      : p.samples[mode][id]?.[fields()[0]] || "All",
+      : p.samples[mode][id]?.[field] ||
+        p.samples[mode][id]?.sample_type ||
+        "All",
   );
-  return { values: pairs.map(([, a]) => a), g };
+  return { values: pairs.map(([, a]) => a), g, processed, metric };
 }
 function detail(f) {
   let c = compound(f),
     e = f.effects[term],
-    { values, g } = group(f);
+    { values, g, processed, metric: screen } = group(f);
   let sections = ["Overview", "Evidence", "Review"];
   let info = `<div class="row"><span class="over">${mode} &nbsp; / &nbsp; FEATURE ${esc(f.id)}</span><b class="space"></b>${action("prev", icon("left"), "icon", "Previous feature")}${action("next", icon("right"), "icon", "Next feature")}</div>
  <h2>${esc(display(f))}</h2><div class="row wrap">${family(f) ? `<span class="tag">${esc(family(f))}</span>` : ""}<span class="small">${c ? "Tentative" : f.canopus ? "Class prediction" : "No structure"}</span></div>
@@ -251,8 +301,9 @@ function detail(f) {
  ${f.annotation ? "<p>MZmine annotation · " + esc(f.annotation) + "</p>" : ""}
  ${e?.rank ? "<p>" + esc(term) + " · partial R² rank " + esc(e.rank) + " · feature BH " + numberQ(e.q) + "</p>" : ""}
  ${e?.figures?.length ? action("showfig-" + Number(e.figures[0]), "View source plot") : ""}
- <div class="row"><h3>Peak area</h3><b class="space"></b><span class="small">${values.length} samples</span></div>
- ${values.length ? strips(values, g, 317, 164, "Raw sample peak areas") + `<div class="small center">Dots show samples · mean ± SD</div>` : empty("No intensities", "Load sample peak areas.")}
+ ${screen ? `<p class="${screen.retained ? "mint" : "warn"}">${screen.retained ? "Retained" : esc(screen.reasons.join(", "))} · QC RSD* ${val(screen.rsdStar)}</p>` : ""}
+ <div class="row"><h3>Peak area</h3><b class="space"></b>${screen?.retained ? sel("area-view", ["Processed", "Original"], areaView) : ""}<span class="small">${values.length} samples</span></div>
+ ${values.length ? strips(values, g, 317, 164, processed ? "Processed biological areas" : "Raw sample peak areas") + `<div class="small center">${processed ? "Biological samples" : "Original areas"} · mean ± SD</div>` : empty("No intensities", "Load sample peak areas.")}
  <div class="rule"></div>${e && (e.share != null || e.loading != null) ? `<div class="row"><h3>${esc(term)}</h3><b class="space"></b><span class="small">${e.share == null ? "PC1 loading" : "Contribution"}</span><strong class="mint">${e.share == null ? fmt(e.loading, 3) : val(e.share, 2)}</strong></div>` : ""}
  <p>${esc(c?.context || "Review blanks, adducts and MS² support before assigning biological meaning.")}</p>`;
   } else if (reviewTab === "Evidence") {
@@ -297,7 +348,10 @@ function evidence(f) {
 }
 function drawMap() {
   const el = $("#cloud");
-  if (el)
+  if (el) {
+    const size = el.clientWidth + "x" + el.clientHeight;
+    if (el.dataset.size === size) return;
+    el.dataset.size = size;
     el.innerHTML = cloud(
       sorted(),
       selected,
@@ -305,6 +359,7 @@ function drawMap() {
       Math.max(520, el.clientWidth),
       Math.max(225, el.clientHeight),
     );
+  }
 }
 const observe = new ResizeObserver(drawMap);
 async function render(keep = false) {
@@ -313,19 +368,33 @@ async function render(keep = false) {
   if (term && !sources().includes(term)) term = sources()[0] || "";
   header();
   observe.disconnect();
-  $("#main").innerHTML = {
-    mzmine: mzminePage,
-    explore,
-    results: evidencePage,
-    asca,
-    classes,
-    figures,
-    transfer,
-    files,
-    help,
-    search: searchPage,
-    fit: statistics,
-  }[page]();
+  $("#main").innerHTML =
+    stageBar() +
+    {
+      pipeline: pipelinePage,
+      metadata: metadataPage,
+      processing: processingPage,
+      pca: studyPca.page,
+      mzmine: mzminePage,
+      explore,
+      results: evidencePage,
+      asca,
+      classes,
+      figures,
+      transfer,
+      files,
+      help,
+      search: searchPage,
+      fit: statistics,
+    }[page]();
+  if (page === "metadata") bindGrid();
+  if (page === "processing") bindProcessing();
+  if (page === "pca") studyPca.bind();
+  if (["fit", "asca", "classes"].includes(page)) {
+    for (const chart of $$("main svg[role=img]"))
+      chart.classList.add("plot-export");
+  }
+  attachPlots();
   if ($("#cloud")) {
     observe.observe($("#cloud"));
     drawMap();
@@ -388,7 +457,8 @@ function asca() {
     ? `<div class="metrics large">${metric("Partial SS / total", val(m.partial, 2))}${metric("Effect PC1", val(m.pc))}${metric("Pseudo-F", fmt(m.F, 3))}${metric("Permutation p", fmt(m.p, 4))}${metric("BH q", fmt(m.q, 4))}</div>`
     : "";
   const text = m
-    ? `<div class="pad"><h3>${esc(term)} · ${m.q <= 0.05 ? "Evidence of a multivariate effect" : "Inconclusive at q ≤ 0.05"}</h3>
+    ? `<div class="pad"><h3>${esc(term)} · ${m.q <= 0.05 ? "Multivariate test q ≤ 0.05" : "Inconclusive at q ≤ 0.05"}</h3>
+ ${designWarning()}
  <p>${term.includes(" × ") ? "An interaction asks whether a factor’s effect changes across levels of the other factor. " : ""}The unique sum of squares is ${val(m.partial, 2)} of total variation. The first component captures ${val(m.pc)} of the fitted effect. ${esc(display(data[0]) === "Unassigned" ? "Feature " + data[0].id : display(data[0]))} contributes ${val(data[0].effects[term].share, 2)} of effect energy.</p>
  <p>The test concerns the whole profile. Inspect each group’s peak areas to assess direction. Component signs are arbitrary. Correlated ions may reflect one molecule.</p></div>`
     : `<div class="pad"><h3>Imported selection</h3><p>${data.length} features linked to ${esc(term)}. The table shows supplied contributions (%) or signed loadings where available. Selection alone gives no direction or significance.</p></div>`;
@@ -431,7 +501,8 @@ function statistics() {
   return (
     t +
     wrap(
-      `<div class="metrics large">${metric("Samples", r.ids.length)}${metric("Features retained", r.tests.length)}${metric("Excluded", r.excluded)}${metric("q < 0.05", r.tests.filter((t) => t.valid && t.q < 0.05).length)}${metric("Contrast", esc(r.contrasts[1] + " − " + r.contrasts[0]))}</div>` +
+      designWarning() +
+        `<div class="metrics large">${metric("Samples", r.ids.length)}${metric("Features retained", r.tests.length)}${metric("Excluded", r.excluded)}${metric("q < 0.05", r.tests.filter((t) => t.valid && t.q < 0.05).length)}${metric("Contrast", esc(r.contrasts[1] + " − " + r.contrasts[0]))}</div>` +
         card(
           ["PCA", "Volcano", "Heatmap"]
             .map((k) =>
@@ -537,8 +608,8 @@ function files() {
 function help() {
   return (
     pageTop("Quick guide") +
-    wrap(`<div class="columns">${card("A first analysis", `<div class="pad"><h3>1 · Explore the demo</h3><p>Select a dot or row. Inspect the group spread, switch to Evidence and check the candidate. A feature is an ion signal. Several signals can come from one molecule.</p><h3>2 · Start a study</h3><p>Choose Import. Open an ASCA+ notebook or an .eml with notebook attachments. Review saved outputs under Figures and confirm labels per comparison. Load the matching MZmine CSV and sample sheet.</p><h3>3 · Test an effect</h3><p>Use ASCA+ for categorical effects. Statistics provides PCA, a two-group volcano plot and a heatmap. Use independent biological replicates and check QC and blanks first.</p>${btn("go-explore", "arrow", "Explore features", "accent")}</div>`)}
- ${card("From feature to evidence", `<div class="pad"><h3>4 · Match spectra</h3><p>Select relevant IDs. Subset your MGF in SIRIUS handoff, run the external software and import its summaries. Preserve mappingFeatureId.</p><h3>5 · Review candidates</h3><p>Inspect rank, spectral evidence, class and alternatives. Search by full InChIKey or ask NPClassifier about a structure. Consult the source before treating a name as evidence.</p><h3>6 · Save the decisions</h3><p>Use Review to record notes, then Save for a portable .metir project. Export a figure, ranked table or HTML summary. There is no automatic cloud sync.</p>${btn("export", "export", "Export options")}</div>`)}</div>`)
+    wrap(`<div class="columns">${card("A first analysis", `<div class="pad"><h3>1 · Explore the demo</h3><p>Select a dot or row. Inspect the group spread, switch to Evidence and check the candidate. A feature is an ion signal. Several signals can come from one molecule.</p><h3>2 · Start a study</h3><p>In Pipeline, choose an aligned MZmine table or a batch of injections. Join the sample sheet and acquisition sequence in Metadata. Check the Sequence plot for separate injection blocks. Optional ASCA+ notebook outputs appear under Figures.</p><h3>3 · Test an effect</h3><p>Check the standard and QC thresholds in Processing. Run Process + PCA, then inspect rejected features and trends with injection order. Use ASCA+ for categorical effects or Statistics for a two-group contrast with independent replicates.</p>${btn("go-explore", "arrow", "Explore features", "accent")}</div>`)}
+ ${card("From feature to evidence", `<div class="pad"><h3>4 · Match spectra</h3><p>Select relevant IDs. Subset your MGF in SIRIUS handoff, run the external software and import its summaries. Preserve mappingFeatureId.</p><h3>5 · Review candidates</h3><p>Inspect rank, spectral evidence, class and alternatives. Search by full InChIKey or ask NPClassifier about a structure. Consult the source before treating a name as evidence.</p><h3>6 · Save the decisions</h3><p>Use Review to record notes. The desktop saves changes to real projects locally. Use Projects to resume a study or recover an earlier revision as a copy. Save downloads a portable .metir file.</p>${btn("export", "export", "Export options")}</div>`)}</div>`)
   );
 }
 
@@ -594,6 +665,7 @@ const formats = {
   notebook: "Jupyter notebook or Gmail .eml",
   mzmine: "MZmine aligned features",
   samples: "Sample metadata",
+  injection: "Injection order",
   asca: "ASCA+ selection or loadings",
   sirius: "SIRIUS structures",
   canopus: "CANOPUS classes",
@@ -607,7 +679,9 @@ const hints = {
   mzmine:
     "CSV / TSV with row ID, row m/z, row retention time (minutes) and optional sample Peak area columns.",
   samples:
-    "CSV / TSV with sample and categorical columns such as Diet and Sex. Match the area column names exactly, omitting the Peak area suffix.",
+    "XLSX, CSV or TSV. Link each row to a sample ID or acquisition filename.",
+  injection:
+    "XLSX, CSV or TSV with a unique sample ID and the original injection number. Sequence gaps are retained.",
   asca: "CSV / TSV with feature_id, effect and optional loading, contribution (%) and section. These rows become selections.",
   sirius:
     "structure_identifications.tsv with mappingFeatureId. For multiple hits, include rank or CSI:FingerIDScore.",
@@ -636,16 +710,19 @@ function importDialog() {
 }
 // ASCA+ uses the full design. The exploratory contrast is a separate two-group analysis.
 function setup(run) {
+  if (sheetErrors().size)
+    throw Error("Resolve the highlighted metadata errors before analysis.");
   let a = fields();
   if (!a.length)
     return overlay(
       "Sample sheet needed",
-      "<p>Import an aligned area matrix and a matching sample sheet first.</p>" +
-        btn("import", "plus", "Import"),
+      "<p>Use a complete factor with 2 to 24 levels among biological samples.</p>" +
+        btn("go-metadata", "metadata", "Open metadata"),
     );
   overlay(
     run ? "Fit ASCA+" : "Statistical analysis",
-    `<p>Use independent samples only. Exclude blanks, technical replicates and pooled QC first. Repeated measures require a blocked analysis outside this version.</p>
+    `<p>${activeData() ? activeData().summary.retained + " filtered features" : "Aligned peak areas"} · ${sampleRows().filter(isBiological).length} biological samples. QC, blanks and excluded samples are omitted. Use independent replicates. Repeated measures need a blocked analysis.</p>
+ ${designWarning()}
  <label>Factor${sel("factor", a, a[0])}</label>
  ${
    run
@@ -660,7 +737,9 @@ function setup(run) {
 function setGroups() {
   const a = [
     ...new Set(
-      Object.values(p.samples[mode]).map((s) => s[$("#factor").value]),
+      sampleRows()
+        .filter(isBiological)
+        .map((s) => s[$("#factor").value]),
     ),
   ].sort(byName);
   $("#base").innerHTML = options(a, a[0]);
@@ -674,8 +753,9 @@ function choose(accept, callback) {
     if (!input.files.length) return;
     try {
       const file = input.files[0];
-      if (file.size > 85 * 1024 ** 2)
-        throw Error("Choose a file under 85 MiB.");
+      const limit = accept.includes(".metir") ? 128 : 85;
+      if (file.size > limit * 1024 ** 2)
+        throw Error("Choose a file under " + limit + " MiB.");
       await callback(file);
     } catch (e) {
       fail(e);
@@ -698,7 +778,7 @@ function clearFilters() {
   asc = false;
   tab = "map";
 }
-async function resetStudy(newp) {
+async function resetStudy(newp, book = null, destination = "") {
   if (
     newp.version !== 1 ||
     !newp.features ||
@@ -708,6 +788,10 @@ async function resetStudy(newp) {
     !newp.figures
   )
     throw Error("Choose a METIR v1 project.");
+  if (book !== activeBook) {
+    await finishWrites();
+    selectBook(book?.id, book?.revision);
+  }
   p = newp;
   rawOffset = 0;
   rawFocus = "";
@@ -722,15 +806,18 @@ async function resetStudy(newp) {
   clearFilters();
   term = sources()[0] || "";
   selected = "";
-  page = rawInfo()
-    ? "mzmine"
-    : p.saved?.[mode]?.effects || p.results?.[mode]
-      ? "results"
-      : all().length
-        ? "explore"
-        : p.figures.length
-          ? "figures"
-          : "files";
+  page =
+    destination ||
+    (rawInfo()
+      ? "mzmine"
+      : p.saved?.[mode]?.effects || p.results?.[mode]
+        ? "results"
+        : all().length
+          ? "explore"
+          : p.figures.length
+            ? "figures"
+            : "pipeline");
+  if (book?.id && !destination) page = "pipeline";
   fig = 0;
   lastSearch = "";
   dirty = false;
@@ -741,7 +828,9 @@ async function resetStudy(newp) {
 function csv(name, rows) {
   const cell = (x) => {
     const s =
-      typeof x === "string" && /^\s*[=+\-@]/.test(x)
+      typeof x === "string" &&
+      /^\s*[=+\-@]/.test(x) &&
+      !/^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(x)
         ? "'" + x
         : String(x ?? "");
     return '"' + s.replaceAll('"', '""') + '"';
@@ -837,6 +926,7 @@ function report() {
     "METIR-" + mode + ".html",
     `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{font:15px/1.5 system-ui;color:#162338;max-width:980px;margin:40px auto}svg{background:#121c2c;border-radius:12px;margin:8px 0}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}table{width:100%;font-size:13px;border-collapse:collapse}tr{break-inside:avoid}h2{break-after:avoid}</style>
  <h1>METIR · ${title}</h1><p>${data.length} features · ${esc(term || "All rows")} · Candidate identities require verification.</p>${plot}
+ ${pipelineReport()}
  <h2>ASCA+</h2>${p.models[mode].map((v) => `<p>${esc(v.term)} · unique SS / total ${val(v.partial, 2)} · PC1 ${val(v.pc)} · F ${fmt(v.F)} · p ${fmt(v.p, 4)} · BH q ${fmt(v.q, 4)} · ${v.permutations} permutations · seed ${v.seed} · log₂(1 + area) · ${esc(v.scaling)}</p>`).join("") || "No local fit. Imported feature selections alone do not establish significance."}
  ${m ? strips(m.scores, m.group, 860, 265, "PC1 scores with residuals") : ""}
  ${r ? `<h2>Statistics · ${esc(r.contrasts[1] + " − " + r.contrasts[0])}</h2><p>${esc([r.factor, r.normalization + " normalization", r.missing, r.scaling + " PCA"].join(" · "))} · Welch tests on log₂(1 + area), BH across features</p>${scatterStats(r, false)}${scatterStats(r, true)}${heatmap(r)}` : ""}
@@ -847,11 +937,12 @@ function report() {
 
 // Event delegation keeps dynamically rebuilt tables and plotting marks keyboard friendly.
 async function act(a) {
-  if (a === "raw-cancel") {
-    cancelBatch = true;
-    $("#raw-status").textContent = "Stopping after this file…";
+  if (pendingJob) {
+    if (a === "cancel-job") pendingJob.abort = true;
     return;
   }
+  flushNote();
+  if (a === "raw-cancel") return cancelRaw();
   if (rawBusy) return;
   const f = p.features[selected],
     c = compound(f);
@@ -873,12 +964,19 @@ async function act(a) {
     return render();
   }
   if (a.startsWith("go-")) {
+    close();
     page = a.slice(3);
+    if (page === "metadata" && !p.demo && !p.sheets?.[mode])
+      await initializeSheet(mode);
     if (page === "search") lastSearch = "";
     return render();
   }
   if (a.startsWith("mode-")) {
     mode = a.slice(5);
+    resetGrid();
+    resetProcessingView();
+    if (page === "metadata" && !p.demo && !p.sheets?.[mode])
+      await initializeSheet(mode);
     rawOffset = 0;
     rawMode = "All ions";
     rawSample = 0;
@@ -903,6 +1001,25 @@ async function act(a) {
     return render();
   }
   switch (a) {
+    case "pipeline-table": {
+      const title = $("#pipeline-title")?.value;
+      return choose(".csv,.tsv,.txt", (file) =>
+        importAligned(file, mode, title),
+      );
+    }
+    case "pipeline-raw": {
+      const pol = mode;
+      if (p.demo) {
+        await resetStudy(
+          await api("new", { title: $("#pipeline-title")?.value || "LC-MS" }),
+        );
+        mode = pol;
+        journal("Created study");
+      }
+      page = "mzmine";
+      await render();
+      return rawDialog();
+    }
     case "raw-prev":
     case "raw-next":
       rawOffset = Math.max(0, rawOffset + (a === "raw-next" ? 250 : -250));
@@ -925,6 +1042,8 @@ async function act(a) {
     }
     case "raw-csv":
       return rawAreas();
+    case "raw-qc":
+      return rawQC();
     case "raw-mgf":
       return rawMgf(false);
     case "raw-subset":
@@ -935,6 +1054,7 @@ async function act(a) {
         "<p>" +
           esc(rawInfo().engine) +
           "</p>" +
+          rawSettingsSummary(rawInfo()) +
           rtable(
             ["Parameter", "Value"],
             rawFields
@@ -1002,40 +1122,62 @@ async function act(a) {
     case "import":
       return importDialog();
     case "project":
-      return overlay(
-        "Your study",
-        `<label>Project name<input id="newtitle" value="${esc(p.title)}"></label><div class="row wrap">${action("rename", "Rename")}${btn("open", "files", "Open project")}${btn("new", "plus", "New study")}${action("demo", "Reload example")}</div><p>Opening another study replaces this session. Save your changes first.</p>${btn("save", "save", "Save .metir")}`,
-      );
-    case "new":
-      return resetStudy(
+      return libraryDialog();
+    case "history":
+      return libraryDialog(true);
+    case "fork":
+      p.title = ($("#newtitle").value || p.title) + " · copy";
+      selectBook();
+      journal("Copied study");
+      close();
+      break;
+    case "new": {
+      await resetStudy(
         await api("new", { title: $("#newtitle").value || "New study" }),
       );
+      journal("Created study");
+      return;
+    }
     case "rename":
       p.title = $("#newtitle").value || p.title;
-      dirty = true;
+      journal("Renamed study");
       close();
       break;
     case "demo":
       mode = "POS";
       return resetStudy(await api("demo"));
     case "open":
-      return choose(".metir,.json", async (file) =>
-        resetStudy(JSON.parse(await file.text())),
-      );
+      return choose(".metir,.json", async (file) => {
+        await resetStudy(JSON.parse(await file.text()), null, "pipeline");
+        journal("Opened " + file.name);
+      });
     case "save":
       save("METIR-study.metir", JSON.stringify(p), "application/json");
+      if (!localLibrary) dirty = false;
       close();
       return;
     case "choose":
       return choose(
         $("#kind").value === "notebook"
           ? ".ipynb,.eml"
-          : $("#kind").value === "results"
+          : ["results", "injection", "samples"].includes($("#kind").value)
             ? ".xlsx,.csv,.tsv"
             : ".csv,.tsv,.txt",
         async (file) => {
           const kind = $("#kind").value,
             pol = $("#importmode").value;
+          if (kind === "mzmine")
+            return importAligned(file, pol, $("#studytitle")?.value);
+          if (["samples", "injection"].includes(kind)) {
+            if (p.demo)
+              throw Error(
+                "Start with an aligned feature table or raw injections.",
+              );
+            if (mode !== pol) resetGrid();
+            mode = pol;
+            if (!p.sheets?.[pol]) await initializeSheet(pol);
+            return importMetadata(file, kind, true);
+          }
           const pr = p.demo
             ? await api("new", { title: $("#studytitle").value || "New study" })
             : p;
@@ -1047,27 +1189,19 @@ async function act(a) {
             bytes: await bytes(file),
           });
 
-          if (kind === "mzmine" || kind === "samples") {
-            delete result.statistics?.[pol];
-            result.models[pol] = [];
-            for (const f of Object.values(result.features).filter(
-              (f) => f.mode === pol,
-            ))
-              for (const [k, e] of Object.entries(f.effects))
-                if (e.source === "fit") delete f.effects[k];
-          }
-          mode = kind === "notebook" ? result.figures.at(-1).mode : pol;
-          await resetStudy(result);
-          dirty = true;
+          const nextMode =
+            kind === "notebook" ? result.figures.at(-1).mode : pol;
+          if (mode !== nextMode) resetGrid();
+          mode = nextMode;
+          await resetStudy(result, p.demo ? null : activeBook);
+          journal("Imported " + file.name);
           page =
             kind === "results" ||
             (kind === "notebook" && p.saved?.[mode]?.effects)
               ? "results"
               : kind === "notebook"
                 ? "figures"
-                : kind === "samples"
-                  ? "files"
-                  : "explore";
+                : "explore";
           await render();
           notify(
             "Imported " +
@@ -1085,7 +1219,7 @@ async function act(a) {
         term: $("#figterm").value,
         ids: $("#figids").value,
       });
-      dirty = true;
+      journal("Confirmed feature selection");
       notify("Selection added");
       break;
     case "fit":
@@ -1100,35 +1234,43 @@ async function act(a) {
       if (a === "run") {
         const factors = [factor];
         if ($("#second").value !== "None") factors.push($("#second").value);
-        p = await api("fit", {
-          project: p,
-          mode,
-          factors,
-          permutations: +$("#perms").value,
-          scaling,
-        });
+        p = await background(
+          "fit",
+          {
+            project: p,
+            mode,
+            settings: { factors, permutations: +$("#perms").value, scaling },
+          },
+          "ASCA+",
+        );
         term = p.models[mode][0].term;
       } else {
-        const r = await api("explore", {
-          project: p,
-          mode,
-          factor,
-          contrasts: [$("#base").value, $("#other").value],
-          normalization: $("#norm").value,
-          missing: $("#missing").value,
-          scaling,
-        });
+        const r = await background(
+          "explore",
+          {
+            project: p,
+            mode,
+            settings: {
+              factor,
+              contrasts: [$("#base").value, $("#other").value],
+              normalization: $("#norm").value,
+              missing: $("#missing").value,
+              scaling,
+            },
+          },
+          "Statistical analysis",
+        );
         p.statistics ??= {};
         p.statistics[mode] = r;
         statsTab = "PCA";
       }
       close();
-      dirty = true;
+      journal(a === "run" ? "Fitted ASCA+" : "Fitted contrast · " + factor);
       break;
     }
     case "target":
       f.target = !f.target;
-      dirty = true;
+      journal((f.target ? "Selected " : "Deselected ") + f.key);
       return render(true);
     case "prev":
     case "next": {
@@ -1180,7 +1322,7 @@ async function act(a) {
           for (const candidate of candidates)
             if (candidate.smiles === smiles) candidate.np = np;
           count++;
-          dirty = true;
+          journal("Classified structure");
         } catch {
           failed++;
         }
@@ -1223,7 +1365,7 @@ async function act(a) {
         c.np = await api("classify", { smiles: c.smiles });
       else Object.assign(c, await api("pubchem", { key: c.inchikey }));
       close();
-      dirty = true;
+      journal("Updated structure evidence");
       return render(true);
     case "idcsv":
       return csv("ids", [
@@ -1249,27 +1391,26 @@ async function act(a) {
         `<p>Review CSV contains all rows in this polarity, one row per effect. Reports use the active effect. Save the project to preserve every alternative and both modes.</p><div class="row wrap">${btn("csv", "download", "Review CSV")}${btn("report", "export", "HTML report", "accent")}${btn("idcsv", "target", "Selected IDs")}${btn("save", "save", "Save project")}</div>`,
       );
     case "svg": {
-      const el = $("main svg[role=img]");
-      if (!el) return notify("No chart to export.");
-      const clone = el.cloneNode(true);
-      const v = el.viewBox.baseVal;
-      clone.setAttribute("width", v.width);
-      clone.setAttribute("height", v.height);
-      clone.insertAdjacentHTML(
-        "afterbegin",
-        '<rect width="100%" height="100%" fill="#111a28"/>',
+      const plots = $$("main svg[role=img]");
+      if (!plots.length) return notify("No chart to export.");
+      overlay(
+        "Download charts",
+        plots
+          .map((el, i) => {
+            const name = el.getAttribute("aria-label") || page;
+            const id =
+              page === "explore" && el.closest("aside") ? " · #" + f.id : "";
+            return `<div class="row"><strong>${esc(name + id)}</strong><b class="space"></b>
+          ${["SVG", "PNG", "PDF"].map((format) => `<button data-plot="${i}" data-format="${format}">${format}</button>`).join("")}</div>`;
+          })
+          .join("<br>"),
       );
-      return save(
-        "METIR-" +
-          mode +
-          "-" +
-          page +
-          (page === "fit" ? "-" + statsTab : "") +
-          (p.demo ? "-demo" : "") +
-          ".svg",
-        new XMLSerializer().serializeToString(clone),
-        "image/svg+xml",
-      );
+      for (const button of $$("#modal [data-plot]"))
+        button.onclick = () =>
+          exportPlot(plots[+button.dataset.plot], button.dataset.format).catch(
+            fail,
+          );
+      return;
     }
     case "csv":
       return exportTable();
@@ -1360,7 +1501,7 @@ document.addEventListener("input", (e) => {
   }
   if (id === "notes") {
     p.features[selected].notes = value;
-    dirty = true;
+    noteEdited();
   }
   if (id === "lookup") $("#links").innerHTML = links(value);
 });
@@ -1394,6 +1535,9 @@ document.addEventListener("change", (e) => {
     case "map":
       tab = value.startsWith("RT") ? "map" : "loading";
       break;
+    case "feature-range":
+      selected = sorted()[Number(value) * rowsPerPage].key;
+      break;
     case "filter":
       filter = value === "All rows" ? "" : value;
       break;
@@ -1402,11 +1546,14 @@ document.addEventListener("change", (e) => {
       break;
     case "decision":
       p.features[selected].status = value;
-      dirty = true;
+      journal("Review " + selected + " · " + value);
       break;
     case "candidate":
       p.features[selected].choice = +value;
-      dirty = true;
+      journal("Changed candidate for " + selected);
+      break;
+    case "area-view":
+      areaView = value;
       break;
     default:
       return;
@@ -1431,7 +1578,9 @@ document.addEventListener("keydown", (e) => {
   }
 });
 async function start() {
-  hosted = (await (await fetch("/api/info")).json()).download;
-  await resetStudy(await api("demo"));
+  const info = await (await fetch("/api/info")).json();
+  hosted = info.download;
+  localLibrary = info.local;
+  await resetStudy(await api("demo"), null, "pipeline");
 }
 start().catch(fail);

@@ -13,9 +13,10 @@ const rawFields = [
   ["duration", "Max. peak · min", 1.5],
   ["quantile", "Intensity quantile", 0],
   ["ms2ppm", "DDA match · ppm", 15],
-  ["prevalence", "Presence · %", 0],
+  ["prevalence", "Presence · %", 50],
 ];
 let cancelBatch = false;
+let rawToken = null;
 let rawOffset = 0;
 let rawFocus = "",
   rawSample = 0,
@@ -42,7 +43,7 @@ function mzminePage() {
     missing = selected.filter((f) => !f.aligned);
   const panel = card(
     "From acquisition to feature table",
-    '<div class="pad"><div class="raw-method"><strong>01</strong><div><h3>Mass detection</h3><p>Centroid filtering or Exact Mass on profile scans. Spectra are read in acquisition order.</p></div><strong>02</strong><div><h3>Chromatograms and peaks</h3><p>ADAP mass windows, local minimum resolution and integration in intensity × seconds.</p></div><strong>03</strong><div><h3>Align and inspect</h3><p>Join peaks by m/z and retention time. Review peak shapes, areas and DDA fragments before export.</p></div></div><p class="small">Adapted Java code from mzmine 4.11.15 · MIT. Runs inside METIR. This workflow covers LC-MS and targeted DDA matching. Use your instrument converter for vendor formats.</p></div>',
+    '<div class="pad"><div class="raw-method"><strong>01</strong><div><h3>Mass detection</h3><p>Centroid filtering or Exact Mass on profile scans. Spectra are read in acquisition order.</p></div><strong>02</strong><div><h3>Chromatograms and peaks</h3><p>ADAP mass windows, local minimum resolution and integration in intensity × seconds.</p></div><strong>03</strong><div><h3>Align and inspect</h3><p>Join peaks by m/z and retention time. Review peak shapes, areas and DDA fragments before export.</p></div></div><p class="small">Adapted Java code from mzmine 4.11.15 · MIT. Thermo RAW conversion uses an optional local tool. Other vendors require conversion to mzML first.</p></div>',
   );
   const existing = card(
     "Existing study · " + mode,
@@ -55,7 +56,11 @@ function mzminePage() {
         ? missing.length + " selected IDs still need a matching MZmine row."
         : "Use the aligned list that generated your ASCA+ results to preserve its row IDs.") +
       "</p>" +
-      btn("import", "files", "Import MZmine CSV") +
+      (!p.demo && rows.length
+        ? btn("go-explore", "explore", "Feature map") +
+          " " +
+          btn("go-metadata", "metadata", "Next · Metadata", "accent")
+        : btn("import", "files", "Import MZmine CSV")) +
       " " +
       btn("go-transfer", "target", "SIRIUS") +
       "</div>",
@@ -68,7 +73,7 @@ function mzminePage() {
           "Process raw LC-MS scans",
           '<div class="pad"><div class="raw-banner"><span class="over">Embedded engine · ' +
             mode +
-            "</span><h2>Start with mzML</h2><p>Select one or more LC-MS injections of the same polarity. Use an uncompressed or gzip-compressed mzML file per injection.</p>" +
+            "</span><h2>Start with Thermo RAW or mzML</h2><p>Select one file per injection. For polarity-switching acquisitions, only scans matching the selected polarity enter the alignment.</p>" +
             btn("raw-open", "plus", "Set up processing", "accent") +
             (mode === "POS" && p.demo
               ? " " + btn("raw-example", "fit", "Try two simulated runs")
@@ -105,7 +110,8 @@ function rawDialog() {
     );
   overlay(
     "LC-MS processing · " + mode,
-    '<p>Starting values are illustrative. Set thresholds from blanks and pooled QC. The mass window uses the larger of the Da and ppm limits.</p><label>Injections · .mzML or .mzML.gz<input id="injections" type="file" multiple accept=".mzml,.mzML,.gz"></label><div class="raw-form">' +
+    '<p>Set thresholds from blanks and pooled QC. These starting values produce new IDs. To reproduce an existing analysis, import its original aligned area table.</p><label>Injections · Thermo RAW, mzML or mzML.gz<input id="injections" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz"></label>' +
+      '<div class="small" id="raw-parser"></div><div class="raw-form">' +
       rawFields
         .map(
           ([name, t, v]) =>
@@ -118,10 +124,125 @@ function rawDialog() {
             '"></label>',
         )
         .join("") +
-      '</div><p class="small">Select one acquisition channel with increasing MS¹ times. No gap filling, normalisation or imputation. Missing peaks stay empty. Only use narrow-window DDA for fragment assignment.</p><div class="row">' +
+      '<label>Scans<select id="raw-scans-mode"><option value="all">MS¹ + DDA MS²</option><option value="ms1">MS¹ areas only</option></select></label>' +
+      '<label>Processing<select id="raw-workers"><option value="2">Two at a time</option><option value="1">One at a time</option></select></label>' +
+      '<label>Thermo peak picking<select id="raw-profile"><option value="native">Vendor centroids</option><option value="original">As recorded</option></select></label>' +
+      '</div><p class="small">Presence is the minimum percentage of injections with a peak. Set it to 0 to keep rare features. The larger of the Da and ppm limits applies. Use MS¹ only for faster area extraction or for data outside narrow-window DDA. Select one injection at a time for lower memory use.</p><div class="row wrap">' +
       btn("raw-run", "fit", "Process " + mode, "accent") +
-      '<span id="raw-status" role="status"></span></div><progress id="raw-progress" hidden></progress>',
+      '<span id="raw-status" role="status"></span></div><progress id="raw-progress" aria-label="LC-MS progress" hidden></progress><div id="raw-detail" class="small" style="overflow-wrap:anywhere"></div>',
     true,
+  );
+  const chooser = $("#injections");
+  chooser.onchange = () => showRawParser(chooser).catch(fail);
+  $("#raw-scans-mode").onchange = () => {
+    $("#raw-ms2ppm").disabled = $("#raw-scans-mode").value === "ms1";
+  };
+}
+
+// Show the optional converter only for actual vendor inputs. Downloading it
+// is separate from processing a batch and requires a deliberate confirmation.
+async function showRawParser(chooser) {
+  const box = $("#raw-parser");
+  box.replaceChildren();
+  if (!Array.from(chooser.files).some((f) => /\.raw$/i.test(f.name))) return;
+  const info = await api("lcms-capabilities");
+  if (
+    !box.isConnected ||
+    rawBusy ||
+    !Array.from(chooser.files).some((f) => /\.raw$/i.test(f.name))
+  )
+    return;
+  const upstream =
+    "https://github.com/CompOmics/ThermoRawFileParser/blob/" + info.version;
+  const licenses =
+    '<a target="_blank" rel="noopener noreferrer" href="' +
+    esc(upstream) +
+    '/LICENSE">Apache license</a> · <a target="_blank" rel="noopener noreferrer" href="' +
+    esc(upstream) +
+    '/THERMO_LICENSE">Thermo license</a>';
+  if (info.available) {
+    box.innerHTML =
+      "Local converter · ThermoRawFileParser " +
+      esc(info.version) +
+      (info.version === "configured" ? "" : " · " + licenses);
+    return;
+  }
+  if (!localLibrary || !info.downloadMB) {
+    box.textContent =
+      "Install ThermoRawFileParser on the processing computer or convert to mzML first.";
+    return;
+  }
+  box.innerHTML =
+    "<p>RAW conversion needs ThermoRawFileParser " +
+    esc(info.version) +
+    " · public test release from CompOmics. Review the terms before use. " +
+    licenses +
+    ". The download sends no study data.</p>" +
+    '<button id="raw-install" type="button">Install local converter · ' +
+    info.downloadMB +
+    " MB</button>";
+  $("#raw-install").onclick = async () => {
+    if (
+      rawBusy ||
+      !window.confirm(
+        "Download ThermoRawFileParser " +
+          info.version +
+          " from GitHub and install it in your home folder under .metir/tools? Its vendor reader has separate license terms, including restrictions on commercial use.",
+      )
+    )
+      return;
+    const controls = $$(
+      "#modal button:enabled,#modal input:enabled,#modal select:enabled",
+    );
+    const bar = $("#raw-progress");
+    const status = $("#raw-status");
+    rawBusy = true;
+    controls.forEach((e) => (e.disabled = true));
+    bar.removeAttribute("value");
+    bar.hidden = false;
+    status.textContent = "Downloading and verifying the converter…";
+    $("#err").textContent = "";
+    try {
+      const installed = await api("lcms-install", { confirm: info.version });
+      if (!installed.available)
+        throw Error("Converter unavailable. Check your installation.");
+      box.textContent =
+        "Local converter ready · ThermoRawFileParser " + installed.version;
+    } catch (error) {
+      fail(error);
+    } finally {
+      rawBusy = false;
+      controls.forEach((e) => (e.disabled = false));
+      bar.hidden = true;
+      status.textContent = "";
+    }
+  };
+}
+
+function rawSettingsSummary(info) {
+  const parsers = [
+    ...new Set(info.runs.map((r) => r.converter).filter(Boolean)),
+  ];
+  return (
+    "<p>" +
+    (info.settings.ms1_only ? "MS¹ areas only" : "MS¹ and DDA MS²") +
+    " · " +
+    (info.workers === 2
+      ? "two injections at a time"
+      : "one injection at a time") +
+    (parsers.length
+      ? " · " +
+        esc(parsers.join(", ")) +
+        (info.settings.profile ? " · as recorded" : " · vendor centroids")
+      : "") +
+    "</p>" +
+    (info.elapsedSeconds != null
+      ? "<p>" +
+        fmt(info.elapsedSeconds, 1) +
+        " s total including transfer · " +
+        fmt(info.alignmentSeconds, 1) +
+        " s alignment and ion review</p>"
+      : "")
   );
 }
 async function tryRaw() {
@@ -136,66 +257,161 @@ async function tryRaw() {
   $("#injections").files = files.files;
   return runRaw(true);
 }
+
+// Each progress snapshot reports measured counts from the processing workers.
+// The final step covers alignment, filtering and ion relationships.
+function watchRaw(token) {
+  const bar = $("#raw-progress"),
+    status = $("#raw-status"),
+    detail = $("#raw-detail");
+  let pending = false;
+  return setInterval(async () => {
+    if (pending || cancelBatch || rawToken !== token) return;
+    pending = true;
+    try {
+      const state = await api("lcms-status", { token });
+      if (cancelBatch || rawToken !== token) return;
+      if (state.finished) {
+        bar.value = 1;
+        status.textContent = "Loading aligned features…";
+        detail.replaceChildren();
+        return;
+      }
+      bar.value = state.progress;
+      status.textContent =
+        Math.floor(state.progress * 100) +
+        "% · " +
+        state.completed +
+        " / " +
+        state.total +
+        " injections · " +
+        state.scans.toLocaleString() +
+        " MS¹ scans · " +
+        state.peaks.toLocaleString() +
+        " peaks";
+      detail.replaceChildren(
+        ...state.steps.map((step) => {
+          const row = document.createElement("div");
+          row.textContent = step.name + " · " + step.stage;
+          return row;
+        }),
+      );
+    } catch {
+      // The upload or alignment request below reports any failure.
+    } finally {
+      pending = false;
+    }
+  }, 450);
+}
+async function cancelRaw() {
+  cancelBatch = true;
+  $("#raw-status").textContent = "Stopping at the next processing checkpoint…";
+  $('[data-act="raw-cancel"]').disabled = true;
+  if (rawToken) await api("lcms-stop", { token: rawToken });
+}
 async function runRaw(simulated = false) {
   if (rawBusy) return;
   const files = Array.from($("#injections").files);
   if (!files.length) throw Error("Choose at least one injection.");
   const names = files.map((f) => f.name);
-  if (
-    files.some((f) => !f.size || !f.name.toLowerCase().match(/\.mzml(\.gz)?$/))
-  )
-    throw Error("Use nonempty .mzML or .mzML.gz files.");
+  if (files.some((f) => !f.size || !/\.(?:raw|mzml(?:\.gz)?)$/i.test(f.name)))
+    throw Error("Use nonempty Thermo .raw, .mzML or .mzML.gz files.");
+  if (files.some((f) => f.size > 8 * 1024 ** 3))
+    throw Error("Each injection must be at most 8 GiB.");
   const settings = Object.fromEntries(
-    rawFields.map(([k]) => [k, $("#raw-" + k).value]),
+    rawFields.map(([k, label, initial]) => {
+      const field = $("#raw-" + k);
+      if (field.disabled) return [k, initial];
+      if (!field.validity.valid || field.value === "") {
+        field.focus();
+        throw Error("Set a non-negative number for " + label + ".");
+      }
+      return [k, field.value];
+    }),
   );
+  settings.ms1_only = $("#raw-scans-mode").value === "ms1";
+  settings.profile = $("#raw-profile").value === "original";
+  const workers = Math.min(files.length, +$("#raw-workers").value);
   const status = $("#raw-status"),
     prog = $("#raw-progress");
   const original = p,
     pol = mode;
   rawBusy = true;
   cancelBatch = false;
-  let token;
-  const controls = $$("#modal button,#modal input");
+  let timer;
+  const controls = $$(
+    "#modal button:enabled,#modal input:enabled,#modal select:enabled",
+  );
   try {
+    $("#err").textContent = "";
     controls.forEach((e) => (e.disabled = true));
     status.insertAdjacentHTML(
       "beforebegin",
-      btn("raw-cancel", "close", "Stop after file"),
+      btn("raw-cancel", "close", "Cancel batch"),
     );
     prog.hidden = false;
-    prog.max = files.length + 1;
+    prog.max = 1;
     prog.value = 0;
+    prog.scrollIntoView({ block: "nearest" });
     status.textContent = "Starting the embedded engine…";
-    ({ token } = await api("lcms-start", { mode, names, settings }));
-    for (const [i, file] of files.entries()) {
-      status.textContent = i + 1 + " / " + files.length + " · " + file.name;
-      const reply = await fetch("/api/lcms-file", {
-        method: "POST",
-        headers: {
-          "X-Metir": "studio",
-          "X-Job": token,
-          "Content-Type": "application/octet-stream",
-        },
-        body: file,
-      });
-      const info = await reply.json();
-      if (!reply.ok) throw Error(info.error);
-      if (cancelBatch)
-        throw Error("Batch cancelled. The previous study is unchanged.");
-      prog.value = i + 1;
+    const { token } = await api("lcms-start", {
+      mode,
+      names,
+      settings,
+      workers,
+    });
+    rawToken = token;
+    timer = watchRaw(token);
+    // At most two binary requests are in flight. File index, not network
+    // arrival order, determines injection identity for every aligned area.
+    let next = 0;
+    async function worker() {
+      while (rawToken === token && !cancelBatch && next < files.length) {
+        const i = next++;
+        const reply = await fetch("/api/lcms-file", {
+          method: "POST",
+          headers: {
+            "X-Metir": "studio",
+            "X-Job": token,
+            "X-Injection": String(i),
+            "Content-Type": "application/octet-stream",
+          },
+          body: files[i],
+        });
+        const info = await reply.json();
+        if (!reply.ok) throw Error(info.error);
+      }
     }
-    $('[data-act="raw-cancel"]').disabled = true;
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+    if (cancelBatch) throw Error("Cancelled");
     status.textContent = "Aligning peaks across injections…";
     const result = await api("lcms-finish", { token });
-    token = null;
+    rawToken = null;
+    if (cancelBatch) throw Error("Cancelled");
+    $('[data-act="raw-cancel"]').disabled = true;
+    prog.value = 1;
+    status.textContent = "Preparing the sample sheet…";
     if (p !== original || mode !== pol)
       throw Error("Study changed during processing.");
-    if (!p.demo && p.files.length) {
-      Object.assign(p.features, result.features);
-      (p.raw ??= {})[mode] = result.raw[mode];
-      (p.ions ??= {})[mode] = result.ions[mode];
-      p.files.push(...result.files);
-    } else p = result;
+    // Preserve the name, previous revisions and opposite polarity even when
+    // the current study was freshly created. Roll back on sheet errors.
+    p = original.demo
+      ? result
+      : {
+          ...original,
+          features: { ...original.features, ...result.features },
+          raw: { ...original.raw, ...result.raw },
+          ions: { ...original.ions, ...result.ions },
+          files: [...original.files, ...result.files],
+          samples: { ...original.samples },
+          sheets: { ...original.sheets },
+        };
+    try {
+      await initializeSheet(mode);
+    } catch (error) {
+      p = original;
+      throw error;
+    }
     if (simulated) {
       p.title = "Synthetic LC-MS example";
       p.raw[pol].simulated = true;
@@ -208,20 +424,35 @@ async function runRaw(simulated = false) {
     term = "";
     selected = "";
     page = "mzmine";
-    dirty = true;
+    journal("Aligned LC-MS batch");
     close();
     await render();
     notify(Object.keys(result.features).length + " aligned features · " + mode);
+  } catch (error) {
+    if (cancelBatch)
+      throw Error("Batch cancelled. The previous study is unchanged.");
+    throw error;
   } finally {
-    if (token) api("lcms-stop", { token }).catch(() => {});
+    clearInterval(timer);
+    if (rawToken) api("lcms-stop", { token: rawToken }).catch(() => {});
+    rawToken = null;
     controls.forEach((e) => (e.disabled = false));
     $('[data-act="raw-cancel"]')?.remove();
     rawBusy = false;
     status.textContent = "";
+    $("#raw-detail")?.replaceChildren();
     prog.hidden = true;
   }
 }
-function rawChart(data, caption, sticks = false) {
+function rawPlot(body, title) {
+  // Match the common SVG, PNG and PDF export controls. Include an unambiguous
+  // filename in each download even when several charts share their axes.
+  return svg(526, 204, body, title).replace(
+    "<svg ",
+    '<svg class="plot-export" data-title="' + esc(title) + '" ',
+  );
+}
+function rawChart(data, caption, title, sticks = false) {
   if (!data?.length) return empty("No data", "No assigned fragment spectrum.");
   const left = 64,
     right = 492,
@@ -231,7 +462,9 @@ function rawChart(data, caption, sticks = false) {
     xmax = data.at(-1)[0],
     ymax = data.reduce((m, p) => Math.max(m, p[1]), 0);
   const x = (v) =>
-    left + ((right - left) * (v - xmin)) / Math.max(xmax - xmin, 1e-10);
+    xmax === xmin
+      ? (left + right) / 2
+      : left + ((right - left) * (v - xmin)) / (xmax - xmin);
   const y = (v) => base - ((base - peak) * v) / Math.max(ymax, 1e-10);
   let s = "";
   for (const i of [0, 0.5, 1]) {
@@ -239,8 +472,15 @@ function rawChart(data, caption, sticks = false) {
       v = xmin + i * (xmax - xmin);
     s +=
       line(left, y(h), right, y(h)) +
-      label(57, y(h) + 4, short(h), "end") +
-      label(x(v), base + 18, fmt(v, 3));
+      (ymax === 0 && i !== 0
+        ? ""
+        : label(
+            57,
+            y(h) + 4,
+            h >= 1e9 ? +(h / 1e9).toFixed(2) + "B" : short(h),
+            "end",
+          )) +
+      (xmax === xmin && i !== 0.5 ? "" : label(x(v), base + 18, fmt(v, 3)));
   }
   if (sticks) {
     for (const [m, a] of data)
@@ -269,7 +509,81 @@ function rawChart(data, caption, sticks = false) {
       path +
       '" stroke="#55e2c6" stroke-width="2" fill="none"/>';
   }
-  return svg(526, 204, s + label(276, 199, caption, "middle", ink), caption);
+  return rawPlot(s + label(276, 199, caption, "middle", ink), title);
+}
+
+function rawPresence(info, retained) {
+  // Bin only when there are more injections than horizontal space allows.
+  // Stacking counts preserves the exact threshold inside a mixed bin.
+  const counts = info.detectionCounts;
+  const stride = Math.ceil(counts.length / 60);
+  const bars = [];
+  for (let i = 0; i < counts.length; i += stride) {
+    let kept = 0,
+      rejected = 0;
+    const end = Math.min(counts.length, i + stride);
+    for (let j = i; j < end; j++) {
+      if (100 * (j + 1) >= info.settings.prevalence * counts.length)
+        kept += counts[j];
+      else rejected += counts[j];
+    }
+    bars.push({ kept, rejected, lo: i + 1, hi: end });
+  }
+  const max = Math.max(1, ...bars.map((b) => b.kept + b.rejected));
+  const step = 430 / bars.length,
+    width = Math.min(13, step * 0.72);
+  const y = (value) => 158 - (144 * value) / max;
+  let chart = "";
+  for (const tick of new Set([0, Math.round(max / 2), max])) {
+    chart +=
+      line(64, y(tick), 494, y(tick)) +
+      label(57, y(tick) + 4, short(tick), "end");
+  }
+  bars.forEach(({ kept, rejected, lo, hi }, i) => {
+    const x = 64 + step * (i + 0.5);
+    const bin = lo === hi ? lo : lo + " to " + hi;
+    chart +=
+      "<g><title>" +
+      bin +
+      " injections · " +
+      kept +
+      " retained · " +
+      rejected +
+      " excluded</title>";
+    for (const [bottom, top, color] of [
+      [0, kept, colors[0]],
+      [kept, kept + rejected, colors[3]],
+    ]) {
+      if (top > bottom)
+        chart +=
+          '<rect fill="' +
+          color +
+          '" x="' +
+          (x - width / 2) +
+          '" y="' +
+          y(top) +
+          '" width="' +
+          width +
+          '" height="' +
+          (y(bottom) - y(top)) +
+          '"/>';
+    }
+    chart += "</g>";
+    if (i === 0 || i === bars.length - 1 || i === Math.floor(bars.length / 2)) {
+      chart += label(x, 176, bin);
+    }
+  });
+  return card(
+    "Feature presence",
+    rawPlot(
+      chart + label(276, 199, "Injections with a peak", "middle", ink),
+      "Feature presence",
+    ) +
+      '<div class="pad small row wrap">' +
+      dot(colors[0], retained.toLocaleString() + " retained") +
+      dot(colors[3], (info.before - retained).toLocaleString() + " excluded") +
+      "</div>",
+  );
 }
 function processedView(info) {
   const rows = all().filter((f) => f.trace),
@@ -301,6 +615,9 @@ function processedView(info) {
   let f = visible.find((x) => x.key === rawFocus) || visible[0];
   if (rawSample >= info.runs.length) rawSample = 0;
   const run = info.runs[rawSample];
+  const presence =
+    info.detectionCounts?.length > 1 ? rawPresence(info, rows.length) : "";
+  const showPresence = Boolean(presence && !ms.length);
   const metricBar =
     '<div class="metrics large">' +
     metric("Injections", info.runs.length) +
@@ -316,7 +633,7 @@ function processedView(info) {
     ? '<div class="columns">' +
       card(
         "Peak #" + esc(f.id) + " · " + fmt(f.mz, 5) + " m/z",
-        rawChart(f.trace, "Retention time · min") +
+        rawChart(f.trace, "Retention time · min", "Peak-" + f.id) +
           '<div class="pad small">Highest apex · ' +
           esc(f.apex) +
           " · area " +
@@ -324,22 +641,31 @@ function processedView(info) {
           "</div>",
         featureButton(f.id),
       ) +
-      card(
-        "DDA fragments",
-        f.fragment
-          ? rawChart(f.fragment.peaks, "Fragment m/z", true) +
-              '<div class="pad small">Precursor ' +
-              fmt(f.fragment.precursor, 5) +
-              " · " +
-              esc(f.fragment.sample) +
-              " · " +
-              fmt(f.fragment.rt, 3) +
-              " min</div>"
-          : empty(
-              "No matched MS²",
-              "No unambiguous DDA scan met the mass and retention criteria.",
-            ),
-      ) +
+      (showPresence
+        ? presence
+        : card(
+            "DDA fragments",
+            f.fragment
+              ? rawChart(
+                  f.fragment.peaks,
+                  "Fragment m/z",
+                  "MS2-" + f.id,
+                  true,
+                ) +
+                  '<div class="pad small">Precursor ' +
+                  fmt(f.fragment.precursor, 5) +
+                  " · " +
+                  esc(f.fragment.sample) +
+                  " · " +
+                  fmt(f.fragment.rt, 3) +
+                  " min</div>"
+              : empty(
+                  info.settings.ms1_only ? "MS¹ areas only" : "No matched MS²",
+                  info.settings.ms1_only
+                    ? "The run excluded fragment scans. Choose MS¹ + DDA MS² to analyze them in a new batch."
+                    : "No unambiguous DDA scan met the mass and retention criteria.",
+                ),
+          )) +
       "</div>"
     : "";
   const table = rtable(
@@ -353,7 +679,7 @@ function processedView(info) {
             fmt(a.rt, 3),
             val(a.detection * 100),
             fmt(maxima.get(a), 0),
-            a.fragment ? "Yes" : "—",
+            a.fragment ? "Yes" : "No",
             featureButton(a.id),
           ],
           'data-peak="' +
@@ -367,7 +693,7 @@ function processedView(info) {
   );
   const runs = card(
     "MS¹ total ion current",
-    rawChart(run.tic, "Retention time · min") +
+    rawChart(run.tic, "Retention time · min", "TIC-" + run.name) +
       '<div class="pad small">' +
       run.peaks +
       " peaks · " +
@@ -378,7 +704,9 @@ function processedView(info) {
       run.ms2 +
       " MS² scans matched before filtering · " +
       fmt(run.seconds, 2) +
-      " s</div>",
+      " s" +
+      (run.converter ? " · " + esc(run.converter) : "") +
+      "</div>",
     sel(
       "injection",
       info.runs.map((r) => r.name),
@@ -391,8 +719,10 @@ function processedView(info) {
       : "") +
     metricBar +
     '<div class="row wrap raw-actions">' +
-    sel("rawfilter", ["All ions", "With MS²"], rawMode) +
+    action("go-metadata", "Next · Metadata", "accent") +
+    (ms.length ? sel("rawfilter", ["All ions", "With MS²"], rawMode) : "") +
     btn("raw-csv", "download", "Areas CSV") +
+    btn("raw-qc", "download", "QC CSV") +
     (ms.length ? btn("raw-mgf", "download", "All MS² · MGF") : "") +
     btn("raw-settings", "settings", "Parameters") +
     btn("go-fit", "fit", "Statistics") +
@@ -400,8 +730,54 @@ function processedView(info) {
     "</div>" +
     charts +
     card("Aligned features · select a row for its trace", table, pager) +
-    runs
+    (presence && !showPresence
+      ? '<div class="columns">' + runs + presence + "</div>"
+      : runs)
   );
+}
+
+function rawQC() {
+  // One row per injection separates run-level counts from batch timings.
+  const info = rawInfo(),
+    features = all().filter((f) => f.trace);
+  csv("injection-QC", [
+    [
+      "injection",
+      "polarity",
+      "converter",
+      "ms1_scans",
+      "profile_ms1_scans",
+      "ms2_scans",
+      "matched_ms2_scans",
+      "resolved_peaks",
+      "observed_retained_features",
+      "processing_seconds",
+      "batch_workers",
+      "batch_seconds",
+      "batch_alignment_seconds",
+      "batch_rows",
+      "batch_retained",
+      ...Object.keys(info.settings),
+    ],
+    ...info.runs.map((r) => [
+      r.name,
+      mode,
+      r.converter || "mzML",
+      r.scans,
+      r.profile,
+      r.ms2,
+      r.matched,
+      r.peaks,
+      features.reduce((n, f) => n + Number(f.areas[r.name] != null), 0),
+      r.seconds,
+      info.workers || 1,
+      info.elapsedSeconds,
+      info.alignmentSeconds,
+      info.before,
+      features.length,
+      ...Object.values(info.settings),
+    ]),
+  ]);
 }
 function rawAreas() {
   const names = rawInfo().runs.map((r) => r.name);

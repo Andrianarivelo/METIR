@@ -10,6 +10,16 @@ Sous Windows, installe Python 3.12 en 64 bits, décompresse le dossier et lance 
 
 Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Le binaire Linux peut aussi se lancer directement avec `./METIR`.
 
+## Reprendre l'étude RPPOS dans la version de développement
+
+1. Dans **Pipeline**, nomme le projet et choisis **POS**. Ouvre **Import MZmine table** pour garder les identifiants de la table alignée. Pour un nouvel alignement, choisis **Process injections**. Les identifiants changeront.
+2. Sous **Metadata**, charge le classeur des animaux avec **Metadata**, puis la séquence avec **Injection order**. Vérifie la feuille, la clé de correspondance et les conflits avant de valider. La table de référence contient 99 échantillons biologiques et 29 QC. Conserve les positions réelles, y compris les trous laissés par les sept injections sans aire alignée.
+3. Colle des plages depuis Excel, filtre les lignes, corrige les valeurs et choisis les **Factors**. Mets les blancs et les exclusions à part. Les modifications portent sur la copie du projet. Elles invalident les calculs concernés.
+4. Dans **Processing**, choisis **Theo · RPPOS** pour la table de référence. Vérifie le standard interne 2907 avant de lancer **Process + PCA**. Examine les courbes avant et après correction, les motifs de rejet et les projections des QC dans **Study PCA**.
+5. Vérifie le lien entre les composantes et l'ordre d'injection avant de poursuivre avec **ASCA+** ou **Statistics**. Quand deux groupes ont été injectés dans des blocs séparés, un effet de dérive peut imiter une différence biologique.
+
+L'application locale enregistre les modifications dans **Projects**. Clique sur la version enregistrée pour ouvrir une ancienne révision sous forme de copie. **Save** exporte l'état actuel au format `.metir`. Garde les acquisitions et les classeurs originaux séparément.
+
 ## Retrouver les bons identifiants
 
 1. Dans **Import**, choisis le format Jupyter. Ouvre le message original téléchargé en `.eml` ou les deux fichiers `.ipynb` séparément. METIR lit les sorties sauvegardées sans exécuter le code. Les noms RPPOS et RNEG déterminent la polarité.
@@ -45,7 +55,7 @@ Utilise **Save** avant de quitter. Le fichier `.metir` conserve les deux polarit
 Le moteur intégré utilise des méthodes Java de mzmine 4.11.15. Le programme d’installation fournit l’environnement Java. Aucune installation séparée de MZmine n’est nécessaire.
 
 1. Depuis la démo, cliquer sur **MZmine → Try two simulated runs**. Trois ions apparaissent. Le deuxième porte un spectre MS² et le troisième manque dans une injection.
-2. Pour une nouvelle étude, ouvrir le menu du projet puis **New study**. Sélectionner la polarité. Dans **MZmine → Set up processing**, choisir les fichiers `.mzML` ou `.mzML.gz` de la série. Convertir les fichiers propriétaires au préalable. Régler le bruit, la hauteur, la durée et les tolérances sur les blancs et les QC.
+2. Pour une nouvelle étude, ouvrir le menu du projet puis **New study**. Sélectionner la polarité. Dans **MZmine → Set up processing**, choisir les fichiers Thermo RAW, `.mzML` ou `.mzML.gz` de la série. Pour les fichiers Thermo, le logiciel propose d'installer un convertisseur local. Convertir les fichiers des autres fabricants en mzML au préalable. Régler le bruit, la hauteur, la durée et les tolérances sur les blancs et les QC.
 3. Cliquer sur une ligne pour voir son chromatogramme. Vérifier les profils de courant ionique total par injection. **Areas CSV** fournit les aires. **All MS² · MGF** conserve un spectre représentatif par ion apparié. Pour une sélection, cliquer sur le numéro, puis **Select for MS² → SIRIUS → Selected MS²**.
 4. Pour reprendre une ASCA+ existante, charger la table MZmine alignée d’origine via **Aligned table**. Un nouvel alignement renumérote les lignes. Les anciens identifiants doivent rester associés à leur table initiale.
 5. Dans **Evidence**, charger le classeur de résultats, consulter les tests globaux et observer l’effet de l’ordre d’injection dans **Contrasts**. **Ion links** signale des relations de masse possibles. Vérifier charge, blancs, coélution et fragmentation avant attribution.
