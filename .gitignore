@@ -38,3 +38,4 @@ condaenv.*.requirements.txt
 
 # Published example exported from the built-in synthetic study
 !docs/blocks-example.zip
+!docs/pathways-example.zip
