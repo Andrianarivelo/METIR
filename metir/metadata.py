@@ -50,7 +50,9 @@ def cell(value):
 def identifier(value):
     """Only remove known acquisition extensions and terminal method labels."""
     stem = re.split(r"[/\\]", cell(value))[-1]
-    stem = re.sub(r"\.(?:mzml|mzxml|raw)(?:\.gz)?$", "", stem, flags=re.I)
+    stem = re.sub(
+        r"\.(?:mzml|mzxml|mzdata|cdf|nc|raw|csv|tsv)(?:\.gz)?$", "", stem, flags=re.I
+    )
     return re.sub(r"_(?:RPPOS|RPNEG|HILICPOS|HILICNEG|POS|NEG)$", "", stem, flags=re.I)
 
 

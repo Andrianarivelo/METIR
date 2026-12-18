@@ -1,4 +1,4 @@
-# Methods and scope · 0.2 development build
+# Methods and scope · METIR Studio
 
 ## Before importing
 

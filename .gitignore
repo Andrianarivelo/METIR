@@ -32,3 +32,5 @@ dist/
 condaenv.*.requirements.txt
 
 /installers/
+
+/tools/writers/node_modules/

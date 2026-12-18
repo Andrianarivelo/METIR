@@ -6,6 +6,12 @@
 
 ## Démarrer
 
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec onze GIF. Dans la version de [la branche principale](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip), ouvre **Guide → Illustrated manual** pour le consulter hors ligne. Les installeurs v0.2.0 précèdent ces nouveautés.
+
+Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les symboles et les légendes, puis choisis **Add to board**. Depuis **Export → Figure board**, organise les panneaux et utilise **All + CSV.zip** pour récupérer le PDF vectoriel, le SVG, le PNG et un CSV par panneau. Exporte la planche avant de changer de projet.
+
+Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
+
 [Télécharge METIR Studio v0.2.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
 
 - **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.

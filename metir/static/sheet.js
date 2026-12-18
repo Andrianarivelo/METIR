@@ -230,6 +230,12 @@ function updateSheetSummary(issues = sheetErrors()) {
           })
           .join(""),
         "Sequence by injection number",
+        seq.map((s) => ({
+          sample: s.sample_id,
+          order: s.injection_order,
+          type: s.sample_type,
+          dilution: s.dilution,
+        })),
       )
     : "";
   $("#sheet-summary").innerHTML = `<div class="row wrap">
@@ -240,6 +246,7 @@ function updateSheetSummary(issues = sheetErrors()) {
     ${seq.length ? '<button data-grid="order-map" class="soft">Sequence plot</button>' : ""}
     ${meta.imports.length ? `<button data-grid="audit" class="ghost">${meta.imports.length} imports · ${extras} unmatched ${icon("right")}</button>` : ""}
     </div>${strip}`;
+  if (strip) attachPlots();
   $("#sheet-checks").innerHTML =
     `<span class="${issues.size ? "warn" : "mint"}">${issues.size ? issues.size + " invalid rows. Filter by Errors." : "Unique sample IDs"}</span>
     <span>${n - count ? n - count + " without order. Required for QC drift correction." : "Injection order complete"}</span>
@@ -665,10 +672,23 @@ function injectionMap() {
     muted,
     13,
   );
-  const chart = svg(1000, y + 23, body, "Injection order by factor").replace(
-    "<svg ",
-    '<svg class="plot-export" ',
-  );
+  const chart = svg(
+    1000,
+    y + 23,
+    body,
+    "Injection order by factor",
+    seq.map((s) => ({
+      sample: s.sample_id,
+      order: s.injection_order,
+      type: s.sample_type,
+      dilution: s.dilution,
+      ...Object.fromEntries(
+        sheetData()
+          .factors.filter((k) => !skipped.includes(k))
+          .map((k) => [k, isBiological(s) ? s[k] : ""]),
+      ),
+    })),
+  ).replace("<svg ", '<svg class="plot-export" ');
   const info = skipped.length
     ? "<p>Omitted factors with no labels or over 12 levels · " +
       esc(skipped.join(", ")) +

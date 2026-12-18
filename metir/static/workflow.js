@@ -182,7 +182,7 @@ function pipelinePage() {
     ${p.demo ? '<label>New project name<input id="pipeline-title" maxlength="100" value="Plasma study"></label>' : ""}
     <div class="entry-options">
       <button data-act="pipeline-table">${icon("metadata", 25)}<span><strong>Import MZmine table</strong>CSV, TSV, XLSX, ODS or JSON · existing IDs</span>${icon("right")}</button>
-      <button data-act="pipeline-raw">${icon("mzmine", 25)}<span><strong>Process injections</strong>Thermo RAW or mzML · new row IDs</span>${icon("right")}</button>
+      <button data-act="pipeline-raw">${icon("mzmine", 25)}<span><strong>Process injections</strong>Thermo RAW, mzML, mzXML, mzData or centroid tables</span>${icon("right")}</button>
     </div>`
     }
     ${
@@ -305,7 +305,7 @@ async function background(task, data, heading) {
     } else close();
   }
 }
-async function importAligned(file, pol, title) {
+async function importAligned(file, pol, title, mapping = null) {
   const study = p.demo ? await api("new", { title: title || "New study" }) : p;
   if (Object.values(study.features).some((f) => f.mode === pol && f.aligned))
     throw Error(
@@ -313,7 +313,13 @@ async function importAligned(file, pol, title) {
     );
   const result = await background(
     "mzmine",
-    { project: study, mode: pol, name: file.name, bytes: await bytes(file) },
+    {
+      project: study,
+      mode: pol,
+      name: file.name,
+      bytes: await bytes(file),
+      mapping,
+    },
     "Importing aligned features",
   );
   const fresh = p.demo;

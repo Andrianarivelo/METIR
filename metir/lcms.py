@@ -20,7 +20,7 @@ from xml.etree import ElementTree as LocalXML
 import numpy as np
 from defusedxml import ElementTree as XML
 
-from . import raw
+from . import raw, openmsio
 from .io import feature, project
 from .results import ion_links
 
@@ -83,6 +83,8 @@ class Parameters:
     prevalence: float = 0
     ms1_only: bool = False
     profile: bool = False
+    cdf_confirm: bool = False
+    cdf_profile: bool = False
 
     @classmethod
     def parse(cls, values):
@@ -90,7 +92,7 @@ class Parameters:
             f.name for f in fields(cls)
         }:
             raise ValueError("Unexpected LC-MS parameter.")
-        flags = {"ms1_only", "profile"}
+        flags = {"ms1_only", "profile", "cdf_confirm", "cdf_profile"}
         if any(not isinstance(values[k], bool) for k in flags & values.keys()):
             raise ValueError("Invalid acquisition settings.")
         opts = {k: v if k in flags else float(v) for k, v in values.items()}
@@ -295,10 +297,17 @@ def validate_name(name):
     """Keep the original injection ID, but never treat it as a local path."""
     if (
         not isinstance(name, str)
-        or not name.lower().endswith((".mzml", ".mzml.gz", ".raw"))
+        or not (
+            name.lower().endswith(".raw")
+            or name.lower()
+            .removesuffix(".gz")
+            .endswith((".mzml", ".mzxml", ".mzdata", ".cdf", ".nc", ".csv", ".tsv"))
+        )
         or any(c in name for c in "/\\\r\n\x00")
     ):
-        raise ValueError("Use a named .raw, .mzML or .mzML.gz file.")
+        raise ValueError(
+            "Use a named Thermo RAW, mzML, mzXML, mzData, ANDI-MS or MS1 centroid CSV/TSV file."
+        )
 
 
 def process(handle, name, mode, q, progress=None):
@@ -347,9 +356,12 @@ def _process(handle, name, mode, q, progress, t0, converted=False):
     fragments = []
     n2 = 0
     profile_count = 0
-    scans = spectra(
-        handle, mode, progress=progress, converted=converted, ms1_only=q.ms1_only
-    )
+    if converted or openmsio.kind(name) == "mzML":
+        scans = spectra(
+            handle, mode, progress=progress, converted=converted, ms1_only=q.ms1_only
+        )
+    else:
+        scans = openmsio.scans(handle, name, mode, q, progress)
     for level, rt, mz, y, profile, precursor, charge in scans:
         if level == 1:
             if tic and rt <= tic[-1][0]:
@@ -403,6 +415,7 @@ def _process(handle, name, mode, q, progress, t0, converted=False):
     step = max(1, math.ceil(len(tic) / 500))
     summary = dict(
         name=name,
+        format=openmsio.kind(name),
         scans=len(tic),
         profile=profile_count,
         ms2=n2,
@@ -470,7 +483,7 @@ def assemble(runs, mode, q, progress=None):
             dict(
                 name=r["summary"]["name"],
                 mode=mode,
-                kind="Thermo RAW" if "converter" in r["summary"] else "mzML",
+                kind=openmsio.kind(r["summary"]["name"]),
                 rows=len(r["peaks"]),
                 new=0,
             )

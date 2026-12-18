@@ -2,9 +2,13 @@
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
 Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a Python desktop app.</p>
-<p align="center"><a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
+<p align="center"><a href="docs/MANUAL.md"><strong>Illustrated manual</strong></a> · <a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
 ## Start here
+
+**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
+
+> **New on `main`** — To use the figure editor, expanded file readers, spectrum viewer and offline manual, [download the current source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and [install with Conda or Python](#install-from-source). These additions are newer than the v0.2.0 installers below.
 
 **[METIR Studio v0.2.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.2.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
 
@@ -26,7 +30,7 @@ Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple 
 
 ### Install from source
 
-For Conda, VS Code or a local Python environment, [download the v0.2.0 source](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.2.0.zip) and extract it, or use your existing checkout. [Download the development branch](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) for the latest changes. Open a terminal in the folder containing `install.py` and `environment.yml`.
+For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For a reproducible installation of the previous release, use the [v0.2.0 source](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.2.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
 
 Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
@@ -88,6 +92,22 @@ The Windows desktop uses software compositing for web content to avoid flashing 
 
 ## Try the new tools
 
+### Prepare a figure with its data
+
+In **Explore**, click **Style** below a plot. Choose a palette, adjust text and markers, edit a label or set heatmap limits. **Copy style** transfers the appearance to another panel. **Add to board** lets you arrange up to eight charts from different pages of the same study.
+
+![Style two panels, switch layouts and download a figure with its plotted data](metir/static/guide-board.gif)
+
+Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** includes vector PDF, editable SVG, sized PNG and one CSV per panel. Export before switching studies. The board holds temporary snapshots. [See the styling and export tutorial](docs/MANUAL.md#style-a-plot).
+
+### Work with other instruments and software
+
+- **Pipeline → Process injections** reads mzML, mzXML and mzData with scan polarity, classic ANDI-MS NetCDF and MS¹ centroid tables. It also reads supported Thermo RAW files through a separate converter. [Check requirements and units](docs/MANUAL.md#process-injections).
+- **Import** accepts OpenMS featureXML and consensusXML and mzTab-M features. Choose **Map columns** to import XCMS, MS-DIAL or custom matrices. [Try the example](docs/MANUAL.md#map-a-custom-table).
+- **MZmine → Browse spectra** opens MGF, MSP, MS2, DTA and simple peak lists. Compare a pair, filter peaks and download the measured intensities. [Follow the spectrum tutorial](docs/MANUAL.md#inspect-spectra).
+
+### Explore the synthetic study
+
 Open the **synthetic demo** in POS mode. Choose **Tour** for the 18-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
 
 ![A 42-second walkthrough of metadata presets, offline ChEBI scanning, effect intervals, score associations and neural views](docs/discovery.gif)
@@ -103,7 +123,7 @@ Open the **synthetic demo** in POS mode. Choose **Tour** for the 18-step walkthr
 | Which samples deserve another look? | Select a point in **Neural map**. Inspect the ions with the largest reconstruction errors. Check the original traces before excluding samples. |
 | Is apparent separation stronger than chance? | **Prediction** compares held-out classifier scores against 39 full refits with shuffled labels. Check for confounding and use independent validation. The synthetic study deliberately has strong separation. |
 
-Each chart exports to SVG, PNG or PDF. **View CSV** exports all results for the current Insights tab. **Matches CSV** exports the current filtered scan across all pages. **Export → HTML report** includes the last comparison and pinned hypotheses. The desktop saves pins separately from SIRIUS candidates.
+Charts on `main` export to SVG, PNG, vector PDF and plotted CSV. **View CSV** exports all results for the current Insights tab. **Matches CSV** exports the current filtered scan across all pages. **Export → HTML report** includes the last comparison and pinned hypotheses. The desktop saves pins separately from SIRIUS candidates.
 
 ### Edit metadata like a spreadsheet
 
@@ -122,7 +142,7 @@ The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [
 
 ## Run a study
 
-1. In **Pipeline**, enter a project name and select the polarity. Choose **Import MZmine table** to keep an existing alignment, or **Process injections** for Thermo RAW or mzML. A new alignment creates new IDs. Check the [RAW setup and limits](docs/MZMINE.md), inspect the chromatograms and review the presence threshold. For a table, open **MZmine → Feature map** to inspect aligned areas.
+1. In **Pipeline**, enter a project name and select the polarity. Choose **Import MZmine table** to keep an existing alignment, or **Process injections** for [supported scan formats](docs/MANUAL.md#scan-formats). A new alignment creates new IDs. Check the [RAW setup and limits](docs/MZMINE.md), inspect the chromatograms and review the presence threshold. For a table, open **MZmine → Feature map** to inspect aligned areas.
 2. In **Metadata**, choose **Metadata** to load the biological table, then **Injection order** to join the acquisition sequence. Both accept XLSX, ODS, CSV, TSV, JSON and JSON Lines. Choose the worksheet and matching key. Inspect unmatched entries and conflicts before **Apply metadata**. Preserve gaps in the sequence. Paste ranges from Excel, filter rows, fill visible cells, add columns or undo an edit. Choose **Factors** to define sample groups. Use **Sequence plot** to examine when each group was injected. Check QC, blank and exclusion labels.
 3. In **Processing**, choose the internal standard, pooled QC label, dilution levels, drift settings and quality thresholds. **Theo · RPPOS** is available for the matching reference alignment. Confirm the standard before using the preset. **Process + PCA** runs both steps with progress and cancellation. Inspect the [feature audit, raw and corrected curves](docs/PREPROCESSING.md) and [QC and biological PCA plots](docs/STUDY_PCA.md). Export intermediate matrices, settings, scores and diagnostics as CSV. Use chart controls for SVG, PNG or PDF.
 4. Check for group separation by injection order before interpreting **Statistics**, **Insights** or **ASCA+**. After processing, these tools use retained biological areas. Editing sample metadata clears affected results. Review features and export selected spectra for SIRIUS using the corresponding alignment.
@@ -164,7 +184,7 @@ For a tabular alternative to the notebook, use `selection.csv` in a fresh projec
 
 | Starting point | Workflow |
 | --- | --- |
-| New acquisitions | Start a clean study and use **MZmine → Set up processing**. Select Thermo RAW, `.mzML` or `.mzML.gz` files in one polarity. Tune thresholds using blanks and pooled QC. Convert other vendor formats first. See the [LC-MS guide](docs/MZMINE.md) for supported spectra and limits. |
+| New acquisitions | Start a clean study and use **MZmine → Set up processing**. Choose [supported injections](docs/MANUAL.md#scan-formats) in one polarity. Tune thresholds using blanks and pooled QC. Convert other vendor formats first. See the [LC-MS guide](docs/MZMINE.md) for supported spectra and limits. |
 | Existing MZmine alignment | Import the original aligned table with `row ID`, `row m/z`, `row retention time` in minutes and optional sample peak areas. Preserve the initial IDs when revisiting an ASCA+ analysis. A fresh alignment assigns new IDs. |
 | Saved ASCA+ analysis | Import a saved `.ipynb` or an `.eml` with attached notebooks. Review sections 8, 9, 9bis and 9ter in **Figures**. METIR reads saved outputs without running notebook code. Check image labels against the original tables. |
 | Full ASCA+ results | Under **Evidence**, import the results workbook with `Contrasts_all_features` or a full contrast CSV per polarity. Compare paired estimates before and after injection-order adjustment. Use **Figure IDs** to export selections and **Ion links** to review possible related ions. |
@@ -223,7 +243,11 @@ python tools/notices.py
 python tools/package_desktop.py
 ```
 
-Run `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+Run `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+
+The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed.
+
+Plot and ZIP writers are bundled for offline use. To update the bundle, run `npm ci` and `node build.mjs` inside [tools/writers](tools/writers). See the [writer licenses](metir/static/writers-LICENSE.txt) and [DejaVu font license](metir/static/DejaVu-LICENSE.txt). Ordinary installs require no Node toolchain.
 
 Build on the target operating system. Packaging requires Inno Setup 6 on Windows, the macOS command line tools on a Mac, or `dpkg-deb` on Ubuntu 24.04. PyInstaller writes to `dist/` and the installers go to `installers/`.
 

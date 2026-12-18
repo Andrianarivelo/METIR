@@ -89,8 +89,8 @@ const studyPca = (() => {
 
   // Every plot includes axis units, subset, sample count and an embedded
   // legend so exported SVG, PNG and PDF versions remain interpretable.
-  function figure(width, height, body, title) {
-    return svg(width, height, body, title).replace(
+  function figure(width, height, body, title, records) {
+    return svg(width, height, body, title, records).replace(
       "<svg ",
       `<svg class="plot-export" data-title="${esc(title)}" `,
     );
@@ -262,6 +262,17 @@ const studyPca = (() => {
       row + 3,
       body,
       `PCA · ${title} · ${axis(xKey)} × ${axis(yKey)}`,
+      ids.map((sample, i) => ({
+        sample,
+        x_axis: axis(xKey),
+        x: xs[i],
+        y_axis: axis(yKey),
+        y: ys[i],
+        color_by: color,
+        color_value: color ? value(sample, color) : "",
+        shape_by: shape,
+        shape_value: shape ? value(sample, shape) : "",
+      })),
     );
   }
 
@@ -347,6 +358,11 @@ const studyPca = (() => {
       h,
       body,
       `${hasOrder ? "Spearman order check" : "Explained variance"} · ${model.title}`,
+      rows.map((variance, i) => ({
+        component: i + 1,
+        variance_percent: variance,
+        ...model.tests[i],
+      })),
     );
   }
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from .chem import annotate, normal
 from .notebook import notebooks
 from .stats import fit
-from . import tables
+from . import tables, openmsio
 
 
 def project(title="Untitled study"):
@@ -143,7 +143,7 @@ def rank(candidates):
     return reason
 
 
-def add(p, mode, kind, filename, content, progress=None):
+def add(p, mode, kind, filename, content, progress=None, mapping=None):
     # HTTP imports receive a private JSON copy. A rejected row aborts the
     # request, so the browser still holds the previous valid project.
     if mode not in ("POS", "NEG"):
@@ -175,19 +175,40 @@ def add(p, mode, kind, filename, content, progress=None):
         # A typical study has hundreds of area columns. Re-parsing their
         # names and normalizing the same keys per row dominates import time.
         total = max(1, content.count(b"\n") - 1) if progress else 1
-        if Path(filename).suffix.lower() in tables.FORMATS:
+        if kind == "mzmine" and mapping:
+            source = openmsio.map_table(
+                openmsio.vendor_rows(filename, content)["rows"], mapping
+            )
+        elif kind == "mzmine" and Path(filename).suffix.lower() in {
+            ".featurexml",
+            ".consensusxml",
+            ".mztab",
+            ".mztabm",
+        }:
+            source = openmsio.features(content, filename, mode)
+        elif Path(filename).suffix.lower() in tables.FORMATS:
             from .metadata import read_table
 
-            table = read_table(filename,content,first_sheet=True)
+            table = read_table(filename, content, first_sheet=True)
             source = table["rows"]
             total = len(source)
         else:
             source = rows(content)
         for n, raw in enumerate(source, 1):
             if n == 1:
-                areas = area_columns(raw) if kind == "mzmine" else {}
+                areas = (
+                    (
+                        {s: s + " area" for s in mapping["samples"]}
+                        if mapping
+                        else area_columns(raw)
+                    )
+                    if kind == "mzmine"
+                    else {}
+                )
                 if areas:
-                    p.setdefault("areaColumns", {})[mode] = areas
+                    p.setdefault("areaColumns", {})[mode] = (
+                        {k: k for k in areas} if mapping else areas
+                    )
                 excluded = set(areas.values())
                 keys = [(normal(k), k) for k in raw if k not in excluded]
             row = {label: raw[key] for label, key in keys}
@@ -329,6 +350,8 @@ def add(p, mode, kind, filename, content, progress=None):
             for k in seen:
                 f = p["features"][k]
                 f["ranking"] = rank(f["candidates"])
+    if mapping and kind == "mzmine":
+        p.setdefault("areaMapping", {})[mode] = mapping
     if kind in ("results", "mzmine"):
         from .results import ion_links
 

@@ -20,6 +20,18 @@ demo = functools.lru_cache(maxsize=1)(demo)
 
 
 def dispatch(path, data):
+    if path in ("/api/area-preview", "/api/spectra"):
+        from . import openmsio
+
+        content = base64.b64decode(data["bytes"], validate=True)
+        if path == "/api/spectra":
+            return openmsio.library(data["name"], content)
+        table = openmsio.vendor_rows(data["name"], content)
+        return {
+            "columns": table["columns"],
+            "first": table["rows"][0],
+            "count": len(table["rows"]),
+        }
     if path == "/api/offline":
         from .reference import lookup
 

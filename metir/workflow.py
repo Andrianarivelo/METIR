@@ -19,14 +19,20 @@ def perform(data, progress):
     if task == "scan":
         from .reference import scan
 
-        return scan(project,mode,options,progress)
+        return scan(project, mode, options, progress)
     if task == "insights":
         from .insights import run
 
         return run(project, mode, options, progress)
     if task == "mzmine":
         return io.add(
-            project, mode, task, data["name"], base64.b64decode(data["bytes"]), progress
+            project,
+            mode,
+            task,
+            data["name"],
+            base64.b64decode(data["bytes"]),
+            progress,
+            mapping=data.get("mapping"),
         )
     if task == "processing":
         from .preprocess import run

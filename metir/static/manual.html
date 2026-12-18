@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>METIR Studio · Field guide</title>
+<link rel="stylesheet" href="manual.css"></head>
+<body><aside><strong>METIR &nbsp; / &nbsp; FIELD GUIDE</strong>
+<input type="search" aria-label="Find a topic" placeholder="Search chapters…">
+<nav><div class="toc">
+<ul>
+<li><a href="#your-first-session">Your first session</a></li>
+<li><a href="#choose-a-starting-point">Choose a starting point</a></li>
+<li><a href="#process-injections">Process injections</a></li>
+<li><a href="#import-an-alignment">Import an alignment</a></li>
+<li><a href="#edit-metadata">Edit metadata</a></li>
+<li><a href="#check-data-quality">Check data quality</a></li>
+<li><a href="#read-study-pca">Read Study PCA</a></li>
+<li><a href="#explore-a-feature">Explore a feature</a></li>
+<li><a href="#fit-asca">Fit ASCA+</a></li>
+<li><a href="#compare-two-groups">Compare two groups</a></li>
+<li><a href="#investigate-a-difference">Investigate a difference</a></li>
+<li><a href="#inspect-saved-evidence">Inspect saved evidence</a></li>
+<li><a href="#search-and-identify">Search and identify</a></li>
+<li><a href="#inspect-spectra">Inspect spectra</a></li>
+<li><a href="#work-with-sirius">Work with SIRIUS</a></li>
+<li><a href="#style-a-plot">Style a plot</a></li>
+<li><a href="#assemble-a-figure">Assemble a figure</a></li>
+<li><a href="#save-and-recover">Save and recover</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+</ul>
+</div>
+</nav></aside><main><h1 id="metir-studio-field-guide">METIR Studio field guide</h1>
+<p>Work from a measured ion to a hypothesis you can check. The examples below use <strong>simulated data</strong>. You can try the complete workflow without opening a private study.</p>
+<p><strong>New here?</strong> Follow <a href="#your-first-session">your first session</a>. For a specific task, jump to <a href="#process-injections">injections</a>, <a href="#import-an-alignment">aligned tables</a>, <a href="#edit-metadata">metadata</a>, <a href="#check-data-quality">QC</a>, <a href="#fit-asca">ASCA+</a>, <a href="#inspect-spectra">spectra</a>, <a href="#style-a-plot">plot styling</a> or <a href="#assemble-a-figure">multi-panel figures</a>.</p>
+<blockquote>
+<p>The figure editor, spectrum viewer and additional formats are in the current source. The 0.2.0 installers predate these additions. For offline help choose <strong>Guide → Illustrated manual</strong> in the updated app.</p>
+</blockquote>
+<h2 id="your-first-session">Your first session</h2>
+<ol>
+<li>Download the source, extract the folder and open a terminal beside <code>install.py</code>. With Conda installed, run <code>python install.py --conda</code>. With 64-bit Python 3.12 instead, run <code>python install.py</code> on Windows or <code>python3 install.py</code> on macOS and Linux. The installer checks the environment and opens the app.</li>
+<li>On subsequent launches use <strong>Start METIR.cmd</strong> or <strong>Start METIR.command</strong> for the local environment, or run <code>conda activate metir</code> followed by <code>python run_metir.py</code>. In VS Code select the installed interpreter and run <code>run_metir.py</code>.</li>
+<li>Look for the <strong>Synthetic demo</strong> badge. Click the project name and choose <strong>Example</strong> to return to the demonstration. Export your work first. <strong>Tour</strong> walks through the current workflow. Use the arrow keys to advance and Esc to return. <strong>Guide</strong> lets you start any chapter.</li>
+<li>Choose <strong>Explore</strong>, <strong>POS</strong>, and type <code>1042</code> in the feature search box. Check the peak area dots on the right. Try <strong>Evidence</strong> inside the feature panel to inspect the proposed structure.</li>
+<li>Choose <strong>Search → Scan offline</strong>. Find <code>1042</code>. Look for L-tryptophan and compare the other candidates before deciding what evidence is missing.</li>
+<li>In <strong>Insights</strong>, adjust for Sex, then choose <strong>Run insights</strong>. Click a feature to inspect the individual observations. Use <strong>Style</strong> below a chart and choose <strong>All + CSV.zip</strong> to keep a copy.</li>
+</ol>
+<p><strong>Check your result.</strong> The demo has 158 positive-mode features and 32 samples. Filtering a view changes the displayed rows. It leaves the original fitted analysis intact.</p>
+<h2 id="choose-a-starting-point">Choose a starting point</h2>
+<table>
+<thead>
+<tr>
+<th>What you have</th>
+<th>Where to start</th>
+<th>What you will get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New acquisitions with scan times</td>
+<td>Pipeline → Process injections</td>
+<td>New aligned IDs and measured peak areas</td>
+</tr>
+<tr>
+<td>An MZmine table, OpenMS XML or mzTab-M</td>
+<td>Import → MZmine, OpenMS or mzTab-M features</td>
+<td>Existing feature IDs</td>
+</tr>
+<tr>
+<td>An XCMS or MS-DIAL export or custom matrix</td>
+<td>Import → Map columns</td>
+<td>Explicitly mapped IDs, times, masses and samples</td>
+</tr>
+<tr>
+<td>Peak lists, fragment spectra or a reference library</td>
+<td>MZmine → Browse spectra</td>
+<td>A single or mirrored spectrum, independent of the study</td>
+</tr>
+<tr>
+<td>A fitted ASCA+ workbook</td>
+<td>Evidence → Import results</td>
+<td>Saved contrasts and available sensitivity results</td>
+</tr>
+<tr>
+<td>A saved analysis notebook or email</td>
+<td>Import → Jupyter notebook or Gmail .eml</td>
+<td>Figures, available summaries and proposed selections</td>
+</tr>
+<tr>
+<td>A project from another computer</td>
+<td>Project name → Open .metir</td>
+<td>A portable study snapshot</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Three rules protect your study.</strong> Keep positive and negative modes separate. Use the same aligned IDs across all imports for a mode. Match sample IDs to filenames using the acquisition record. Starting a new alignment assigns new IDs even when the underlying raw files are unchanged.</p>
+<p>If you have vendor files from Agilent, SCIEX, Bruker or Waters, use a compatible vendor exporter or ProteoWizard MSConvert to produce mzML files with the polarity recorded for each scan. Keep the native files, export settings and a record of the conversion. Check the resulting scan count, polarity, RT and a known standard. A vendor directory renamed to <code>.raw</code> will not work.</p>
+<h2 id="process-injections">Process injections</h2>
+<p><img loading="lazy" alt="Processing two simulated runs and inspecting the resulting fragments" src="guide-raw.gif" /></p>
+<ol>
+<li>In the demo, choose <strong>MZmine → Try two simulated runs</strong>. Look for two injections and three aligned rows. For real data start a new study, choose the correct polarity, then select <strong>Pipeline → Process injections</strong>.</li>
+<li>Choose one uniquely named file per injection. For Thermo RAW the app may offer to install the separate ThermoRawFileParser converter. Review its terms, or convert to mzML independently.</li>
+<li>Set <strong>noise</strong> just above the background measured in blanks. Set <strong>minimum apex height</strong> for a credible peak. Check the number of consecutive scans and search duration against the width of a representative peak.</li>
+<li>Use the instrument calibration to set ppm and the absolute mass floor in Da. The larger tolerance applies. Use the retention-time shift between corresponding QC peaks to choose the alignment window in minutes.</li>
+<li>Set <strong>Presence</strong> to the minimum percentage of injections with a peak. A high setting can exclude a feature found only in one group. Try zero for a diagnostic run and examine how many rows the filter would remove.</li>
+<li>Select <strong>MS¹ + DDA MS²</strong> for narrow-window data-dependent spectra. Use <strong>MS¹ areas only</strong> if fragment assignment would be ambiguous. For limited memory choose one injection at a time. Click <strong>Process</strong>. Cancel a batch from its progress window.</li>
+<li>Compare scan counts, total ion current (TIC), peak presence and detected rows across injections. Select a feature to inspect its chromatographic trace and representative fragment spectrum. The TIC is a reduced overview. Its CSV contains the plotted points.</li>
+<li>Save <strong>Areas CSV</strong>, <strong>QC CSV</strong>, the parameters and, where available, <strong>All MS² · MGF</strong>. Continue to <strong>Metadata</strong>. Validate areas against standards or an established pipeline before replacing an existing method.</li>
+</ol>
+<h3 id="scan-formats">Scan formats</h3>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Requirements</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thermo <code>.raw</code></td>
+<td>Supported Finnigan RAW files through the separate converter. Select vendor centroids or the recorded data.</td>
+</tr>
+<tr>
+<td><code>.mzML</code> and indexed mzML</td>
+<td>Centroid or profile scans with polarity recorded. IEEE 32/64-bit arrays with optional zlib. Resolve mobility first. Convert Numpress to IEEE arrays.</td>
+</tr>
+<tr>
+<td><code>.mzXML</code></td>
+<td>Scans with polarity, ISO duration times, centroid flags, interleaved m/z and intensity pairs, 32/64-bit, optional zlib. Nested precursor scans are supported.</td>
+</tr>
+<tr>
+<td><code>.mzData</code></td>
+<td>PSI polarity and time fields, discrete or continuous spectrum type, paired uncompressed 32/64-bit binary arrays.</td>
+</tr>
+<tr>
+<td>ANDI-MS <code>.cdf</code> or <code>.nc</code></td>
+<td>Classic NetCDF-3, one MS¹ channel, up to 256 MiB expanded. Confirm the selected polarity and centroid or profile type for the batch. Requires scan_acquisition_time, scan_index, point_count, mass_values and intensity_values. Times default to seconds.</td>
+</tr>
+<tr>
+<td><code>.csv</code> or <code>.tsv</code> in Process injections</td>
+<td>One MS¹ centroid per line. Use the exact headers below and repeat the time for all peaks in the same scan.</td>
+</tr>
+</tbody>
+</table>
+<p>Open scan formats also accept a <code>.gz</code> suffix. The per-injection upload limit is 8 GiB. Keep scan times increasing and sort m/z values within each scan. A short illustration of the centroid layout follows. Use <code>rt_min</code> instead of <code>rt_sec</code> for minutes.</p>
+<pre><code class="language-csv">rt_sec,polarity,mz,intensity
+61.1,POS,118.064,1305
+61.1,POS,205.097,4901
+61.3,POS,118.064,1520
+61.3,POS,205.097,5300
+</code></pre>
+<p>These two scans illustrate the schema only. Peak processing requires a series long enough to show peak shape. See the embedded engine and acquisition notes.</p>
+<h2 id="import-an-alignment">Import an alignment</h2>
+<p><img loading="lazy" alt="Mapping XCMS-style columns and selecting samples" src="guide-mapping.gif" /></p>
+<p><strong>MZmine.</strong> Use <strong>Pipeline → Import MZmine table</strong> with areas.csv. Each row needs an ID, a positive m/z and retention time in minutes. Sample columns such as <code>S01 Peak area</code> supply abundances. A feature list without areas is useful for annotation but cannot fit sample-level models.</p>
+<p><strong>OpenMS.</strong> Use the same button for <code>.featureXML</code> or <code>.consensusXML</code>. A featureXML file supplies one sample. A consensusXML file supplies the maps named in its map list. METIR reads centroid times in seconds and converts them to minutes. Missing map observations remain missing. Check whether the intensity represents integrated area or another measure before comparing to other exports.</p>
+<p><strong>mzTab-M.</strong> Select <code>.mztab</code> or <code>.mztabm</code> with an SFH header and SMF features. Required columns are <code>SMF_ID</code>, <code>exp_mass_to_charge</code> and <code>retention_time_in_seconds</code>. Columns such as <code>abundance_assay[1]</code> become assay samples. Keep the assay-to-filename key and split opposite charges before import. Protein and peptide mzTab sections are outside this workflow.</p>
+<h3 id="map-a-custom-table">Map a custom table</h3>
+<ol>
+<li>Open <strong>Import → Map columns</strong>. Try xcms.csv. Use one feature per row, one sample per intensity column and a stable identifier for every feature. In XCMS, export row names into a column if necessary.</li>
+<li>Check the proposed ID, m/z and retention time. The example uses <code>feature</code>, <code>mzmed</code> and <code>rtmed</code>. Choose <strong>s</strong> because these times are seconds. For MS-DIAL, check <strong>Alignment ID</strong>, <strong>Average Mz</strong> and <strong>Average Rt(min)</strong>. For tab exports the reader recognizes an Alignment ID header within the first twelve lines.</li>
+<li>Filter columns to <code>S0</code>, then click <strong>Select visible</strong>. Clear and reselect if the count is wrong. Exclude summaries and p values. The values beside the column names are from the first feature.</li>
+<li>Select <strong>Import mapped table</strong>. Verify that eight samples appear. Feature 101 should have m/z 205.09715 and RT 6.18 minutes. If the time is off by a factor of sixty, start a clean study with the correct unit.</li>
+</ol>
+<p>Standard tables can use CSV, TSV, text, XLSX, ODS, JSON objects in an array or one JSON object per line. Use flat, unique headers. Save calculated spreadsheets with cached values. Mapped tables use the first worksheet and support up to 50,000 rows, 1,024 columns and one million cells. Keep table and notebook uploads under 85 MiB each.</p>
+<h2 id="edit-metadata">Edit metadata</h2>
+<p><img loading="lazy" alt="Adding preset fields, filling a block and previewing an alternating pattern" src="guide-metadata.gif" /></p>
+<ol>
+<li>In <strong>Metadata</strong>, check that each row is one injection. Choose <strong>Metadata</strong> to load the biological table. With the example areas, use samples.csv. Choose the correct worksheet, key and source fields. Inspect the proposed matches before applying them.</li>
+<li>Choose <strong>Injection order</strong> and join the acquisition sequence by ID or filename. Check duplicate and unmatched IDs, including excluded files or blanks. The first injection has order 1. Keep gaps and do not infer order from how the grid is sorted.</li>
+<li>Use <strong>Presets</strong> to add common fields or <strong>Columns</strong> to create or rename a custom field. Click a cell and type, or choose a suggested value. Shift-click the opposite corner to select a rectangle.</li>
+<li>Copy and paste rectangular blocks with Ctrl+C and Ctrl+V. Use Ctrl+D to fill down from the first row and Ctrl+R to fill right from the first column. Use <strong>Fill visible</strong> only after checking the active filter. <strong>Undo</strong> and <strong>Redo</strong> help recover a mistaken edit.</li>
+<li>For repeating groups, choose <strong>Pattern</strong>, the target field, a block length and the labels. Preview the first and last rows. For a table with headers in a different order use <strong>Paste table</strong> and join by ID.</li>
+<li>Set sample type, QC dilution, subject or replicate IDs and group labels. Choose <strong>Factors</strong> to define the design. Keep numeric measures for the Insights score view. Review <strong>Errors</strong> and <strong>Missing order</strong>. Fix conflicts before fitting.</li>
+<li>Choose <strong>Sequence plot</strong> once order is available. Look for long blocks containing only one group. Such a pattern can make instrumental drift indistinguishable from a group effect. Export the plot and the metadata CSV.</li>
+</ol>
+<h2 id="check-data-quality">Check data quality</h2>
+<p><img loading="lazy" alt="Processing the demo, checking the audit and inspecting study PCA" src="guide-quality.gif" /></p>
+<ol>
+<li>Open <strong>Processing</strong>. If an internal standard was added to every injection, check its identity, RT and signal. Enter the exact <strong>Standard row ID</strong>. Otherwise leave it empty. Use <strong>Theo · RPPOS</strong> only when its proposed standard matches this alignment.</li>
+<li>Enable <strong>QC screening</strong> only for a study with appropriate controls. Confirm the QC sample type, reference dilution and minimum number of reference detections. If there are no pooled QCs, leave these controls off.</li>
+<li>With enough reference QCs spread across injection order, consider <strong>QC-RLSC</strong> to correct smooth drift. Expand <strong>Drift, precision and dilution thresholds</strong> to set LOWESS span, robust iterations, correction bounds and feature filters. Smaller spans follow shorter changes and can overfit.</li>
+<li>Choose <strong>Run processing</strong>. In <strong>Overview</strong>, compare the counts before and after each filter. <strong>Standard</strong> shows the standard signal. <strong>Drift</strong> compares a selected feature before and after correction. Inspect coverage warnings at the ends of the run.</li>
+<li>Check RSD and robust RSD* for precision across reference QCs. A dilution correlation asks whether the raw signal rises with concentration. An undefined correlation means the evidence is missing. Decide explicitly whether to exclude it.</li>
+<li>In <strong>Feature audit</strong>, inspect rejected features and reasons. In <strong>Export</strong>, save the settings, audit and matrices. Use <strong>Process + PCA</strong> to run both stages with the current settings. Rerun downstream work after changing the sample sheet or processing choices.</li>
+</ol>
+<p>See preprocessing details for formulas, supported designs and limits.</p>
+<h2 id="read-study-pca">Read Study PCA</h2>
+<ol>
+<li>Open <strong>Study PCA</strong>. Start with all biological samples. Choose optional grouping columns to fit subsets separately. Set the number of components. Expand the settings to choose transformation, scaling, missing-value handling, order and subject ID.</li>
+<li>Choose <strong>Run PCA</strong>. Check how many features entered each model. Look at pooled QC dispersion where QC data are available. Tight QCs support repeatability. They cannot rule out every source of bias.</li>
+<li>Switch components, color and shape to inspect a group, batch or sample type. Click a point to check its identity. Check the variance explained by each component. A visible separation on a low-variance component needs supporting evidence.</li>
+<li>Compare scores with injection order. A large absolute Spearman correlation and small adjusted q can flag a systematic trend. Look for confounded group order before interpreting it biologically.</li>
+<li>Export the QC, score and test tables or use a plot’s <strong>CSV</strong> for the displayed coordinates. Subset fits have independent axes and arbitrary signs. Avoid connecting scores across separate fits.</li>
+</ol>
+<p>See Study PCA for subset, scaling and permutation details.</p>
+<h2 id="explore-a-feature">Explore a feature</h2>
+<ol>
+<li>Open <strong>Explore</strong> and check the polarity and effect at the top. Switch between retention time versus m/z and loading versus m/z. Each dot is an ion feature. Multiple ions may come from the same compound.</li>
+<li>Click a dot or row. Use the search box for an ID, mass or name. Filter to retained, assigned, selected or pinned features. Click table headings to sort. Use the row range menu for large lists.</li>
+<li>In <strong>Overview</strong>, inspect the individual samples, mean and spread. Where available, switch between processed and original areas. A large contrast driven by one unusual point deserves a closer look.</li>
+<li>In <strong>Evidence</strong>, inspect the selected candidate, alternatives, family, formula and library hits. In <strong>Review</strong>, enter a decision and explain what you checked. Mark <strong>Select for MS²</strong> to include the feature in the SIRIUS handoff.</li>
+<li>In <strong>Classes</strong>, check the classification coverage. Select a family to filter the feature list. Unassigned features can change your interpretation of the apparent distribution.</li>
+</ol>
+<h2 id="fit-asca">Fit ASCA+</h2>
+<p><img loading="lazy" alt="Choosing factors, inspecting the effect model and reviewing loadings" src="guide-model.gif" /></p>
+<p>ASCA+ separates effects in a multivariate experiment. In a diet-by-sex study, the diet term asks about average differences between diets. The interaction asks whether the diet difference changes with sex.</p>
+<ol>
+<li>Choose <strong>ASCA+ → Fit model</strong>. Select one factor or two factors with their interaction. Use independent biological replicates and check that all combinations are represented. Complete, non-negative areas are required.</li>
+<li>Select the number of permutations. A short run is useful for checking the setup. Use enough permutations for the resolution you need. <strong>Unit variance</strong> gives varying features a similar scale. <strong>Center only</strong> gives high-variance features more influence.</li>
+<li>Run the analysis. Read the selected term’s partial sum of squares relative to the total, then the permutation p value. The first describes effect size. The second asks how unusual the effect would be under the permutation scheme.</li>
+<li>Inspect the score spread for each group. Check how much of this specific effect PC1 captures before focusing on a single component.</li>
+<li>Follow the leading feature contributions into <strong>Explore</strong>. Check their areas in each group and the QC history. Component signs can reverse. Use the observed group values or a defined contrast to state which group is higher.</li>
+</ol>
+<p>A term-level test does not provide a separate significance test for every loading. Repeated measurements, related subjects and ordered batches can violate the assumptions behind unrestricted permutations. Use an appropriate external model for those designs and import its saved evidence.</p>
+<h2 id="compare-two-groups">Compare two groups</h2>
+<p><img loading="lazy" alt="PCA, volcano and heatmap with adjustable heatmap limits" src="guide-statistics.gif" /></p>
+<ol>
+<li>Choose <strong>Statistics</strong> and open the analysis settings. Choose the grouping factor, <strong>Reference</strong> and <strong>Comparison</strong>. Verify that every biological replicate appears in the intended group.</li>
+<li>Choose normalization, missing-value handling and scaling. Start with <strong>Complete only</strong>. A recorded zero is different from a missing area. Compare against <strong>Half minimum</strong> only if a detection-limit explanation is plausible. Avoid a second normalization without a reason.</li>
+<li>Click <strong>Run analysis</strong>. Use <strong>PCA</strong> to inspect dominant variation. Color separation can also reflect technical variation.</li>
+<li>In <strong>Volcano</strong>, the x axis is comparison minus reference on the log₂(1 + area) scale. A positive estimate means a larger comparison mean. The y axis is −log₁₀ of the BH-adjusted q value. Check the effect size as well as the q value.</li>
+<li>In <strong>Heatmap</strong>, each row is standardized separately. The colors compare samples within the same feature. The display selects up to 25 features by raw p value. Pattern strength in this selected subset is not independent validation.</li>
+<li>Download the statistics table for all tests. The CSV directly beneath the heatmap contains only its displayed cells.</li>
+</ol>
+<h2 id="investigate-a-difference">Investigate a difference</h2>
+<p><img loading="lazy" alt="Exploring ChEBI hits, effect intervals, score associations and neural views" src="guide-insights.gif" /></p>
+<p>In <strong>Insights</strong>, choose a factor and the reference and comparison levels. If justified, select a second factor to adjust for, include injection order and choose a numeric score. Enable neural views if you want to explore sample patterns. Click <strong>Run insights</strong>. After editing settings choose <strong>Rerun</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>What to do</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Effects</td>
+<td>Select a feature and compare the interval with zero.</td>
+<td>Compare the raw and adjusted estimates and the individual samples.</td>
+</tr>
+<tr>
+<td>MA plot</td>
+<td>Find features far from zero across the intensity range.</td>
+<td>A cluster of large differences at low abundance can reflect detection limits.</td>
+</tr>
+<tr>
+<td>Detection</td>
+<td>Compare the two observed fractions.</td>
+<td>A difference in detection can occur even if measured areas are similar.</td>
+</tr>
+<tr>
+<td>Co-variation</td>
+<td>Pick an anchor ion and inspect a linked point and paired observations.</td>
+<td>Shared adducts, sample preparation and group structure can produce correlation.</td>
+</tr>
+<tr>
+<td>Scores</td>
+<td>Select a numeric field and inspect the rank association and sample scatter.</td>
+<td>Check missing scores, influential points and the chosen covariates.</td>
+</tr>
+<tr>
+<td>Families</td>
+<td>Open an enriched family to see its contributing features.</td>
+<td>Compare with tested classified features and look for multiple ions from one compound.</td>
+</tr>
+<tr>
+<td>Neural map</td>
+<td>Select a high-error sample and open its largest residual features.</td>
+<td>Review unusual injections against their QC and metadata. The map is exploratory.</td>
+</tr>
+<tr>
+<td>Prediction</td>
+<td>Inspect balanced accuracy, the confusion matrix and shuffled-label distribution.</td>
+<td>Check the weaker class and the spread of shuffled results. Independent validation is still required.</td>
+</tr>
+</tbody>
+</table>
+<p>The small models train locally. They may be unavailable when too few independent samples or varying features remain. The app explains the reason. Use <strong>View CSV</strong> for all results on a tab. Use the chart’s <strong>CSV</strong> for the displayed subset. See Insights methods and limitations.</p>
+<h2 id="inspect-saved-evidence">Inspect saved evidence</h2>
+<ol>
+<li>Choose <strong>Import → Jupyter notebook or Gmail .eml</strong>. METIR reads supported saved outputs without running notebook code. In <strong>Figures</strong>, inspect the image and the extracted labels. Zoom in before confirming an effect and its IDs. Correct overlapping or ambiguous labels from the original table.</li>
+<li>For complete results open <strong>Evidence → Import results</strong> and choose the ASCA+ workbook with <code>Contrasts_all_features</code>, or its full contrast CSV. Set the correct mode and keep all tested rows. A prefiltered list changes the denominator.</li>
+<li>In <strong>Overview</strong>, examine available global effects and coverage. In <strong>Contrasts</strong>, select the contrast and subset. Read the direction printed above the table. Saved model conventions may differ from the Statistics page.</li>
+<li>On the order-sensitivity plot, compare each base estimate with its order-adjusted counterpart. Near-diagonal points have similar estimates. A sign reversal or a lost signal needs further investigation. Click a point to inspect the feature across other contrasts.</li>
+<li>In <strong>Ion links</strong>, review coeluting adduct and isotope candidates before counting distinct molecules. In <strong>Profiles</strong>, inspect the available measurements and figure links. Export the filtered contrast and ion-link tables.</li>
+<li>If only a table of selected ions exists, import <strong>ASCA+ selection or loadings</strong> with <code>feature_id</code>, <code>effect</code> and optional loading or contribution. Keep its origin separate from a freshly fitted model.</li>
+</ol>
+<h2 id="search-and-identify">Search and identify</h2>
+<ol>
+<li>In <strong>Search</strong>, use <strong>Find a reference</strong> for names, classes, formulas, InChIKeys, KEGG codes or ChEBI IDs. Try <code>C00078</code> or <code>bile acid</code>. The built-in library contains 33,352 neutral records from ChEBI release 258.</li>
+<li>Choose a scan scope such as the current ion, retained features, the MS² selection or <strong>Enter m/z</strong>. Set a plausible adduct for your polarity and a tolerance based on your calibration. In the demo try POS, protonated, 5 ppm and m/z 205.09715.</li>
+<li>Choose <strong>Scan offline</strong>. Compare signed ppm error, alternative adducts, isomers and agreement with existing candidates. For a study ion, <strong>Pin hypothesis</strong> keeps one lead for follow-up. Unpin it to remove the lead. <strong>Matches CSV</strong> saves the filtered matches.</li>
+<li>In <strong>Explore → Evidence</strong>, compare SIRIUS rank, structure, molecular formula, spectral hit and CANOPUS class. A tied rank or conflicting connectivity needs manual review. Local chemistry checks and family suggestions are aids to review.</li>
+<li>Use online lookups only when permitted. PubChem naming sends the full InChIKey. NPClassifier sends candidate SMILES. PubChem, KEGG and other external links receive your query. Local scans and locally trained models work offline.</li>
+<li>Record the evidence and uncertainty in <strong>Review</strong>. A mass match or class prediction is a hypothesis. Confirm important assignments with appropriate reference material, comparable retention time and MS² evidence.</li>
+</ol>
+<h2 id="inspect-spectra">Inspect spectra</h2>
+<p><img loading="lazy" alt="Opening an MSP pair and restricting the mass and relative intensity ranges" src="guide-spectra.gif" /></p>
+<ol>
+<li>Open <strong>MZmine → Browse spectra</strong> or <strong>Import → Browse spectra → Choose file</strong>. Use <strong>Try example pair</strong>, open library.msp or choose <strong>Study fragments</strong> after processing a batch with DDA spectra.</li>
+<li>Open another peak list to add records to the viewer. Choose the upper and lower spectra. Select <strong>None</strong> for a single spectrum. The records remain separate from aligned features.</li>
+<li>Set the minimum intensity in percent of each spectrum’s strongest peak. Enter low and high m/z and choose how many prominent peaks to label. For the supplied MSP, use 25%, 100 and 200. You should see five peaks across both sides.</li>
+<li>Check precursor, polarity, adduct, mass error and acquisition conditions. A mirror view helps compare fragment patterns visually. It performs no automatic library identification.</li>
+<li>Use <strong>CSV</strong> to export original intensities and the plotted signed percentages. Negative display values indicate the lower half. Use <strong>Style</strong> to change the two trace colors. Export before closing the viewer.</li>
+</ol>
+<p>Supported lists include Mascot Generic Format <code>.mgf</code> blocks, NIST-style <code>.msp</code> entries with Name and Num Peaks, <code>.ms2</code> S records, single-spectrum <code>.dta</code> and simple two-column CSV, TSV or space-delimited text. For these plain lists, use m/z then intensity, with an optional <code>mz,intensity</code> header. Keep files within 16 MiB, 5,000 spectra per session, 30,000 peaks per spectrum and 250,000 peaks per file. Narrow the view to at most 15,000 peaks.</p>
+<h2 id="work-with-sirius">Work with SIRIUS</h2>
+<p><img loading="lazy" alt="Checking notebook IDs, structure evidence, review decisions and the SIRIUS handoff" src="guide-review.gif" /></p>
+<p>Use the example files to rehearse this process. Keep POS throughout.</p>
+<ol>
+<li>Import selection.ipynb. In <strong>Figures</strong>, set the effect to <code>Diet contrast</code> and confirm IDs 101 and 102. Import areas.csv as MZmine features and samples.csv as metadata.</li>
+<li>Check the selection in <strong>SIRIUS</strong>. To add or remove a feature, use <strong>Explore → Select for MS²</strong>. Export selected IDs as a checklist.</li>
+<li>Choose <strong>Subset MGF</strong> and open ions.mgf. ID 101 is exported and 102 is reported as missing. Check <code>FEATURE_ID</code> and polarity. A scan number by itself is insufficient. For a batch processed in METIR use the selected measured spectra when available.</li>
+<li>For real data, run SIRIUS separately with the correct instrument settings, database scope, polarity and ionization assumptions. Preserve the feature identifiers. Keep the SIRIUS workspace and record the versions and settings.</li>
+<li>Rehearse the return trip by importing structures.csv, classes.tsv and matches.tsv under <strong>SIRIUS structures</strong>, <strong>CANOPUS classes</strong> and <strong>SIRIUS spectral matches</strong> respectively. Check the two structure alternatives for 101.</li>
+<li>Compare class, formula and spectral evidence and record your decision. The example spectra are fabricated for testing the handoff and have no biological interpretation.</li>
+</ol>
+<h2 id="style-a-plot">Style a plot</h2>
+<p><img loading="lazy" alt="Editing the palette, title, caption, axis label, size and output format" src="guide-style.gif" /></p>
+<ol>
+<li>Choose a chart and the rows, comparisons or components you want. Click <strong>Style</strong> directly beneath it. The preview operates on a copy. Changes affect exports during this session and leave the underlying analysis intact.</li>
+<li>Write a short panel title and caption. Include the group contrast, units or sample subset if the panel will circulate separately. Select <strong>Paper</strong>, <strong>Studio</strong>, <strong>Color safe</strong> or <strong>Mono</strong>. Use the swatches to edit individual series. Check contrast and label meaning.</li>
+<li>Click an existing label in the preview to edit its text. Adjust <strong>Move X</strong> or <strong>Move Y</strong> to avoid overlap. These are drawing offsets. Keep tick values, units and scientific labels faithful to the data.</li>
+<li>Adjust type size, stroke width and, for point plots, marker size and opacity. Show or hide the grid. Pick paper and text colors. Choose <strong>Transparent</strong> to omit the background for a slide or publication.</li>
+<li>For a heatmap, choose a color scale and set low and high z limits. Use matching limits on panels you want to compare. Values outside those limits saturate visually. The exported z scores retain their numerical precision.</li>
+<li>Set the width in millimeters and choose PNG resolution. At 150 mm and 300 DPI the expected width is about 1,772 pixels. Check the preview for clipping. <strong>Reset</strong> restores the original styling. <strong>Copy style</strong> transfers the appearance to another panel using <strong>Paste style</strong>.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Download</th>
+<th>Best use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SVG</td>
+<td>Editable vector shapes and labels for a drawing application</td>
+</tr>
+<tr>
+<td>Vector PDF</td>
+<td>A page with vector marks and embedded text for printing</td>
+</tr>
+<tr>
+<td>PNG</td>
+<td>A raster image sized for a specific slide or document</td>
+</tr>
+<tr>
+<td>CSV</td>
+<td>The numerical values represented in this chart, including displayed bins or coordinates</td>
+</tr>
+<tr>
+<td>All + CSV.zip</td>
+<td>SVG, PDF, PNG and the matching plotted values in one download</td>
+</tr>
+</tbody>
+</table>
+<p>Plot CSV and full analysis CSV serve different questions. For a filtered feature map the chart CSV follows visible rows. For a histogram it contains bin counts. For a heatmap it contains sample-by-feature z scores. For reanalysis, also save the full matrix and settings.</p>
+<h2 id="assemble-a-figure">Assemble a figure</h2>
+<p><img loading="lazy" alt="Combining a feature map and peak areas, changing columns and exporting a figure package" src="guide-board.gif" /></p>
+<ol>
+<li>In <strong>Explore → Style</strong>, title the feature map <code>A · Positive mode</code>. Choose <strong>Copy style</strong> and <strong>Add to board</strong>.</li>
+<li>Close the board, open <strong>Style</strong> under the area plot on the right, and choose <strong>Paste style</strong>. Add the title <code>B · Peak areas</code> and choose <strong>Add to board</strong>. You can also include plots from other pages of this study.</li>
+<li>Choose one, two or three columns. Move panels with the arrows. Use <strong>Edit → Done</strong> to revise an individual panel or <strong>Remove</strong> to drop it.</li>
+<li>Return through <strong>Export → Figure board</strong>. Download the combined figure or select <strong>All + CSV.zip</strong> for all three formats and a numbered CSV per panel. Open the ZIP and check panel order against the numbers.</li>
+<li>A board holds up to eight snapshots. A later model fit does not update old panels automatically. Re-add any panel whose data changed. Save the board separately before importing more study files, switching projects or closing the app. Board layouts are temporary.</li>
+</ol>
+<h2 id="save-and-recover">Save and recover</h2>
+<ol>
+<li>Click <strong>Study</strong> to check imported sources and row counts. Use <strong>Pipeline</strong> for activity, processing summaries and the next analysis step.</li>
+<li>On desktop check the save indicator. Choose <strong>Projects</strong> or click the project name to reopen local work. Use <strong>Revision history</strong> to inspect or recover an earlier saved state. Make a portable backup before restoring.</li>
+<li><strong>Save</strong> downloads a <code>.metir</code> copy with the current project, review decisions and both modes. Keep original vendor files, notebooks, spectral libraries, software versions and processing parameters separately. A project snapshot does not contain every raw scan.</li>
+<li>Use <strong>Export</strong> for the review CSV, selected feature IDs or the HTML report for the active view. Save the plot ZIP and full analysis tables alongside this record.</li>
+<li>On a hosted preview use manual saves. Only upload data to a computer approved for the study. On the local desktop, protect the revision database under <code>~/.metir/</code> and open only trusted project files.</li>
+</ol>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>First check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Style or Browse spectra is missing</td>
+<td>The v0.2.0 binaries predate these tools. Launch the updated source checkout.</td>
+</tr>
+<tr>
+<td>An injection has no peaks</td>
+<td>Check polarity, scan type, units, peak widths, noise and the presence threshold. Inspect an authentic known signal.</td>
+</tr>
+<tr>
+<td>A table has no samples</td>
+<td>Confirm Peak area headers or use Map columns to select the intensity fields.</td>
+</tr>
+<tr>
+<td>Sample IDs do not join</td>
+<td>Compare complete names, leading zeros and suffixes. Resolve ambiguous mappings before import.</td>
+</tr>
+<tr>
+<td>PCA or a model cannot run</td>
+<td>Check the retained feature count, finite measurements, group sizes, independence and missing factor combinations.</td>
+</tr>
+<tr>
+<td>A plot looks clipped</td>
+<td>Shorten the title or labels, reduce font size, or change panel layout. For a very large PNG reduce width or DPI.</td>
+</tr>
+<tr>
+<td>The app will not open</td>
+<td>From the installed source environment run <code>python run_metir.py --doctor</code>. For display issues try <code>python run_metir.py --browser</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>For additional detail see the methods, French tutorial, installation guide and developer instructions.</p>
+<p id="no-match" hidden>No matching chapter. Try “sample”, “PCA” or “spectrum”.</p>
+</main><script src="manual.js"></script></body></html>

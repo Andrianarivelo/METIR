@@ -478,7 +478,7 @@ const tour = (() => {
         ],
         [
           "Exporting",
-          "<b>Export</b> produces an HTML report, review CSV or ID lists. Each chart downloads as SVG, PNG or PDF.",
+          "<b>Export</b> produces an HTML report, review CSV or ID lists. Use <b>Style</b> below a chart to personalize the plot. Combine panels in the <b>Figure board</b> and download a vector PDF, SVG, PNG or a ZIP with plotted CSV data.",
         ],
         [
           "Good practice",

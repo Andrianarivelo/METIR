@@ -33,8 +33,11 @@ const insights = (() => {
     `data-ion="${esc(k)}"><title>${esc(tooltip)}</title>`;
   const point = (x, y, r, color, key, title) =>
     `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" ${tag(key, title)}</circle>`;
-  const plot = (w, h, body, title) =>
-    svg(w, h, body, title).replace("<svg ", '<svg class="plot-export" ');
+  const plot = (w, h, body, title, records) =>
+    svg(w, h, body, title, records).replace(
+      "<svg ",
+      '<svg class="plot-export" ',
+    );
   const info = (heading, text) =>
     `<div class="ins-note"><strong>${esc(heading)}</strong><span>${esc(text)}</span></div>`;
   const reset = () => {
@@ -490,6 +493,7 @@ const insights = (() => {
       330,
       body + label(337, 325, "Difference in log₂(1 + area)"),
       "Group differences with 95% intervals",
+      rows,
     );
   }
   function rates(data, r) {
@@ -507,7 +511,24 @@ const insights = (() => {
       });
       body += "</g>";
     });
-    return plot(580, 323, body, "Detection rate by group") + legend(r);
+    return (
+      plot(
+        580,
+        323,
+        body,
+        "Detection rate by group",
+        rows.flatMap((row) =>
+          [row.a, row.b].map((detected, i) => ({
+            feature: row.key,
+            group: r.levels[i],
+            detected,
+            total: r.counts[i],
+            fraction: detected / r.counts[i],
+            q: row.q,
+          })),
+        ),
+      ) + legend(r)
+    );
   }
   function network(data, r) {
     const rows = first(data, 12);
@@ -534,7 +555,13 @@ const insights = (() => {
       circle(285, 160, 29, "#18283b", 'stroke="' + muted + '"') +
       label(285, 165, crop(String(id(r.anchor)), 7), "middle", white, 12);
     return (
-      plot(570, 322, body, "Partial rank correlation network") +
+      plot(
+        570,
+        322,
+        body,
+        "Partial rank correlation network",
+        rows.map((row) => ({ anchor: r.anchor, ...row })),
+      ) +
       dot(colors[0], "Positive") +
       dot(colors[1], "Negative")
     );
@@ -593,21 +620,34 @@ const insights = (() => {
           )
         : `<circle cx="${X(v.x)}" cy="${Y(v.y)}" r="${v.active ? 8 : 5}" fill="${v.color}" stroke="${v.active ? white : "#101928"}" ${v.sample != null ? 'data-sample="' + v.sample + '"' : ""}><title>${esc(v.title)}</title></circle>`;
     }
-    return plot(550, 331, body, title);
+    return plot(
+      550,
+      331,
+      body,
+      title,
+      points.map((v) => ({
+        feature: v.key,
+        sample: v.sid,
+        group: v.group,
+        x_axis: xTitle,
+        x: v.x,
+        y_axis: yTitle,
+        y: v.y,
+        error: v.error,
+      })),
+    );
   }
   function ma(data) {
     const shown = first(data, 5000);
     return (
       scatter(
-        shown
-          .reverse()
-          .map((v) => ({
-            x: v.mean,
-            y: v.delta,
-            key: v.key,
-            color: color(v),
-            title: id(v.key) + " · " + name(v.key) + " · Δ " + fmt(v.delta),
-          })),
+        shown.reverse().map((v) => ({
+          x: v.mean,
+          y: v.delta,
+          key: v.key,
+          color: color(v),
+          title: id(v.key) + " · " + name(v.key) + " · Δ " + fmt(v.delta),
+        })),
         "Mean log₂(1 + area)",
         "Group difference",
         "MA plot",
@@ -637,6 +677,7 @@ const insights = (() => {
       330,
       body + label(318, 326, "Partial Spearman ρ"),
       "Rank association with the numeric score",
+      first(data),
     );
   }
   function scorePlot(r, row) {
@@ -649,6 +690,8 @@ const insights = (() => {
               {
                 x,
                 y: y[i],
+                sid: r.ids[i],
+                group: r.levels[r.groups[i]],
                 color: colors[r.groups[i]],
                 title: r.ids[i] + " · " + x + " / " + fmt(y[i]),
               },
@@ -665,6 +708,8 @@ const insights = (() => {
       matrix(row.key, r).map((y, i) => ({
         x: x[i],
         y,
+        sid: r.ids[i],
+        group: r.levels[r.groups[i]],
         color: colors[r.groups[i]],
         title: r.ids[i] + " · " + fmt(x[i]) + " / " + fmt(y),
       })),
@@ -722,7 +767,25 @@ const insights = (() => {
         }
       }
     });
-    return `<div class="ins-observations" style="--width:${w}px">${plot(w, 257, body, "Log area profile " + id(row.key))}</div>`;
+    return `<div class="ins-observations" style="--width:${w}px">${plot(
+      w,
+      257,
+      body,
+      "Log area profile " + id(row.key),
+      values.flatMap((v, i) =>
+        v === null
+          ? []
+          : [
+              {
+                feature: row.key,
+                sample: r.ids[i],
+                stratum: r.strata[i],
+                group: r.levels[r.groups[i]],
+                log_area: v,
+              },
+            ],
+      ),
+    )}</div>`;
   }
 
   function families(r, node) {
@@ -754,7 +817,16 @@ const insights = (() => {
     }
     const n = 28 * rows.length + 38;
     chart += label(240, n - 5, "0%") + label(520, n - 5, "100%");
-    node.innerHTML = `<div class="ins-grid">${card("Share of features with area q < 0.05", `<div class="ins-plot">${plot(600, n, chart, "Chemical family overrepresentation")}${info(e.hits + " hits among " + e.total + " classified features", "The dashed line is the overall hit fraction. The chart shows up to 12 families by enrichment p. Mint indicates family q < 0.05.")}</div>`)}
+    node.innerHTML = `<div class="ins-grid">${card(
+      "Share of features with area q < 0.05",
+      `<div class="ins-plot">${plot(
+        600,
+        n,
+        chart,
+        "Chemical family overrepresentation",
+        rows.map((v) => ({ ...v, fraction: v.hits / v.size, baseline })),
+      )}${info(e.hits + " hits among " + e.total + " classified features", "The dashed line is the overall hit fraction. The chart shows up to 12 families by enrichment p. Mint indicates family q < 0.05.")}</div>`,
+    )}
     ${card("Fisher enrichment", rtable(["Family", "Hits", "Tested", "p", "BH q"], e.rows.map((v, i) => rrow([esc(crop(v.family, 35)), v.hits, v.size, numberQ(v.p), numberQ(v.q)], `data-class-index="${i}"`)).join("")))}</div>
     ${info("Annotated background only", "One-sided tests use assigned classes from the analysis snapshot. Multiple ions may represent one compound. A class enrichment does not establish a pathway change. Click a family to review its members.")}
     <div id="ins-members"></div>`;
@@ -801,6 +873,9 @@ const insights = (() => {
               y,
               color: colors[r.groups[j]],
               sample: j,
+              sid: r.ids[j],
+              group: r.levels[r.groups[j]],
+              error: enc.errors[j],
               active: i === j,
               title: r.ids[j] + " · error " + fmt(enc.errors[j], 3),
             })),
@@ -855,7 +930,18 @@ const insights = (() => {
       node.innerHTML = `<div class="ins-grid">${card(
         "Observed vs shuffled labels",
         `<div class="ins-plot"><div class="row wrap ins-scores">${metric("Balanced accuracy", val(cv.balanced * 100))}${metric("ROC AUC", fmt(cv.auc, 3))}${metric("Shuffle p", fmt(cv.p, 3))}</div>
-      ${plot(485, 225, chart, "Label permutation benchmark")}${dot(colors[0], "Observed")}${dot(colors[2], cv.null.length + " shuffled runs")}</div>`,
+      ${plot(
+        485,
+        225,
+        chart,
+        "Label permutation benchmark",
+        bins.map((count, i) => ({
+          lower: i / 20,
+          upper: (i + 1) / 20,
+          count,
+          observed: threshold,
+        })),
+      )}${dot(colors[0], "Observed")}${dot(colors[2], cv.null.length + " shuffled runs")}</div>`,
       )}
       <div>${card("Held-out counts", rtable(["Actual ↓ / Prediction →", ...r.levels], matrix) + info("Four stratified folds", "Each prediction comes from a model trained on other samples. Feature selection and scaling are repeated inside each training fold."))}
       ${info("Exploratory and unadjusted", "These scores can reflect batch, injection order or sex. Shuffling assumes exchangeable labels. No external validation. Do not use the scores as diagnostic probabilities.")}</div></div>

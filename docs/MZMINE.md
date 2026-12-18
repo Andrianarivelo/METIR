@@ -19,6 +19,10 @@ To try the procedure without using study data, open **MZmine → Try two simulat
 5. Choose **Next · Metadata**. The sheet starts from the original filenames. Match experimental factors, QC dilutions and injection order before [preprocessing](PREPROCESSING.md). Use acquisition records for order, since neither the sheet's sort order nor file completion order establishes when injections occurred. The local project stores the completed alignment and parameters. Save a portable copy for backup.
 6. **All MS² · MGF** exports one representative observed spectrum per matched row. For a smaller list, open the row via its ID, mark **Select for MS²**, then choose **SIRIUS → Selected MS²**. No spectra are invented for ions lacking MS². Use the same feature IDs when importing SIRIUS candidates.
 
+## Additional open formats on main
+
+The embedded engine accepts [additional scan formats](MANUAL.md#scan-formats) including mzXML with scan polarity, mzData, classic ANDI-MS and long MS¹ centroid tables. [OpenMS features and mzTab-M](MANUAL.md#import-an-alignment) preserve the existing alignment. Use the [standalone spectrum viewer](MANUAL.md#inspect-spectra) for MGF, MSP, MS2, DTA and two-column peak lists.
+
 ## Thermo RAW setup
 
 The desktop detects the local [CompOmics ThermoRawFileParser release](https://github.com/CompOmics/ThermoRawFileParser/releases/tag/v.2.0.0-dev) when you choose a `.raw` file. If absent, the setup dialog offers an optional download for x64 Windows, Linux and macOS, plus Apple silicon. This is the upstream public test release. Review its [Apache license](https://github.com/CompOmics/ThermoRawFileParser/blob/v.2.0.0-dev/LICENSE) and the separate [Thermo RawFileReader terms](https://github.com/CompOmics/ThermoRawFileParser/blob/v.2.0.0-dev/THERMO_LICENSE). The converter and vendor libraries are distributed separately by their publishers.

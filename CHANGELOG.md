@@ -1,3 +1,9 @@
+# Unreleased
+
+- Prepare individual plots and multi-panel figures with a shared style editor, custom heatmap ranges, plotted data in CSV, true vector PDF, SVG, PNG and ZIP downloads.
+- Process mzXML, mzData, classic ANDI-MS NetCDF and MS¹ tables. Import OpenMS features and mzTab-M. Map custom sample columns with explicit retention-time units.
+- Inspect individual and mirrored spectra. Follow the [illustrated manual](docs/MANUAL.md) on GitHub or open its searchable offline edition under Guide.
+
 # METIR 0.2.0
 
 Native installers for Windows, Apple silicon and Intel Macs, and Ubuntu include the offline library and embedded Java runtime. The release workflow checks each installed copy with Doctor and a synthetic study that exercises Search and Insights. A portable Linux archive is also available.

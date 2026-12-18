@@ -1,0 +1,2 @@
+# Keep the generated third-party bundle byte-for-byte identical to esbuild output.
+metir/static/writers.js -text -diff linguist-vendored
