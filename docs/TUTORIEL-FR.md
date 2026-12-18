@@ -14,7 +14,7 @@
 
 L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
 
-Pour travailler avec les sources, [télécharge le code source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+Pour travailler avec les sources, [télécharge le code de la version 0.2.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.2.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 
