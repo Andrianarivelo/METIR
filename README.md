@@ -1,24 +1,82 @@
 <p align="center"><img src="metir/static/mark.svg" width="72" alt="METIR logo"></p>
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
-Follow an ion from an ASCA+ effect to its peak areas, structural candidates and supporting evidence.</p>
-<p align="center"><a href="https://github.com/Andrianarivelo/METIR/releases/latest"><strong>Download METIR</strong></a> · <a href="#start-here">Install</a> · <a href="#your-first-five-minutes">First five minutes</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods and limits</a> · <a href="#for-developers">Build</a></p>
+Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a Python desktop app.</p>
+<p align="center"><a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
-![A 35-second recording of the feature explorer, ASCA+, PCA, volcano, heatmap, chemical classes and review export](docs/tour.gif)
+## Start here
 
-The recording uses the built-in **synthetic study**. No animal measurements, private notebooks or personal correspondence are bundled.
+This version includes embedded mzmine processing, ASCA+ workbook review and Conda setup.
 
-## New in the development build
+1. [Download METIR from main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract the archive. If you already have this checkout, use your existing folder.
+2. Open a terminal in the folder containing `install.py` and `environment.yml`.
+3. Choose one installation method below.
 
-**Pipeline** takes either an aligned table or a set of injections through sample matching, QC correction, feature screening, stratified PCA, ASCA+, contrasts and MS² review. The desktop saves project revisions locally. The stable v0.1.0 downloads predate this workflow. Use this checkout or the [current source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) with Python 3.12.
+| Installation | First step |
+| --- | --- |
+| [Conda](#install-with-conda) with Miniforge, Miniconda or Anaconda | `python install.py --conda` |
+| [Local environment](#install-with-python) with 64-bit Python 3.12 | `python install.py` |
+| [Prebuilt desktop app](#prebuilt-desktop-apps) | Extract the archive. Release v0.1.0 predates embedded mzmine and workbook review. |
 
-**Process LC-MS runs inside METIR.** The [embedded mzmine core](docs/MZMINE.md) reads mzML, builds chromatograms, resolves peaks and aligns injections. Choose **MZmine → Try two simulated runs**. Inspect the trace and DDA spectrum, then export areas or an MGF for SIRIUS. The desktop installer handles the Java runtime. This is a focused adaptation of selected mzmine modules under the [MIT licence](metir/mzmine/LICENSE.txt).
+Both source installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
-![From simulated injections to selected spectra in METIR](docs/lcms.gif)
+### Install with Conda
 
-**Evidence** opens saved ASCA+ summaries and full result workbooks. Compare estimates with and without injection order, export the figure ID lists and review possible ion relationships. See [methods](docs/METHODS.md) for the distinction between global tests and feature-level contrasts.
+In a Miniforge or Anaconda prompt, or a terminal with Conda available, run this once from the extracted folder.
 
-### Run a study
+```sh
+python install.py --conda
+```
+
+The installer creates a **`metir`** environment with Python 3.12. If that name already exists, it updates the environment in place. [environment.yml](environment.yml) uses conda-forge for Python and pip. Pip installs METIR and its dependencies from [pyproject.toml](pyproject.toml) in editable mode, so keep this source folder in place.
+
+To launch METIR again, open a terminal in the same folder and run these two commands.
+
+```sh
+conda activate metir
+python run_metir.py
+```
+
+**After pulling changes**, run `python install.py --conda --no-launch` to refresh dependencies and run the doctor without opening a window. To check the environment at any time, run `conda run -n metir python run_metir.py --doctor`. The interpreter path should point to the `metir` environment.
+
+<details>
+<summary>Use Conda directly or choose a separate environment for another checkout</summary>
+
+For a fresh installation, the equivalent manual steps are below. Skip these if you already used the installer. To keep a second checkout isolated, replace `metir` in both commands with a different environment name.
+
+```sh
+conda env create -n metir -f environment.yml
+conda activate metir
+python run_metir.py --doctor
+python run_metir.py
+```
+
+For a custom environment name, refresh dependencies with `conda env update -n YOUR_ENV -f environment.yml`. Run the command from the source directory so the editable install points to the right checkout.
+
+</details>
+
+### Install with Python
+
+Install 64-bit [Python 3.12](https://www.python.org/downloads/). The standard installer creates a private `.venv` inside the project folder. Use the same folder for future launches.
+
+| System | First run | Next time |
+| --- | --- | --- |
+| Windows | Double-click **Install METIR.cmd** | **Start METIR.cmd** |
+| macOS or Linux | `python3 install.py` | `.venv/bin/python run_metir.py` |
+
+### VS Code and troubleshooting
+
+1. Open the source folder and run either installer. Add `--no-launch` to stop after the checks.
+2. Run **Python: Select Interpreter** and choose the **metir** Conda environment or the local **.venv**. METIR respects a selected Conda interpreter even when a local `.venv` exists.
+3. Open [run_metir.py](run_metir.py) and click **Run Python File**. With the Python Debugger extension, F5 also offers **METIR Desktop** and **METIR Doctor**.
+
+If Conda is missing, open a Miniforge or Anaconda prompt or [install Miniforge](https://github.com/conda-forge/miniforge#installation). With your environment active, run `python run_metir.py --doctor` to check Python, Qt, RDKit, the embedded mass detector, the sample analysis and the local server. On Windows, **Doctor.cmd** starts the diagnostic launcher.
+
+For display problems, try `python run_metir.py --browser` in the active environment and keep the terminal open. The browser connects to a local Python process. Linux desktops may need EGL, xcb-cursor, NSS and audio libraries.
+
+The Windows desktop uses software compositing for web content to avoid flashing dialogs. This setting affects the display only. Restart the app after updating. To compare the graphics driver's default behavior, use `python run_metir.py --compositing auto`. On other platforms, try `--compositing software` if dialogs flicker. The `--browser` option opens the same local study library in your browser. Keep the terminal open while using it.
+
+## Run a study
 
 1. In **Pipeline**, enter a project name and select the polarity. Choose **Import MZmine table** to keep an existing alignment, or **Process injections** for Thermo RAW or mzML. A new alignment creates new IDs. Check the [RAW setup and limits](docs/MZMINE.md), inspect the chromatograms and review the presence threshold. For a table, open **MZmine → Feature map** to inspect aligned areas.
 2. In **Metadata**, choose **Metadata** to load the biological table, then **Injection order** to join the acquisition sequence. Both accept XLSX, CSV and TSV. Choose the worksheet and matching key. Inspect unmatched entries and conflicts before **Apply metadata**. Preserve gaps in the sequence. Paste ranges from Excel, filter rows, fill visible cells, add columns or undo an edit. Choose **Factors** to define sample groups. Use **Sequence plot** to examine when each group was injected. Check QC, blank and exclusion labels.
@@ -26,40 +84,22 @@ The recording uses the built-in **synthetic study**. No animal measurements, pri
 4. Check for group separation by injection order before interpreting **Statistics** or **ASCA+**. After processing, these tools use retained biological areas. Editing sample metadata clears affected results. Review features and export selected spectra for SIRIUS using the corresponding alignment.
 5. Open **Projects** to resume a study. Click its saved version to inspect **Revisions** and open an earlier state as a copy. Use **Save** for a portable snapshot of the current analysis. Keep the original acquisition files, workbooks and external results separately.
 
-## Start here
+## Try LC-MS processing
 
-**Download a desktop app** and extract the whole archive. Keep `_internal` beside the executable. Python is bundled.
+From the opening demo, select **MZmine → Try two simulated runs**. Expect three aligned ions. Select ion #2 to view its chromatogram and fragment spectrum. Ion #3 appears in just one injection. **Areas CSV** exports the table and **All MS² · MGF** exports the representative spectrum for SIRIUS.
 
-| Platform | METIR v0.1.0 | Launch |
-| --- | --- | --- |
-| Windows x64 | [Download ZIP](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Windows.zip) | Open `METIR.exe` |
-| macOS on Apple silicon | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-macOS.tar.gz) | Run `./METIR` in the extracted folder |
-| Linux x86-64 | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Linux.tar.gz) | Run `./METIR` in the extracted folder |
+![20-second demonstration of embedded LC-MS processing, peak inspection and MS² export](docs/lcms.gif)
 
-The [release page](https://github.com/Andrianarivelo/METIR/releases/tag/v0.1.0) includes SHA-256 checksums. These builds have no publisher signature or Apple notarization. If your system blocks a binary, use the Python installer below. To check a packaged installation, run `.\METIR.exe --doctor` in Windows PowerShell or `./METIR --doctor` in a macOS or Linux terminal.
-
-### Install from Python source
-
-[Download the source kit](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract the whole ZIP into a writable folder. Install 64-bit [Python 3.12](https://www.python.org/downloads/) first. The installer uses a local `.venv` and needs internet for dependencies. Allow around 2 GB of free space. You need no administrator privileges for the Python environment.
-
-| System | First run | Next time |
-| --- | --- | --- |
-| Windows | Double-click **Install METIR.cmd** | **Start METIR.cmd** |
-| macOS | Run `python3 install.py` from Terminal in the extracted folder | `python3 run_metir.py` |
-| Linux | Run `python3 install.py` | `python3 run_metir.py` |
-
-**In VS Code**, open [run_metir.py](run_metir.py) and click **Run Python File**. The launcher prefers the project's `.venv`. If it is absent and the selected Python lacks RDKit or other core dependencies, the launcher looks for a Conda environment named `metir`. For debugging, select the installed environment directly. F5 offers **METIR Desktop** and **METIR Doctor**. On a fresh checkout without an environment, run `python install.py --no-launch` first.
-
-If launch fails, run `python run_metir.py --doctor` or **Doctor.cmd**. On Linux, Qt may need the system EGL, xcb-cursor, NSS and audio libraries. A successful doctor check verifies imports, analysis, SVG rendering, static assets and a local listener. A graphical session is still needed for a native window.
-
-The Windows desktop uses software compositing for web content to avoid flashing dialogs. This setting affects the display only. Restart the app after updating. To compare the graphics driver's default behavior, use `python run_metir.py --compositing auto`. On other platforms, try `--compositing software` if dialogs flicker. The `--browser` option opens the same local study library in your browser. Keep the terminal open while using it.
+The demos and recordings use synthetic data. To follow the next tour, click the study name and choose **Reload example**.
 
 ## Your first five minutes
+
+![A 35-second recording of the feature explorer, ASCA+, PCA, volcano, heatmap, chemical classes and review export](docs/tour.gif)
 
 1. **Explore a signal.** Open the demo and select POS 1042. The bright point follows the selected row. The dots on the right represent individual samples. Look at their spread before interpreting the difference in group means. Use ↑ and ↓ to move between rows.
 2. **Ask what the model found.** Open **ASCA+** and switch from **Diet** to **Diet × Sex**. This changes the question from an average diet effect to whether the diet difference varies by sex. Select a contributor to return to its peak areas. The q value belongs to the whole effect.
 3. **Explore a contrast.** Under **Statistics → Analysis settings**, select the reference and comparison. Start with **Complete only**. Examine PCA for outliers, then use **Volcano** and **Heatmap**. Click a point or row to inspect the feature. Use the chart download button for a scalable SVG.
-4. **Review a structure.** Open **Evidence**. Compare the structure rank, score, MS² hit and class. **Get IUPAC** checks a full key in PubChem. **Classes → Classify structures** offers a batch of up to 25 unique structures through GNPS NPClassifier. Both actions request confirmation before sending identifiers. **Search** accepts a name, formula, PubChem CID, InChIKey or KEGG compound ID.
+4. **Review a structure.** In **Explore**, select an ion and open its **Evidence** tab. Compare the structure rank, score, MS² hit and class. **Get IUPAC** checks a full key in PubChem. **Classes → Classify structures** offers a batch of up to 25 unique structures through GNPS NPClassifier. Both actions request confirmation before sending identifiers. **Search** accepts a name, formula, PubChem CID, InChIKey or KEGG compound ID.
 5. **Leave a decision.** Use **Review** to record why a candidate deserves follow-up. Click **Save** for a portable `.metir` project. Reopen via the study name. **Export** produces a review CSV, selected ID list or standalone HTML report, which can be printed to PDF. Save demo edits and hosted preview projects manually.
 
 ## Try a complete import
@@ -78,10 +118,27 @@ For a tabular alternative to the notebook, use `selection.csv` in a fresh projec
 
 ## Bring a real study
 
-- Open the downloaded original Gmail message as `.eml` or import the two `.ipynb` files separately. The importer reads saved outputs under 8, 9, 9bis and 9ter. It never runs code. Inspect every output. Enter image-only labels manually. Save plots as PNG in the notebook or use an explicit table for unsupported formats. Verify that labels are actual MZmine row IDs rather than positions in a filtered matrix.
-- Import the **matching** aligned and filtered list per polarity. Use UTF-8 CSV, semicolon CSV or TSV. Provide `row ID`, `row m/z` and `row retention time` in minutes, plus optional `sample Peak area` or `datafile:sample:area` columns. The metadata sheet needs `sample` and one or two categorical factors. Use independent biological replicates.
-- For an external alignment, export an MGF with `FEATURE_ID` in MZmine. Check polarity, MS² and the selected IDs. In SIRIUS, confirm instrument settings and run the external analysis. METIR prepares the subset and reads summaries.
-- Import `structure_identifications`, `canopus_structure_summary` and `spectral_matches` as CSV or TSV. Check **Study** for unjoined IDs. Keep a project per aligned list pair. Save a copy before making corrections. [Methods and field names](docs/METHODS.md) cover analysis assumptions and ranking.
+| Starting point | Workflow |
+| --- | --- |
+| New acquisitions | Start a clean study and use **MZmine → Set up processing**. Select Thermo RAW, `.mzML` or `.mzML.gz` files in one polarity. Tune thresholds using blanks and pooled QC. Convert other vendor formats first. See the [LC-MS guide](docs/MZMINE.md) for supported spectra and limits. |
+| Existing MZmine alignment | Import the original aligned CSV or TSV with `row ID`, `row m/z`, `row retention time` in minutes and optional sample peak areas. Preserve the initial IDs when revisiting an ASCA+ analysis. A fresh alignment assigns new IDs. |
+| Saved ASCA+ analysis | Import a saved `.ipynb` or an `.eml` with attached notebooks. Review sections 8, 9, 9bis and 9ter in **Figures**. METIR reads saved outputs without running notebook code. Check image labels against the original tables. |
+| Full ASCA+ results | Under **Evidence**, import the results workbook with `Contrasts_all_features` or a full contrast CSV per polarity. Compare paired estimates before and after injection-order adjustment. Use **Figure IDs** to export selections and **Ion links** to review possible related ions. |
+| SIRIUS results | Prepare an MGF with `FEATURE_ID` and run SIRIUS separately. Import structure identifications, CANOPUS classes and spectral matches. Use **Study** to check unmatched IDs. |
+
+Keep positive and negative modes separate. For statistics, match metadata sample names to the area columns or full injection filenames. Use independent biological replicates and check the [methods and limits](docs/METHODS.md) before interpreting effects or assigning identities. The embedded mzmine subset is adapted under the [MIT licence](metir/mzmine/LICENSE.txt).
+
+## Prebuilt desktop apps
+
+The published **v0.1.0** binaries include Python. Extract the entire archive and keep `_internal` beside the executable. For embedded LC-MS processing and the new Evidence page, use the [current source](#start-here).
+
+| Platform | METIR v0.1.0 | Launch |
+| --- | --- | --- |
+| Windows x64 | [Download ZIP](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Windows.zip) | Open `METIR.exe` |
+| macOS on Apple silicon | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-macOS.tar.gz) | Run `./METIR` in the extracted folder |
+| Linux x86-64 | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Linux.tar.gz) | Run `./METIR` in the extracted folder |
+
+The [release page](https://github.com/Andrianarivelo/METIR/releases/tag/v0.1.0) includes SHA-256 checksums. These builds have no publisher signature or Apple notarization. If your system blocks a binary, use the [source installer](#start-here). To check a packaged installation, run `.\METIR.exe --doctor` in Windows PowerShell or `./METIR --doctor` in a macOS or Linux terminal.
 
 ## For developers
 
@@ -89,6 +146,8 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 
 | File | Responsibility |
 | --- | --- |
+| [metir/lcms.py](metir/lcms.py) and [metir/mzmine](metir/mzmine) | mzML reading, Java peak processing and alignment |
+| [metir/results.py](metir/results.py) | ASCA+ workbook import, contrast deduplication and ion relationships |
 | [metir/io.py](metir/io.py) | Polarity keys, schema handling, ranked candidates, MGF routing |
 | [metir/raw.py](metir/raw.py), [metir/lcms.py](metir/lcms.py) | Local Thermo RAW conversion, feature extraction and alignment |
 | [metir/metadata.py](metir/metadata.py), [metir/preprocess.py](metir/preprocess.py) | Sample identity, normalization, drift correction and feature audit |
@@ -100,15 +159,16 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 | [metir/static](metir/static) | Charts, navigation and review state |
 | [metir/server.py](metir/server.py) | Local APIs, job progress, packaged resources and download routes |
 
-After activating the environment, run the following commands.
+Activate the `metir` Conda environment or the project’s `.venv` and run the following commands from the repository root.
 
 ```sh
 python -m pip install -e ".[test]" pyinstaller
 python -m pytest -q
 python tools/build.py
+python tools/notices.py
 ```
 
-The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [release workflow](.github/workflows/release.yml) targets Linux, macOS and Windows. A manual run builds artifacts. A pushed version tag triggers publication only after successful builds on all platforms. Source kits containing `METIR.bundle` can restore history with `git clone METIR.bundle METIR-checkout`.
+The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [release workflow](.github/workflows/release.yml) targets Linux, macOS and Windows. A manual run builds artifacts. A pushed version tag triggers publication only after successful builds on all platforms. For changes to the Java sources, see the [engine rebuild instructions](docs/MZMINE.md#maintenance).
 
 ## Data handling
 

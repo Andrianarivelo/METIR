@@ -46,6 +46,7 @@ def test_missing_rdkit_uses_named_conda_environment(tmp_path, monkeypatch):
 
 def test_environment_precedence(tmp_path, monkeypatch):
     """A working interpreter stays active unless this checkout has a .venv."""
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "plain-python"))
     monkeypatch.setattr(run_metir, "find_spec", lambda name: True)
     assert run_metir.source_python(tmp_path) is None
     local = tmp_path / ".venv"

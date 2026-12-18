@@ -29,3 +29,4 @@ dist/
 /SESSION_MEMORY.md
 /outputs/
 *.sqlite3*
+condaenv.*.requirements.txt
