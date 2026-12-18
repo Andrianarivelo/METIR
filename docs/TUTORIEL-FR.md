@@ -6,7 +6,7 @@
 
 ## Démarrer
 
-[Télécharge la version actuelle](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+Sur GitHub, choisis **Code → Download ZIP** sur cette branche et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 

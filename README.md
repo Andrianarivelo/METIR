@@ -2,11 +2,15 @@
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
 Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a Python desktop app.</p>
-<p align="center"><a href="https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip"><strong>Download current source</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
+<p align="center"><a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
 ## Start here
 
-The current `main` branch includes embedded mzmine processing, ASCA+ workbook review and Conda setup. [Download the current ZIP](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing `install.py` and `environment.yml`.
+This version includes embedded mzmine processing, ASCA+ workbook review and Conda setup.
+
+1. On GitHub, choose **Code → Download ZIP** on this branch and extract the archive. If you already have this checkout, use your existing folder.
+2. Open a terminal in the folder containing `install.py` and `environment.yml`.
+3. Choose one installation method below.
 
 | Installation | First step |
 | --- | --- |
