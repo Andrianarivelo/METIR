@@ -2,7 +2,7 @@
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
 Follow an ion from an ASCA+ effect to its peak areas, structural candidates and supporting evidence.</p>
-<p align="center"><a href="#start-here">Install</a> · <a href="#your-first-five-minutes">First five minutes</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods and limits</a> · <a href="#for-developers">Build</a></p>
+<p align="center"><a href="https://github.com/Andrianarivelo/METIR/releases/latest"><strong>Download METIR</strong></a> · <a href="#start-here">Install</a> · <a href="#your-first-five-minutes">First five minutes</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods and limits</a> · <a href="#for-developers">Build</a></p>
 
 ![A 35-second recording of the feature explorer, ASCA+, PCA, volcano, heatmap, chemical classes and review export](docs/tour.gif)
 
@@ -10,9 +10,19 @@ The recording uses the built-in **synthetic study**. No animal measurements, pri
 
 ## Start here
 
-**Compiled Linux x86-64 build** — extract the archive, open the METIR folder and run `./METIR`. Keep `_internal` alongside it. Run `./METIR --doctor` to check dependencies. This build targets a modern glibc Linux desktop. The release was built on Debian 13.
+**Download a desktop app** and extract the whole archive. Keep `_internal` beside the executable. Python is bundled.
 
-**Source kit** — extract the whole ZIP into a writable folder. Install 64-bit [Python 3.12](https://www.python.org/downloads/) first. The installer uses a local `.venv` and needs internet for dependencies. Allow around 2 GB of free space. You need no administrator privileges for the Python environment.
+| Platform | METIR v0.1.0 | Launch |
+| --- | --- | --- |
+| Windows x64 | [Download ZIP](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Windows.zip) | Open `METIR.exe` |
+| macOS on Apple silicon | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-macOS.tar.gz) | Run `./METIR` in the extracted folder |
+| Linux x86-64 | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Linux.tar.gz) | Run `./METIR` in the extracted folder |
+
+The [release page](https://github.com/Andrianarivelo/METIR/releases/tag/v0.1.0) includes SHA-256 checksums. These builds have no publisher signature or Apple notarization. If your system blocks a binary, use the Python installer below. To check a packaged installation, run `.\METIR.exe --doctor` in Windows PowerShell or `./METIR --doctor` in a macOS or Linux terminal.
+
+### Install from Python source
+
+[Download the source kit](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.1.0.zip) and extract the whole ZIP into a writable folder. Install 64-bit [Python 3.12](https://www.python.org/downloads/) first. The installer uses a local `.venv` and needs internet for dependencies. Allow around 2 GB of free space. You need no administrator privileges for the Python environment.
 
 | System | First run | Next time |
 | --- | --- | --- |
@@ -81,4 +91,3 @@ The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [r
 The desktop installation keeps project data on your computer. A hosted preview processes imports on the preview computer. Save the project in an approved location and open only trusted project files. Each input must be below 85 MiB and the combined JSON request below 128 MiB. Large studies can require subsetting first. The service has no built-in authentication. Keep its default loopback binding outside a protected environment.
 
 A database query sends the entered search term. PubChem naming sends a full InChIKey. NPClassifier sends candidate SMILES. External websites receive their search terms when opened. You can skip all network features and review previously exported results offline.
-
