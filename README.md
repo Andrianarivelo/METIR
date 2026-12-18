@@ -98,6 +98,8 @@ Open **Blocks** in the synthetic study and select **Amino acids**. Five of its 1
 
 ![Comparing molecular families, inspecting PCA and individual measurements, then assigning a custom block](metir/static/guide-blocks.gif)
 
+[View a four-panel example (PDF)](docs/blocks-example.pdf) · [Download the vector figures, 300 DPI PNG and four plotted CSVs](https://raw.githubusercontent.com/Andrianarivelo/METIR/main/docs/blocks-example.zip)
+
 ### Prepare a figure with its data
 
 In **Explore**, click **Style** below a plot. Choose a palette, adjust text and markers, edit a label or set heatmap limits. **Copy style** transfers the appearance to another panel. **Add to board** lets you arrange up to eight charts from different pages of the same study.

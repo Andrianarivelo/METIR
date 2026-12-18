@@ -25,7 +25,7 @@ Each fit independently applies the following steps.
 2. By default, replace measured zeros with half the within-subset minimum positive area and take the base-10 logarithm. The fraction is editable. With transformation off, measured zeros stay zero.
 3. Remove constant columns and center each feature. Unit variance divides by the population standard deviation. Pareto divides by its square root. Center only leaves the centered amplitudes unchanged.
 4. Diagonalize the smaller of the sample and feature Gram matrices. Keep up to the requested 2 to 25 components, bounded by the numerical rank and the sample count minus one. The default is 10. Explained variance uses total centered squared variation as the denominator, including omitted axes.
-5. Orient each PC so its largest absolute loading is positive. Other solvers can reverse signs or rotate near-tied components. Compare explained variance, relative positions and absolute correlations when checking results from another PCA implementation.
+5. Orient each PC so its largest absolute loading is positive. For numerical ties within a relative tolerance of 10⁻¹², the first feature in matrix order sets the sign. Other solvers can reverse signs or rotate near-tied components. Compare explained variance, relative positions and absolute correlations when checking results from another PCA implementation.
 
 ## Order diagnostics
 

@@ -37,7 +37,13 @@ def check_direct_svd(x, model, scaling="Unit variance"):
         centered /= np.sqrt(sd) if scaling == "Pareto" else sd
     u, s, vt = np.linalg.svd(centered, full_matrices=False)
     n = len(model["variance"])
-    direction = np.sign(vt[np.arange(n), abs(vt[:n]).argmax(axis=1)])
+    # For two standardized variables the eigenvectors are proportional
+    # to (1, 1) and (1, -1). Both use the first feature to orient the axis.
+    if x.shape[1] == 2 and scaling == "Unit variance":
+        np.testing.assert_allclose(abs(vt[:n]), 1 / np.sqrt(2))
+        direction = np.sign(vt[:n, 0])
+    else:
+        direction = np.sign(vt[np.arange(n), abs(vt[:n]).argmax(axis=1)])
     expected_scores = u[:, :n] * s[:n] * direction
     np.testing.assert_allclose(model["scores"], expected_scores, atol=1e-10)
     np.testing.assert_allclose(model["variance"], 100 * s[:n] ** 2 / (s @ s))
@@ -233,3 +239,16 @@ def test_block_scores_constrain_selection_and_avoid_false_axes():
     result = block_scores(p, "POS", list(p["features"]), "sex")
     assert result["keys"] == ["POS/0", "POS/2"]
     check_direct_svd(np.log2(1 + np.array([[3, 6], [4, 2], [7, 4], [9, 7]])), result)
+
+
+@pytest.mark.parametrize("epsilon", [-1e-15, 1e-15])
+def test_equal_loadings_have_a_stable_orientation(epsilon):
+    from metir.study_pca import _scores
+
+    # Perturb one term of the covariance by a few floating-point units.
+    # PC scores should still be the sum and difference in that order.
+    x = np.array([[1.0, 2.0], [2.0, 4.0], [3.0, 1.0], [4.0, 3.0], [5.0, 5.0]])
+    x[:, 1] *= 1 + epsilon
+    scores, _, _ = _scores(x, 2, "Center only")
+    expected = (x - x.mean(axis=0)) @ np.array([[1, 1], [1, -1]]) / np.sqrt(2)
+    np.testing.assert_allclose(scores, expected, atol=1e-12)

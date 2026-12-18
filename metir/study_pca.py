@@ -57,7 +57,13 @@ def _scores(matrix, components, scaling):
         loadings = axes
     # PCA signs are arbitrary. Choose positive largest-magnitude loadings
     # to make signed order correlations reproducible across repeated fits.
-    scores *= np.sign(loadings[np.abs(loadings).argmax(axis=0), np.arange(k)])
+    # In a two-feature standardized block both absolute loadings tie.
+    # LAPACK implementations can disagree on the last bit, so orient by
+    # the first feature among numerical ties rather than a strict argmax.
+    magnitude = np.abs(loadings)
+    near_max = magnitude >= magnitude.max(axis=0) * (1 - 1e-12)
+    anchor = near_max.argmax(axis=0)
+    scores *= np.sign(loadings[anchor, np.arange(k)])
     return scores, (100 * variance / total).tolist(), x.shape[1]
 
 

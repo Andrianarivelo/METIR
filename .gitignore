@@ -34,3 +34,6 @@ condaenv.*.requirements.txt
 /installers/
 
 /tools/writers/node_modules/
+
+# Published example exported from the built-in synthetic study
+!docs/blocks-example.zip
