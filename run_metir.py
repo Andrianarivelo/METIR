@@ -1,20 +1,27 @@
 """Open this file in VS Code and choose Run Python File after installation."""
 
-from pathlib import Path
 import os
 import sys
+from pathlib import Path
 
-# An editor may still be using system Python after a first install. Switch to
-# the project environment before importing the application and its dependencies.
+
+def local_python(root, prefix):
+    """Use a local venv as a fallback without replacing a Conda interpreter."""
+    # VS Code can invoke a Conda interpreter directly, without activating a
+    # shell. Check the interpreter's own prefix instead of CONDA_DEFAULT_ENV.
+    venv = root / ".venv"
+    if (prefix / "conda-meta").is_dir() or prefix.resolve() == venv.resolve():
+        return None
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    return python if python.is_file() else None
+
+
 if __name__ == "__main__":
     if not getattr(sys, "frozen", False):
-        root = Path(__file__).resolve().parent
-        venv = root / ".venv"
-        python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        if python.is_file() and Path(sys.prefix).resolve() != venv.resolve():
-            os.execv(
-                str(python), [str(python), str(Path(__file__).resolve()), *sys.argv[1:]]
-            )
+        script = Path(__file__).resolve()
+        python = local_python(script.parent, Path(sys.prefix))
+        if python:
+            os.execv(str(python), [str(python), str(script), *sys.argv[1:]])
     from metir.__main__ import main
 
     main()

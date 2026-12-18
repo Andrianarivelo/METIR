@@ -8,6 +8,8 @@ from pathlib import Path
 
 def check():
     print("METIR doctor  •  Python", sys.version.split()[0])
+    if not getattr(sys, "frozen", False):
+        print("Interpreter", sys.executable)
     errors = []
 
     def step(label, task):

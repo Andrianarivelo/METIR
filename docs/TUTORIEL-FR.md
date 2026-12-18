@@ -6,9 +6,26 @@
 
 ## Démarrer
 
+[Télécharge la version actuelle](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+
+### Avec Conda
+
+Depuis une invite Miniforge ou Anaconda, lance `python install.py --conda`. Cette commande crée ou met à jour l’environnement `metir` avec Python 3.12, vérifie les dépendances et ouvre METIR. Le moteur Java est fourni. Garde le dossier du projet en place.
+
+Pour les lancements suivants, utilise les deux commandes ci-dessous.
+
+```sh
+conda activate metir
+python run_metir.py
+```
+
+Après une mise à jour des sources, `python install.py --conda --no-launch` actualise les dépendances et lance le diagnostic. Dans VS Code, sélectionne l’interpréteur Conda `metir` avant d’ouvrir `run_metir.py`.
+
+### Avec Python et un environnement local
+
 Sous Windows, installe Python 3.12 en 64 bits, décompresse le dossier et lance **Install METIR.cmd**. Pour les sessions suivantes, ouvre **Start METIR.cmd**. En cas de problème, **Doctor.cmd** vérifie les dépendances. Dans VS Code, ouvre le dossier puis lance **run_metir.py** après l’installation.
 
-Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Le binaire Linux peut aussi se lancer directement avec `./METIR`.
+Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Pour les sessions suivantes, lance `.venv/bin/python run_metir.py` dans le même dossier.
 
 ## Retrouver les bons identifiants
 
