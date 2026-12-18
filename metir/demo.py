@@ -1,0 +1,52 @@
+"""Generate a deterministic test study. No measured research data are bundled."""
+import numpy as np
+from .io import project, feature, analyse
+from .chem import references, annotate
+
+
+def demo():
+    p = project("Rat plasma")
+    p["demo"] = True
+    rng = np.random.default_rng(42)
+    library = list(references().values())
+    for mode in ("POS","NEG"):
+        pos = mode == "POS"
+        samples = p["samples"][mode]
+        for i in range(32):
+            samples[f"S{i+1:02}"] = {"Diet":["Control","Enriched"][i//16],
+                                     "Sex":["Female","Male"][i//8%2]}
+        refs = library[:9]+library[-2:] if pos else library[8:17]
+        for i in range(158):
+            f = feature(p, mode, str(1042 + (i*37)%583))
+            rt = float(rng.uniform(.7,15.7))
+            mz = float(max(65, rng.normal(135+rt*27,107)))
+            if i < len(refs):
+                ref=refs[i]
+                mz=ref["mass"] + (1.007276 if pos else -1.007276)
+                rt = [6.18,5.58,3.8,4.28,1.33,1.86,2.1,1.05,9.43,2.74,7.23][i] if pos else [9.44,12.6,14.4,13.8,1.38,1.64,6.17,2.29,2.8][i]
+                c=annotate(dict(**ref, adduct="[M+H]+" if pos else "[M-H]-",
+                    rank=1,score=round(-rng.uniform(14,86),2),confidence=round(rng.uniform(.57,.98),3)))
+                f["candidates"]=[c]
+                f["ranking"]="Reported rank"
+                if i%2==0:
+                    f["spectra"]=[dict(name=ref["name"],cosine=round(rng.uniform(.82,.98),2),analog=False,key=ref["inchikey"])]
+            if i<62:
+                family = refs[i]["family"] if i<len(refs) else rng.choice(["Fatty acids","Glycerolipids","Amino acids","Steroids","Purines","Organic acids"])
+                f["canopus"]=dict(family=family,formula="",file="Simulation")
+            a,b,c = rng.normal(0,.045,3)
+            if i==0:
+                a,b,c=1.6,.02,.01
+            elif i < 10:
+                a = (-1)**i * (1.4-i*.115)
+            elif i<18:
+                b = (-1)**i * rng.uniform(.26,.64)
+            elif i<25:
+                c = rng.uniform(.38,.72)
+            offset = rng.uniform(13,20)
+            f.update(aligned=True,rt=round(rt,3),mz=round(mz,5),target=i<8)
+            for name,r in samples.items():
+                x = int(r['Diet']=='Enriched')
+                y = int(r['Sex']=='Male')
+                f["areas"][name] = round(2**(offset + a*x + b*y + c*(x-.5)*(y-.5) + rng.normal(0,.13 if not i else .29)))
+        analyse(p, mode, ["Diet","Sex"], 199, "Unit variance")
+    return p

@@ -1,0 +1,16 @@
+__pycache__/
+*.egg-info/
+.venv*/
+build/
+dist/
+.pytest_cache/
+*.metir
+*.ipynb
+*.mzML
+*.mgf
+*.tsv
+*.csv
+*.eml
+*.zip
+*.bundle
+!examples/*
