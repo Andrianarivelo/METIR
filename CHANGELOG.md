@@ -1,4 +1,6 @@
-# METIR 0.2.0 development preview
+# METIR 0.2.0
+
+Native installers for Windows, Apple silicon and Intel Macs, and Ubuntu include the offline library and embedded Java runtime. The release workflow checks each installed copy with Doctor and a synthetic study that exercises Search and Insights. A portable Linux archive is also available.
 
 **dev3** adds a [local ChEBI scan and eight Insights views](docs/DISCOVERY.md), metadata presets and range editing, ODS and JSON table support, a recorded walkthrough and an expanded guided tour. The Conda installer creates or updates the `metir` environment. Doctor checks the offline index. The demonstration now includes synthetic scores and the reference structure for cholic acid uses the stereochemistry of ChEBI 16359.
 
