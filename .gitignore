@@ -15,3 +15,14 @@ dist/
 *.bundle
 !examples/*
 .ruff_cache/
+
+*.mzml
+*.mzML.gz
+*.mzml.gz
+*.xlsx
+*.raw
+*.RAW
+*.mzXML
+*.mzmine
+!metir/static/synthetic-1.mzML
+!metir/static/synthetic-2.mzML

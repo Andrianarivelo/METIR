@@ -937,3 +937,122 @@ aside {
     flex: auto;
   }
 }
+.evidence-tabs {
+  margin-top: 0;
+  flex-shrink: 0;
+  overflow: auto;
+}
+.evidence-table {
+  max-height: 440px;
+}
+.evidence-controls select {
+  max-width: min(460px, 100%);
+}
+.evidence-table .ghost {
+  min-height: 22px;
+  padding: 0 3px;
+}
+.evidence-table .meter {
+  display: inline-block;
+  width: clamp(35px, 8vw, 146px);
+  margin-right: 12px;
+  background: #243146;
+  height: 6px;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+.caution {
+  color: #ffd096;
+}
+.ion-chain {
+  display: flex;
+  align-items: center;
+  padding: 24px 20px 4px;
+  overflow: auto;
+}
+.ion-chain .node {
+  padding: 10px 20px;
+  background: #162d35;
+  border: 1px solid #296661;
+  border-radius: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.ion-chain .step {
+  color: #a7b9d1;
+  font-size: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px dashed #64758e;
+  transform: translateY(-13px);
+}
+[data-inspect],
+.figure {
+  cursor: pointer;
+}
+.expanded {
+  max-height: 74vh;
+  overflow: auto;
+}
+#modal:has(.expanded) {
+  width: 95vw;
+  max-width: 95vw;
+}
+#modal .expanded img {
+  display: block;
+  width: auto;
+  max-width: none;
+}
+.raw-banner {
+  padding: 24px;
+  background: linear-gradient(130deg, #14363a, #152333);
+  border: 1px solid #275157;
+  border-radius: 12px;
+}
+.raw-method {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 14px;
+}
+.raw-method strong {
+  font-size: 15px;
+  color: var(--mint);
+}
+.raw-method p {
+  margin: 5px 0;
+}
+.raw-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 5px 14px;
+}
+.raw-form label {
+  margin: 7px 0;
+}
+.raw-actions {
+  margin: 0 0 16px;
+}
+#raw-progress {
+  accent-color: var(--mint);
+  width: 100%;
+  margin-top: 16px;
+}
+#raw-status {
+  overflow-wrap: anywhere;
+  color: var(--mint);
+}
+[data-peak] {
+  cursor: pointer;
+}
+dialog:has(#injections) {
+  width: 820px;
+  max-height: 92vh;
+}
+dialog:has(#injections) .raw-form {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}

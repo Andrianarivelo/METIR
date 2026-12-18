@@ -1,4 +1,4 @@
-"""Stateless same-origin API. Bind to loopback in the native application."""
+"""Same-origin API with ephemeral binary uploads. Bind to loopback in the native application."""
 
 import base64
 import functools
@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from . import io, chem
 from .demo import demo
+from .batches import Batches
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
@@ -125,9 +126,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            binary = self.path == "/api/lcms-file"
+            mime = "application/octet-stream" if binary else "application/json"
             if (
                 self.headers.get("X-Metir") != "studio"
-                or self.headers.get_content_type() != "application/json"
+                or self.headers.get_content_type() != mime
             ):
                 raise ValueError("Expected a request from METIR.")
             if self.headers.get("Sec-Fetch-Site", "same-origin") not in (
@@ -136,10 +139,28 @@ class Handler(BaseHTTPRequestHandler):
             ):
                 raise ValueError("Cross-origin requests are disabled.")
             length = int(self.headers.get("Content-Length", 0))
-            if not 0 < length <= LIMIT:
-                raise ValueError("Request exceeds 128 MiB. Split your files.")
-            req = json.loads(self.rfile.read(length))
-            payload = json.dumps(dispatch(self.path, req), allow_nan=False).encode()
+            jobs = self.server.batches
+            if binary:
+                if not 0 < length <= 8 * 1024**3:
+                    raise ValueError(
+                        "Each mzML file must be nonempty and at most 8 GiB."
+                    )
+                result = jobs.add(self.headers.get("X-Job"), self.rfile, length)
+            else:
+                if not 0 < length <= LIMIT:
+                    raise ValueError("Request exceeds 128 MiB. Split your files.")
+                req = json.loads(self.rfile.read(length))
+                if self.path == "/api/lcms-start":
+                    result = jobs.begin(req)
+                elif self.path == "/api/lcms-stop":
+                    result = jobs.abort(req["token"])
+                elif self.path == "/api/lcms-finish":
+                    result = jobs.finish(req["token"])
+                else:
+                    result = dispatch(self.path, req)
+            payload = json.dumps(
+                result, allow_nan=False, separators=(",", ":")
+            ).encode()
         except Exception as exc:
             self.send(
                 json.dumps(
@@ -157,5 +178,6 @@ class Handler(BaseHTTPRequestHandler):
 
 def serve(host="127.0.0.1", port=0, archive=None):
     service = ThreadingHTTPServer((host, port), Handler)
+    service.batches = Batches()
     service.archive = archive
     return service

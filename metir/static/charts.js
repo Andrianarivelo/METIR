@@ -26,6 +26,8 @@ const ink = "#d7e3f2",
   grid = "#263349",
   white = "#f7fcff";
 const sym = {
+  mzmine: "M2 19h20M3 16h3l2-7 2 7h3l3-14 2 14h3",
+  results: "M3 19h18 M4 15l4-7 5 5 6-10 M12 18v-3 M19 18V9",
   explore: "M3 3v18h18 M7 14l4-5 4 3 6-8 M7 18v-1m5 1v-5m5 5v-2",
   asca: "M3 18h18 M6 14V9m6 5V4m6 10V7",
   classes: "M10 3a9 9 0 1 0 11 11H10z M14 2v8h8a9 9 0 0 0-8-8",

@@ -3,6 +3,7 @@
 import sys
 from pathlib import Path
 import subprocess
+import jpype
 
 root = Path(__file__).resolve().parents[1]
 # QtWebEngine needs its helper process and resources. Keep them alongside the
@@ -17,6 +18,15 @@ subprocess.run(
         "--onedir",
         "--name",
         "METIR",
+        # Include the JVM's original directory structure and JPype's support jar.
+        "--collect-all",
+        "jdk4py",
+        "--copy-metadata",
+        "jdk4py",
+        "--collect-all",
+        "jpype",
+        "--add-data",
+        str(Path(jpype.__file__).resolve().parent.parent / "org.jpype.jar") + ":.",
         "--collect-data",
         "metir",
         "--hidden-import",

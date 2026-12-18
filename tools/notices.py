@@ -18,6 +18,11 @@ for name in (
     "pillow",
     "pyinstaller",
     "packaging",
+    "jdk4py",
+    "JPype1",
+    "openpyxl",
+    "et_xmlfile",
+    "defusedxml",
 ):
     dist = importlib.metadata.distribution(name)
     target = folder / (name + "-" + dist.version)

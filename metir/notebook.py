@@ -2,6 +2,7 @@
 
 import base64
 import json
+import math
 import re
 from email.parser import BytesParser
 from email.policy import default
@@ -9,8 +10,10 @@ from html.parser import HTMLParser
 
 from .chem import normal
 
+# Use a single linear prefix scan. A repeated group over repeated dashes
+# can stall an import on ordinary notebook divider comments.
 HEADING = re.compile(
-    r"^\s*(?:[#*=-]+\s*)*(?:section\s*)?(\d{1,2})\s*(bis|ter)?(?=$|[.\s:)_*—–-])", re.I
+    r"^[\s#*=%-]*(?:section\s*)?(\d{1,2})\s*(bis|ter)?(?=$|[.\s:)_*—–-])", re.I
 )
 TARGETS = {"8", "9", "9bis", "9ter"}
 IDS = {
@@ -71,6 +74,61 @@ def labels(rows):
                     yield label
 
 
+def saved_tables(notebook):
+    """Select only saved statistics. Never use the source as an executable model."""
+    result = {}
+    formats = {
+        "effects": (
+            "Effect",
+            "DF",
+            "Adjusted_SS_percent",
+            "Partial_R2",
+            "Permutation_p",
+            "Permutation_BH",
+            "N_features_BH_F",
+            "Adjusted_SS_percent_with_order",
+            "Feature_rank_rho_with_order",
+        ),
+        "contrasts": (
+            "Contrast",
+            "N_features",
+            "N_BH_below_alpha",
+            "N_robust",
+            "Min_p",
+        ),
+    }
+    for cell in notebook["cells"]:
+        for out in cell.get("outputs", []):
+            html = out.get("data", {}).get("text/html")
+            if not html:
+                continue
+            table = Tables()
+            table.feed("".join(html))
+            if not table.rows:
+                continue
+            header = table.rows[0]
+            for name, fields in formats.items():
+                if name in result or not set(fields[:5]).issubset(header):
+                    continue
+                rows = []
+                for raw in table.rows[1:]:
+                    record = dict(zip(header, raw))
+                    key = record.get(fields[0], "")
+                    if not key or key == "...":
+                        continue
+                    item = {fields[0]: key}
+                    for col in fields[1:]:
+                        try:
+                            value = float(record.get(col, ""))
+                            item[col] = value if math.isfinite(value) else None
+                        except ValueError:
+                            item[col] = None
+                    rows.append(item)
+                if rows:
+                    result[name] = rows
+    return result
+
+
 def extract(notebook, mode, filename):
     figures = []
     section = None
@@ -86,6 +144,8 @@ def extract(notebook, mode, filename):
         if section not in TARGETS:
             continue
         for j, out in enumerate(cell.get("outputs", []), 1):
+            if out.get("name") == "stderr" or out.get("output_type") == "error":
+                continue
             data = out.get("data", {})
             table = Tables()
             table.feed("".join(data.get("text/html", [])))
@@ -123,6 +183,8 @@ def extract(notebook, mode, filename):
                     break
             if not plain and table.rows:
                 plain = "\n".join("  ".join(r) for r in table.rows)
+            if image and plain.startswith("<Figure size "):
+                plain = ""
             if image or plain or found:
                 figures.append(
                     dict(
@@ -142,6 +204,10 @@ def extract(notebook, mode, filename):
         raise ValueError(
             "No saved text, PNG or JPEG output found in sections 8, 9, 9bis or 9ter. Check headings and save notebook outputs, or import an ASCA table."
         )
+    # Preserve text-only selections, suppress empty logging in graphical sections.
+    if any(f["image"] for f in figures):
+        figures = [f for f in figures if f["image"] or f["proposed"]]
+    figures[0]["summary"] = saved_tables(notebook)
     return figures
 
 
@@ -156,8 +222,8 @@ def notebooks(content, filename, mode):
         if not figures:
             raise ValueError("No attached .ipynb files found in this message.")
         return figures
-    if "RNEG" in filename.upper():
+    if re.search(r"RP?NEG", filename, re.I):
         mode = "NEG"
-    elif "RPPOS" in filename.upper():
+    elif re.search(r"RP?POS", filename, re.I):
         mode = "POS"
     return extract(json.loads(content), mode, filename)

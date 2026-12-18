@@ -81,7 +81,10 @@ const display = (f) =>
   "Unassigned";
 const all = () => Object.values(p.features).filter((f) => f.mode === mode);
 const importance = (f) =>
-  f.effects[term]?.share ?? Math.abs(f.effects[term]?.loading ?? 0);
+  f.effects[term]?.share ??
+  (f.effects[term]?.rank
+    ? 1 / f.effects[term].rank
+    : Math.abs(f.effects[term]?.loading ?? 0));
 const sources = () => [
   ...new Set(all().flatMap((f) => Object.keys(f.effects))),
 ];
@@ -143,7 +146,9 @@ function header() {
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
  ${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
   let pages = {
+    mzmine: "MZmine",
     explore: "Explore",
+    results: "Evidence",
     asca: "ASCA+",
     fit: "Statistics",
     classes: "Classes",
@@ -211,8 +216,13 @@ function table(data) {
     .join("")}</tr></thead><tbody>${data
     .map((f) => {
       const e = f.effects[term],
-        v = e?.share != null ? val(e.share, 2) : fmt(e?.loading, 3);
-      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot(compound(f) ? colors[0] : family(f) ? colors[1] : "#7290b7", compound(f) ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%) or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}</td></tr>`;
+        v =
+          e?.share != null
+            ? val(e.share, 2)
+            : e?.rank
+              ? "Rank " + esc(e.rank)
+              : fmt(e?.loading, 3);
+      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot(compound(f) ? colors[0] : family(f) ? colors[1] : "#7290b7", compound(f) ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%), inverse rank bar, or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}</td></tr>`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -237,9 +247,13 @@ function detail(f) {
   if (reviewTab === "Overview") {
     info += `<div class="structure">${c?.smiles ? '<img id="structure" alt="Molecular structure">' : empty("Structure unavailable", "Import a candidate with SMILES.")}${c?.formula ? `<span>${esc(c.formula).replace(/\d+/g, (n) => "<sub>" + n + "</sub>")}</span>` : ""}</div>
  <div class="metrics">${metric("m/z", fmt(f.mz, 5))}${metric("RT (min)", fmt(f.rt))}${metric("Adduct", esc(c?.adduct || "—"))}</div>
+ ${f.notes ? '<p class="caution">' + esc(f.notes) + "</p>" : ""}
+ ${f.annotation ? "<p>MZmine annotation · " + esc(f.annotation) + "</p>" : ""}
+ ${e?.rank ? "<p>" + esc(term) + " · partial R² rank " + esc(e.rank) + " · feature BH " + numberQ(e.q) + "</p>" : ""}
+ ${e?.figures?.length ? action("showfig-" + Number(e.figures[0]), "View source plot") : ""}
  <div class="row"><h3>Peak area</h3><b class="space"></b><span class="small">${values.length} samples</span></div>
  ${values.length ? strips(values, g, 317, 164, "Raw sample peak areas") + `<div class="small center">Dots show samples · mean ± SD</div>` : empty("No intensities", "Load sample peak areas.")}
- <div class="rule"></div>${e ? `<div class="row"><h3>${esc(term)}</h3><b class="space"></b><span class="small">${e.share == null ? "PC1 loading" : "Contribution"}</span><strong class="mint">${e.share == null ? fmt(e.loading, 3) : val(e.share, 2)}</strong></div>` : ""}
+ <div class="rule"></div>${e && (e.share != null || e.loading != null) ? `<div class="row"><h3>${esc(term)}</h3><b class="space"></b><span class="small">${e.share == null ? "PC1 loading" : "Contribution"}</span><strong class="mint">${e.share == null ? fmt(e.loading, 3) : val(e.share, 2)}</strong></div>` : ""}
  <p>${esc(c?.context || "Review blanks, adducts and MS² support before assigning biological meaning.")}</p>`;
   } else if (reviewTab === "Evidence") {
     info += evidence(f);
@@ -300,7 +314,9 @@ async function render(keep = false) {
   header();
   observe.disconnect();
   $("#main").innerHTML = {
+    mzmine: mzminePage,
     explore,
+    results: evidencePage,
     asca,
     classes,
     figures,
@@ -330,11 +346,25 @@ async function render(keep = false) {
 
 const wrap = (s) => '<div class="page">' + s + "</div>";
 function asca() {
+  if (p.saved?.[mode]?.effects && !model())
+    return (
+      pageTop(
+        "ASCA+ · saved tests",
+        btn("resulttab-0", "results", "Evidence"),
+        true,
+      ) + wrap(overviewPage())
+    );
   const m = model(),
     data = all()
       .filter((f) => f.effects[term])
       .sort((a, b) => importance(b) - importance(a));
-  const title = pageTop("ASCA+", btn("fit", "settings", "Fit model"), true);
+  const title = pageTop(
+    "ASCA+",
+    (p.saved?.[mode]?.effects
+      ? btn("resulttab-0", "results", "Saved tests")
+      : "") + btn("fit", "settings", "Fit model"),
+    true,
+  );
   if (!data.length)
     return (
       title +
@@ -471,7 +501,7 @@ function figures() {
   const f = p.figures[fig];
   return (
     t +
-    wrap(`<div class="columns">${card(esc(f.title), `<div class="pad">${f.image && /^data:image\/(jpeg|png);base64,/.test(f.image) ? `<img class="figure" src="${esc(f.image)}">` : ""}<pre>${esc(f.caption)}</pre></div>`)}
+    wrap(`<div class="columns">${card(esc(f.title), `<div class="pad">${f.image && /^data:image\/(jpeg|png);base64,/.test(f.image) ? `<img class="figure" data-act="zoom" title="View at original resolution" src="${esc(f.image)}">` : ""}<pre>${esc(f.caption)}</pre></div>`)}
  ${card("Verify feature labels", `<div class="pad"><select id="figure">${a.map((x) => `<option value="${x.i}" ${fig === x.i ? "selected" : ""}>Section ${esc(x.section)} · cell ${x.cell} · output ${x.output} ${x.confirmed.length ? "✓" : ""}</option>`).join("")}</select><p>${esc(f.file)}</p><p>Compare every label with the figure. For image-only outputs, enter the IDs manually. Exclude row indices, loadings and axis values.</p><label>Factor or comparison<input id="figterm" value="${esc(f.term || "")}"></label><label>Verified IDs<textarea rows="5" id="figids">${esc((f.confirmed.length ? f.confirmed : f.proposed).join(", "))}</textarea></label>${f.confirmed.length ? "Selection recorded" : btn("confirm", "check", "Add selection", "accent")}</div>`)}</div>`)
   );
 }
@@ -480,7 +510,7 @@ function transfer() {
     unmatched = ids.filter((f) => !f.aligned);
   return (
     pageTop("SIRIUS handoff") +
-    wrap(`<div class="columns"><div>${card("Selected feature IDs", `<div class="pad"><p>${ids.length} selected in ${mode} · ${unmatched.length} without an aligned MZmine row</p><pre>${esc(ids.map((f) => f.id).join(", ") || "Select features in Explore or Figures.")}</pre><div class="row wrap">${btn("idcsv", "download", "ID list")}${btn("subset", "files", "Subset MGF", "accent")}</div><div id="mgfresult"></div></div>`)}
+    wrap(`<div class="columns"><div>${card("Selected feature IDs", `<div class="pad"><p>${ids.length} selected in ${mode} · ${unmatched.length} without an aligned MZmine row</p><pre>${esc(ids.map((f) => f.id).join(", ") || "Select features in Explore or Figures.")}</pre><div class="row wrap">${btn("idcsv", "download", "ID list")}${rawInfo() ? btn("raw-subset", "download", "Selected MS²", "accent") : btn("subset", "files", "Subset MGF", "accent")}</div><div id="mgfresult"></div></div>`)}
  ${card("MZmine → SIRIUS", `<div class="pad"><p>Export the matching aligned, filtered feature list as MGF with FEATURE_ID tags. Keep polarity files separate. METIR retains all matching blocks and reports missing IDs. Check for MS² coverage before submission.</p><p>Run the subset in SIRIUS, then import structure_identifications, canopus_structure_summary and spectral_matches as TSV or CSV. Verify mappingFeatureId against the aligned list.</p>${btn("import", "plus", "Import results")}</div>`)}</div>
  ${card("Orbitrap run checklist", `<div class="pad"><h3>MS² accuracy · 15 ppm</h3><p>All available structure databases · spectral matching enabled. Confirm mode and adducts with the acquisition method.</p><h3>${mode} adducts to review</h3><p>${mode === "POS" ? "[M+H]⁺ · [M+Na]⁺ · [M+K]⁺ · [M−H₂O+H]⁺ · [M+H₂O+H]⁺" : "[M−H]⁻ · [M+Cl]⁻ · [M+Br]⁻ · [M−H₂O−H]⁻"}</p><p class="warn">Verify halide additions and water losses with the lab. Ambiguous signs should never be applied automatically.</p><p>External compute is manual. Imported scores do not establish identification. Always evaluate alternatives and reference spectra.</p></div>`)}</div>`)
   );
@@ -560,6 +590,7 @@ function searchPage() {
   );
 }
 const formats = {
+  results: "ASCA+ results workbook or full contrast CSV",
   notebook: "Jupyter notebook or Gmail .eml",
   mzmine: "MZmine aligned features",
   samples: "Sample metadata",
@@ -569,6 +600,8 @@ const formats = {
   spectral: "SIRIUS spectral matches",
 };
 const hints = {
+  results:
+    "Complete ASCA+ .xlsx with Contrasts_all_features or full contrast CSV. Select polarity. Import one results file per mode. Repeated comparisons are reconciled via Source_Contrast.",
   notebook:
     "Saved text, HTML tables and PNG / JPEG figures from sections 8, 9, 9bis and 9ter. RPPOS and RNEG filenames set polarity automatically.",
   mzmine:
@@ -593,7 +626,7 @@ function importDialog() {
  )
    .map(
      ([id, label]) =>
-       `<option value="${id}" ${(page === "figures" ? "notebook" : page === "classes" ? "canopus" : page === "transfer" ? "sirius" : "mzmine") === id ? "selected" : ""}>${label}</option>`,
+       `<option value="${id}" ${(page === "results" ? "results" : page === "figures" ? "notebook" : page === "classes" ? "canopus" : page === "transfer" ? "sirius" : "mzmine") === id ? "selected" : ""}>${label}</option>`,
    )
    .join(
      "",
@@ -676,13 +709,28 @@ async function resetStudy(newp) {
   )
     throw Error("Choose a METIR v1 project.");
   p = newp;
+  rawOffset = 0;
+  rawFocus = "";
+  rawMode = "All ions";
+  rawSample = 0;
+  comparison = focusId = "";
+  subsetView = "All features";
+  resultTab = "Overview";
   mode = all().length
     ? mode
     : Object.values(p.features)[0]?.mode || p.figures[0]?.mode || "POS";
   clearFilters();
   term = sources()[0] || "";
   selected = "";
-  page = all().length ? "explore" : p.figures.length ? "figures" : "files";
+  page = rawInfo()
+    ? "mzmine"
+    : p.saved?.[mode]?.effects || p.results?.[mode]
+      ? "results"
+      : all().length
+        ? "explore"
+        : p.figures.length
+          ? "figures"
+          : "files";
   fig = 0;
   lastSearch = "";
   dirty = false;
@@ -799,8 +847,31 @@ function report() {
 
 // Event delegation keeps dynamically rebuilt tables and plotting marks keyboard friendly.
 async function act(a) {
+  if (a === "raw-cancel") {
+    cancelBatch = true;
+    $("#raw-status").textContent = "Stopping after this file…";
+    return;
+  }
+  if (rawBusy) return;
   const f = p.features[selected],
     c = compound(f);
+  if (a.startsWith("resulttab-")) {
+    resultTab = resultTabs[Number(a.split("-")[1])];
+    page = "results";
+    return render();
+  }
+  if (a.startsWith("effectrow-")) {
+    term = p.saved[mode].effects[Number(a.split("-")[1])].Effect;
+    clearFilters();
+    page = "explore";
+    selected = "";
+    return render();
+  }
+  if (a.startsWith("showfig-")) {
+    fig = Number(a.split("-")[1]);
+    page = "figures";
+    return render();
+  }
   if (a.startsWith("go-")) {
     page = a.slice(3);
     if (page === "search") lastSearch = "";
@@ -808,6 +879,10 @@ async function act(a) {
   }
   if (a.startsWith("mode-")) {
     mode = a.slice(5);
+    rawOffset = 0;
+    rawMode = "All ions";
+    rawSample = 0;
+    focusId = "";
     clearFilters();
     selected = "";
     term = sources()[0] || "";
@@ -828,6 +903,87 @@ async function act(a) {
     return render();
   }
   switch (a) {
+    case "raw-prev":
+    case "raw-next":
+      rawOffset = Math.max(0, rawOffset + (a === "raw-next" ? 250 : -250));
+      await render();
+      $(".evidence-table")?.scrollIntoView({ block: "nearest" });
+      return;
+    case "raw-example":
+      return tryRaw();
+    case "raw-open":
+      return rawDialog();
+    case "raw-run":
+      return runRaw(false);
+    case "raw-clean": {
+      const pol = mode;
+      await resetStudy(await api("new", { title: "LC-MS" }));
+      mode = pol;
+      page = "mzmine";
+      await render();
+      return rawDialog();
+    }
+    case "raw-csv":
+      return rawAreas();
+    case "raw-mgf":
+      return rawMgf(false);
+    case "raw-subset":
+      return rawMgf(true);
+    case "raw-settings":
+      return overlay(
+        "Processing settings",
+        "<p>" +
+          esc(rawInfo().engine) +
+          "</p>" +
+          rtable(
+            ["Parameter", "Value"],
+            rawFields
+              .map(([k, t]) => rrow([t, esc(rawInfo().settings[k])]))
+              .join(""),
+          ) +
+          "<p>Intensities are measured in the input file units. The table contains " +
+          all().filter((f) => f.trace).length +
+          " of " +
+          rawInfo().before +
+          " aligned features.</p>",
+      );
+    case "zoom":
+      return overlay(
+        "Original resolution",
+        '<div class="expanded"><img alt="Notebook output" src="' +
+          esc($(".figure").src) +
+          '"></div>',
+        true,
+      );
+    case "label-csv":
+      return downloadLabelIndex();
+    case "contrast-csv":
+      return downloadContrast();
+    case "ion-csv":
+      return csv("ion-links", [
+        [
+          "Mode",
+          "ID1",
+          "ID2",
+          "Step",
+          "Delta_mz",
+          "ppm",
+          "Delta_RT_min",
+          "n",
+          "Spearman_rho",
+        ],
+        ...p.ions[mode].edges.map((e) => [
+          mode,
+          e.left,
+          e.right,
+          e.step,
+          e.delta,
+          e.ppm,
+          e.dt,
+          e.n,
+          e.rho,
+        ]),
+      ]);
     case "reset":
       clearFilters();
       term = "";
@@ -836,7 +992,7 @@ async function act(a) {
       return close();
     case "release":
       return overlay(
-        "METIR v0.1.0",
+        "METIR · development build",
         `<p>Download the source kit for Windows, macOS or Linux. Extract it, then use Install METIR with Python 3.11–3.14. Python 3.12 is recommended.</p>
  <a class="download" href="/METIR.zip" download>${icon("download")} Installer, source &amp; Git history</a>
  <p>On Linux x86-64, extract the compiled folder and run METIR. Keep its _internal folder beside the executable.</p>
@@ -872,7 +1028,11 @@ async function act(a) {
       return;
     case "choose":
       return choose(
-        $("#kind").value === "notebook" ? ".ipynb,.eml" : ".csv,.tsv,.txt",
+        $("#kind").value === "notebook"
+          ? ".ipynb,.eml"
+          : $("#kind").value === "results"
+            ? ".xlsx,.csv,.tsv"
+            : ".csv,.tsv,.txt",
         async (file) => {
           const kind = $("#kind").value,
             pol = $("#importmode").value;
@@ -900,11 +1060,14 @@ async function act(a) {
           await resetStudy(result);
           dirty = true;
           page =
-            kind === "notebook"
-              ? "figures"
-              : kind === "samples"
-                ? "files"
-                : "explore";
+            kind === "results" ||
+            (kind === "notebook" && p.saved?.[mode]?.effects)
+              ? "results"
+              : kind === "notebook"
+                ? "figures"
+                : kind === "samples"
+                  ? "files"
+                  : "explore";
           await render();
           notify(
             "Imported " +
@@ -1148,6 +1311,20 @@ async function act(a) {
   return render();
 }
 document.addEventListener("click", (e) => {
+  const focus = e.target.closest("[data-inspect]");
+  if (focus) {
+    focusId = focus.dataset.inspect;
+    const pos = $(".page").scrollTop,
+      scroll = $$(".evidence-table").at(-1)?.scrollTop;
+    render()
+      .then(() => {
+        $(".page").scrollTop = pos;
+        const t = $$(".evidence-table").at(-1);
+        if (t) t.scrollTop = scroll || 0;
+      })
+      .catch(fail);
+    return;
+  }
   const el = e.target.closest("[data-act],[data-key],[data-family],[data-q]");
   if (!el) return;
   const d = el.dataset;
@@ -1190,6 +1367,20 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   const { id, value } = e.target;
   switch (id) {
+    case "injection":
+      rawSample = rawInfo().runs.findIndex((r) => r.name === value);
+      break;
+    case "rawfilter":
+      rawOffset = 0;
+      rawMode = value;
+      break;
+    case "comparison":
+      comparison = value;
+      focusId = "";
+      break;
+    case "subsetview":
+      subsetView = value;
+      break;
     case "kind":
       $("#hint").textContent = hints[value];
       return;

@@ -49,3 +49,11 @@ The local reference panel contains 18 examples with contextual prompts. It is no
 - [Sumner et al. · Minimum reporting standards for chemical analysis](https://doi.org/10.1007/s11306-007-0082-2)
 - [PubChem PUG REST](https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest) · [KEGG REST](https://www.kegg.jp/kegg/rest/keggapi.html) · [GNPS NPClassifier](https://npclassifier.gnps2.org/)
 
+
+## Saved ASCA+ evidence
+
+The Evidence view reads saved notebook effect tables, including permutation BH and injection-order sensitivity, without running code. A full export uses `Contrasts_all_features`, optional `Effects_summary`, `E1_*` etc., `Heatmap_feature_selection` and `Interaction_profile_candidates`. A full contrast CSV can supply comparison estimates alone. Choose one full export per polarity. Use matching files. The schema follows the export code and was tested with synthetic workbooks.
+
+Rows keyed by source contrast and feature ID are counted once. Conflicting duplicates stop the import. Stable rows require BH below 0.05 in both fits and the same nonzero direction. Descriptive contrasts and unavailable sensitivity estimates receive separate labels. BH values are supplied per contrast. No additional study-wide correction is implied. Figure IDs exports workbook selections and reconstructs top loadings, effect sums of squares, partial R², volcano and concordance labels from the available columns. Ties, rounded exports and changed plotting settings can change these lists. Verify against original plots. The interactive ASCA+ refit supports a simpler design. Use the saved model for nested or more complex designs.
+
+Ion links use candidate mass differences within 5 ppm of the predicted singly charged target and 0.08 min per pair. Shared positive areas give descriptive Spearman correlations with at least six pairs. Series of three or more ions may be connected by one or two ethylene oxide steps. Retention and m/z alone cannot distinguish contamination, homologues, biological origin or false matches.

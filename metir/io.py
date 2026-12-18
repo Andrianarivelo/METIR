@@ -144,12 +144,24 @@ def add(p, mode, kind, filename, content):
         raise ValueError("Select polarity.")
     if p["demo"]:
         raise ValueError("Start a clean study before importing real files.")
+    if any(r.get("simulated") for r in p.get("raw", {}).values()):
+        raise ValueError(
+            "Start a clean study before mixing real measurements with the simulated example."
+        )
     filename = Path(filename).name
     n = 0
     before = len(p["features"])
     seen = set()
-    if kind == "notebook":
+    if kind == "results":
+        from .results import load_results
+
+        n = load_results(p, mode, filename, content)
+    elif kind == "notebook":
         figs = notebooks(content, filename, mode)
+        for figure in figs:
+            summary = figure.pop("summary", None)
+            if summary:
+                p.setdefault("saved", {})[figure["mode"]] = summary
         p["figures"].extend(figs)
         mode = " + ".join(sorted(set(x["mode"] for x in figs)))
         n = len(figs)
@@ -202,6 +214,9 @@ def add(p, mode, kind, filename, content):
                     raise ValueError(
                         "MZmine requires a positive m/z and RT in minutes for " + k
                     )
+                from .results import reconcile
+
+                reconcile(f, mz, rt)
                 f.update(aligned=True, mz=mz, rt=rt, areas=parse_areas(raw))
             elif kind == "asca":
                 term = (
@@ -277,6 +292,10 @@ def add(p, mode, kind, filename, content):
             for k in seen:
                 f = p["features"][k]
                 f["ranking"] = rank(f["candidates"])
+    if kind in ("results", "mzmine"):
+        from .results import ion_links
+
+        ion_links(p, mode)
     if not n:
         raise ValueError("No rows found.")
     p["files"].append(

@@ -201,3 +201,33 @@ def test_demo_isolated():
     with pytest.raises(ValueError, match="clean"):
         add(p, "POS", "mzmine", "real.csv", (ROOT / "areas.csv").read_bytes())
     assert p["models"]["POS"][0]["p"] == demo()["models"]["POS"][0]["p"]
+
+
+def test_percent_headings_dividers_and_saved_effects():
+    """A plain log is neither an annotated plot nor a feature selection."""
+    html = "<table><tr><th>Effect</th><th>DF</th><th>Adjusted_SS_percent</th><th>Partial_R2</th><th>Permutation_p</th><th>Permutation_BH</th></tr><tr><td>Group</td><td>2</td><td>3.5</td><td>.05</td><td>0.02</td><td>NaN</td></tr></table>"
+    cells = [
+        dict(
+            cell_type="code",
+            source=["# " + "-" * 1000],
+            outputs=[dict(data={"text/html": html})],
+        ),
+        dict(
+            cell_type="code",
+            source=["# %% 9bis. Chart"],
+            outputs=[
+                dict(name="stderr", text=["warning"]),
+                dict(text=["Feature IDs: 17, 26"]),
+            ],
+        ),
+        dict(
+            cell_type="code",
+            source=["# %% 10. Export"],
+            outputs=[dict(text=["Feature IDs: 55"])],
+        ),
+    ]
+    p = project()
+    add(p, "NEG", "notebook", "RPOS.ipynb", json.dumps({"cells": cells}).encode())
+    assert len(p["figures"]) == 1
+    assert p["figures"][0]["proposed"] == ["17", "26"]
+    assert p["saved"]["POS"]["effects"][0]["Permutation_BH"] is None

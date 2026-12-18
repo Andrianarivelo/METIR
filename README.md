@@ -8,6 +8,16 @@ Follow an ion from an ASCA+ effect to its peak areas, structural candidates and 
 
 The recording uses the built-in **synthetic study**. No animal measurements, private notebooks or personal correspondence are bundled.
 
+## New in the development build
+
+**Process LC-MS runs inside METIR.** The [embedded mzmine core](docs/MZMINE.md) reads mzML, builds chromatograms, resolves peaks and aligns injections. Choose **MZmine → Try two simulated runs**. Inspect the trace and DDA spectrum, then export areas or an MGF for SIRIUS. The desktop installer handles the Java runtime. This is a focused adaptation of selected mzmine modules under the [MIT licence](metir/mzmine/LICENSE.txt).
+
+![From simulated injections to selected spectra in METIR](docs/lcms.gif)
+
+**Evidence** opens saved ASCA+ summaries and full result workbooks. Compare estimates with and without injection order, export the figure ID lists and review possible ion relationships. See [methods](docs/METHODS.md) for the distinction between global tests and feature-level contrasts.
+
+Use this checkout and run `python install.py` with Python 3.12 for these features. The stable v0.1.0 downloads below predate the embedded workflow.
+
 ## Start here
 
 **Download a desktop app** and extract the whole archive. Keep `_internal` beside the executable. Python is bundled.
@@ -88,6 +98,6 @@ The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [r
 
 ## Data handling
 
-The desktop installation keeps project data on your computer. A hosted preview processes imports on the preview computer. Save the project in an approved location and open only trusted project files. Each input must be below 85 MiB and the combined JSON request below 128 MiB. Large studies can require subsetting first. The service has no built-in authentication. Keep its default loopback binding outside a protected environment.
+The desktop installation keeps project data on your computer. A hosted preview processes imports on the preview computer. Save the project in an approved location and open only trusted project files. Each base64-encoded table or notebook input must be below 85 MiB and the combined JSON request below 128 MiB. Large studies can require subsetting first. Raw mzML transfers are binary and have separate [limits](docs/MZMINE.md). The service has no built-in authentication. Keep its default loopback binding outside a protected environment.
 
 A database query sends the entered search term. PubChem naming sends a full InChIKey. NPClassifier sends candidate SMILES. External websites receive their search terms when opened. You can skip all network features and review previously exported results offline.

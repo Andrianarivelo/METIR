@@ -39,3 +39,15 @@ Dans **Review**, note la présence éventuelle dans les blancs, l’alimentation
 
 Utilise **Save** avant de quitter. Le fichier `.metir` conserve les deux polarités, les alternatives et les notes. **Export** permet de produire un rapport HTML, un CSV de revue ou une liste de numéros. Le rapport peut être imprimé en PDF.
 
+
+## Traiter les acquisitions dans METIR
+
+Le moteur intégré utilise des méthodes Java de mzmine 4.11.15. Le programme d’installation fournit l’environnement Java. Aucune installation séparée de MZmine n’est nécessaire.
+
+1. Depuis la démo, cliquer sur **MZmine → Try two simulated runs**. Trois ions apparaissent. Le deuxième porte un spectre MS² et le troisième manque dans une injection.
+2. Pour une nouvelle étude, ouvrir le menu du projet puis **New study**. Sélectionner la polarité. Dans **MZmine → Set up processing**, choisir les fichiers `.mzML` ou `.mzML.gz` de la série. Convertir les fichiers propriétaires au préalable. Régler le bruit, la hauteur, la durée et les tolérances sur les blancs et les QC.
+3. Cliquer sur une ligne pour voir son chromatogramme. Vérifier les profils de courant ionique total par injection. **Areas CSV** fournit les aires. **All MS² · MGF** conserve un spectre représentatif par ion apparié. Pour une sélection, cliquer sur le numéro, puis **Select for MS² → SIRIUS → Selected MS²**.
+4. Pour reprendre une ASCA+ existante, charger la table MZmine alignée d’origine via **Aligned table**. Un nouvel alignement renumérote les lignes. Les anciens identifiants doivent rester associés à leur table initiale.
+5. Dans **Evidence**, charger le classeur de résultats, consulter les tests globaux et observer l’effet de l’ordre d’injection dans **Contrasts**. **Ion links** signale des relations de masse possibles. Vérifier charge, blancs, coélution et fragmentation avant attribution.
+
+[Voir la démonstration](lcms.gif) · [Paramètres et limites](MZMINE.md)

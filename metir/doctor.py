@@ -18,7 +18,15 @@ def check():
             errors.append(label)
             print("[FAIL]", label, exc)
 
-    for name in ("numpy", "scipy", "rdkit", "PySide6", "PySide6.QtWebEngineWidgets"):
+    for name in (
+        "openpyxl",
+        "defusedxml",
+        "numpy",
+        "scipy",
+        "rdkit",
+        "PySide6",
+        "PySide6.QtWebEngineWidgets",
+    ):
         step(name, lambda: getattr(importlib.import_module(name), "__version__", ""))
 
     def analysis():
@@ -44,7 +52,17 @@ def check():
     def resources():
         from .server import STATIC, serve
 
-        for name in ("index.html", "style.css", "studio.js", "charts.js", "mark.svg"):
+        for name in (
+            "index.html",
+            "style.css",
+            "studio.js",
+            "charts.js",
+            "results.js",
+            "lcms.js",
+            "synthetic-1.mzML",
+            "synthetic-2.mzML",
+            "mark.svg",
+        ):
             if not (STATIC / name).is_file():
                 raise FileNotFoundError(name)
         with serve():
@@ -52,6 +70,15 @@ def check():
         with tempfile.TemporaryDirectory(prefix="metir-check-") as directory:
             (Path(directory) / "check").write_text("ok")
 
+    def raw():
+        from .lcms import engine
+
+        masses = engine().detect([100.0, 200.0], [3.0, 5.0], False, 5.0)
+        if list(masses[0]) != [200.0]:
+            raise ValueError("Embedded centroid detection failed.")
+        return "mzmine 4.11.15 adapted core · in-process JVM"
+
+    step("Embedded LC-MS detection", raw)
     step("Engine and molecule drawing", analysis)
     step("Interface, loopback and temporary folder", resources)
     print(

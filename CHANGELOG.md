@@ -1,3 +1,7 @@
+# METIR 0.2.0 development preview
+
+Embedded Java mass detection and local minimum resolution from mzmine 4.11.15, adapted ADAP building, multi-injection alignment, DDA spectra, exports and synthetic mzML walkthrough. Added saved ASCA+ evidence, workbook parsing, order sensitivity and ion links. Notebook import accepts percent-style headings and long dividers.
+
 # METIR 0.1.0
 
 First research preview. Includes the native Qt desktop, synthetic study, notebook and MZmine import, SIRIUS handoff, ASCA+, exploratory statistics, evidence review, PubChem, KEGG and NPClassifier clients, a French guide and the recorded interface tour.

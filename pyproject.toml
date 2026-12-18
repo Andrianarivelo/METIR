@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "metir-studio"
-version = "0.1.0"
+version = "0.2.0.dev1"
 description = "Metabolomics exploration, interpretation and review"
 requires-python = ">=3.11"
-dependencies = ["numpy>=1.26,<3", "scipy>=1.11","rdkit>=2024.3", "PySide6>=6.8,<6.11"]
+dependencies = ["JPype1>=1.6,<2", "jdk4py>=21,<22", "openpyxl>=3.1,<4", "defusedxml>=0.7", "numpy>=1.26,<3", "scipy>=1.11","rdkit>=2024.3", "PySide6>=6.8,<6.11"]
 [project.optional-dependencies]
 test = ["pytest>=8", "playwright>=1.44"]
 
@@ -16,4 +16,4 @@ metir = "metir.__main__:main"
 [tool.setuptools]
 packages = ["metir"]
 [tool.setuptools.package-data]
-metir = ["static/*"]
+metir = ["static/*", "mzmine/*"]
