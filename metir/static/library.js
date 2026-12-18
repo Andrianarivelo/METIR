@@ -43,7 +43,9 @@ function snapshot(project) {
     if (k === "features") continue;
     // Completed analyses are replaced as a unit. A metadata keystroke or
     // review decision should never encode a large corrected matrix again.
-    if (["processing", "pca", "raw", "ions", "statistics"].includes(k)) {
+    if (
+      ["processing", "pca", "raw", "ions", "statistics", "insights"].includes(k)
+    ) {
       const old = activeBook.cache.get(k);
       if (!old || old.POS !== v.POS || old.NEG !== v.NEG)
         activeBook.cache.set(k, {

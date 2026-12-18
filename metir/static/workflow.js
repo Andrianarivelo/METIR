@@ -63,6 +63,11 @@ function invalidate(pol, includeProcessing = true) {
   if (pol === mode && filter === "Retained") filter = "";
   delete p.pca?.[pol];
   delete p.statistics?.[pol];
+  delete p.insights?.[pol];
+  if (pol === mode) {
+    insights.reset();
+    references.reset();
+  }
   p.models[pol] = [];
   for (const f of Object.values(p.features)) {
     if (f.mode !== pol) continue;
@@ -176,7 +181,7 @@ function pipelinePage() {
         : `<p>Import an aligned list to keep its feature IDs, or align your own injections.</p>
     ${p.demo ? '<label>New project name<input id="pipeline-title" maxlength="100" value="Plasma study"></label>' : ""}
     <div class="entry-options">
-      <button data-act="pipeline-table">${icon("metadata", 25)}<span><strong>Import MZmine table</strong>CSV or TSV · existing row IDs</span>${icon("right")}</button>
+      <button data-act="pipeline-table">${icon("metadata", 25)}<span><strong>Import MZmine table</strong>CSV, TSV, XLSX, ODS or JSON · existing IDs</span>${icon("right")}</button>
       <button data-act="pipeline-raw">${icon("mzmine", 25)}<span><strong>Process injections</strong>Thermo RAW or mzML · new row IDs</span>${icon("right")}</button>
     </div>`
     }
@@ -236,7 +241,7 @@ function pipelinePage() {
         recent +
         card(
           "Continue in METIR",
-          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("export", "export", "Export")}</div>`,
+          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("go-insights", "insights", "Insights")}${btn("go-search", "search", "Scan ChEBI")}${btn("export", "export", "Export")}</div>`,
         ) +
         "</div></div>",
     )

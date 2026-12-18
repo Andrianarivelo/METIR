@@ -38,7 +38,11 @@ Use `mappingFeatureId` in SIRIUS exports and check for generated fallback IDs. A
 
 Chemical groups use compatible CANOPUS results first, then available NPClassifier classes that pass basic checks, then an imported or locally matched family. CANOPUS predictions are imported from SIRIUS. NPClassifier is a published model for natural products. METIR queries its GNPS service on explicit request. Structural checks flag two obvious class conflicts and cannot validate predictions. Some model names differ across ontologies. Per-feature counts may overcount molecules and combine taxonomies. Use the CSV for source-specific analysis.
 
-The local reference panel contains 18 examples with contextual prompts. It is not a classifier or a validated rat plasma reference database. A full key match can support the name of a proposed structure. A connectivity block alone cannot resolve stereochemistry. A library analog is weaker evidence than an exact spectral hit. Require independent retention time and MS² agreement with a reference standard before claiming a confirmed identification. Check diet, exposure, anticoagulants, blanks and species-specific evidence before interpreting a biological role.
+The local context panel contains 18 examples with review prompts. The separate [offline ChEBI scan](DISCOVERY.md#scan-chebi-offline) includes 33,352 curated neutral records. It is not a classifier or a validated rat plasma reference database. A full key match can support the name of a proposed structure. A connectivity block alone cannot resolve stereochemistry. A library analog is weaker evidence than an exact spectral hit. Require independent retention time and MS² agreement with a reference standard before claiming a confirmed identification. Check diet, exposure, anticoagulants, blanks and species-specific evidence before interpreting a biological role.
+
+## Study insights
+
+See the [discovery guide](DISCOVERY.md#analyze-two-groups) for the HC3 group model, detection tests, partial rank associations, family enrichment, training folds and shuffle benchmark. The score analyses and neural views are exploratory. They do not reconstruct the saved ASCA+ model.
 
 ## References
 

@@ -2,11 +2,11 @@
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
 Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a Python desktop app.</p>
-<p align="center"><a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
+<p align="center"><a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
 ## Start here
 
-This version includes embedded mzmine processing, ASCA+ workbook review and Conda setup.
+Follow an ion from the aligned matrix to the animals behind the signal. **Search** scans 33,352 ChEBI records offline. **Insights** tests group differences, relates ions to behavioral scores and helps flag unusual samples. [See the walkthrough](#try-the-new-tools).
 
 1. [Download METIR from main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract the archive. If you already have this checkout, use your existing folder.
 2. Open a terminal in the folder containing `install.py` and `environment.yml`.
@@ -70,18 +70,52 @@ Install 64-bit [Python 3.12](https://www.python.org/downloads/). The standard in
 2. Run **Python: Select Interpreter** and choose the **metir** Conda environment or the local **.venv**. METIR respects a selected Conda interpreter even when a local `.venv` exists.
 3. Open [run_metir.py](run_metir.py) and click **Run Python File**. With the Python Debugger extension, F5 also offers **METIR Desktop** and **METIR Doctor**.
 
-If Conda is missing, open a Miniforge or Anaconda prompt or [install Miniforge](https://github.com/conda-forge/miniforge#installation). With your environment active, run `python run_metir.py --doctor` to check Python, Qt, RDKit, the embedded mass detector, the sample analysis and the local server. On Windows, **Doctor.cmd** starts the diagnostic launcher.
+If Conda is missing, open a Miniforge or Anaconda prompt or [install Miniforge](https://github.com/conda-forge/miniforge#installation). With your environment active, run `python run_metir.py --doctor` to check Python, Qt, RDKit, the offline library, the embedded mass detector, the sample analysis and the local server. On Windows, **Doctor.cmd** starts the diagnostic launcher.
 
 For display problems, try `python run_metir.py --browser` in the active environment and keep the terminal open. The browser connects to a local Python process. Linux desktops may need EGL, xcb-cursor, NSS and audio libraries.
 
 The Windows desktop uses software compositing for web content to avoid flashing dialogs. This setting affects the display only. Restart the app after updating. To compare the graphics driver's default behavior, use `python run_metir.py --compositing auto`. On other platforms, try `--compositing software` if dialogs flicker. The `--browser` option opens the same local study library in your browser. Keep the terminal open while using it.
 
+## Try the new tools
+
+Open the **synthetic demo** in POS mode. Choose **Tour** for the 18-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
+
+![A 42-second walkthrough of metadata presets, offline ChEBI scanning, effect intervals, score associations and neural views](docs/discovery.gif)
+
+| Question | Try this in the demo |
+| --- | --- |
+| What could feature 1042 be? | Choose **Search → Scan offline** with the protonated adduct at 5 ppm. Filter for `1042`. Several structures fit. Compare the full InChIKey with the current candidate before choosing **Pin hypothesis**. |
+| Does the diet effect persist after accounting for sex? | Open **Insights**. Choose **Diet**, **Control** as reference, **Enriched** as comparison and **Sex** under **Adjust for**. Enter anchor `1042`, select `score_test` and click **Run insights**. Compare model and unadjusted estimates in **Effects**. |
+| Are weak or missing signals driving differences? | Select an ion in the **MA plot** to see individual animals. In **Detection**, compare the fractions of positive measurements. |
+| Which ions change together? | Open **Co-variation**. Click a neighbor to inspect the paired values. Check adducts, retention time and shared drift. |
+| Does a score track an ion within the design? | In **Scores**, compare features 1042 and 1079. The demo builds `score_test` partly from ion 1042. Notice how separated groups in the raw scatter can hide a weak adjusted association for 1079. |
+| Are several hits from the same class? | Choose **Families** and select a row to inspect its members. Check whether several ions could come from one molecule. |
+| Which samples deserve another look? | Select a point in **Neural map**. Inspect the ions with the largest reconstruction errors. Check the original traces before excluding samples. |
+| Is apparent separation stronger than chance? | **Prediction** compares held-out classifier scores against 39 full refits with shuffled labels. Check for confounding and use independent validation. The synthetic study deliberately has strong separation. |
+
+Each chart exports to SVG, PNG or PDF. **View CSV** exports all results for the current Insights tab. **Matches CSV** exports the current filtered scan across all pages. **Export → HTML report** includes the last comparison and pinned hypotheses. The desktop saves pins separately from SIRIUS candidates.
+
+### Edit metadata like a spreadsheet
+
+- **Presets** adds fields for a plasma, diet or treatment study. Click a cell to choose a suggested value or type your own. **Columns** adds or renames custom fields.
+- **Shift + click** selects a range. Use Ctrl+C and Ctrl+V for blocks, Ctrl+D to fill down or Ctrl+R to fill right. **Pattern** previews repeated labels in visible row order. Undo is available.
+- **Paste table** joins a table with headers by ID, even if its rows are out of order. Import a real alignment first. Confirm the matches and any replacements. Check **Factors** and **Sequence plot** before fitting.
+- For aligned tables, metadata, SIRIUS summaries and ASCA+ selections, choose CSV, TSV, text, XLSX, ODS, JSON, JSONL or NDJSON. Metadata lets you select a worksheet. Other tabular imports read the first sheet. Full ASCA+ results retain their dedicated workbook or contrast CSV format.
+
+Read the [discovery guide](docs/DISCOVERY.md) for worked input examples, analysis assumptions and neural model limits. Neural views train locally using NumPy. They need no account, external model service or GPU.
+
+### Offline database and evidence
+
+Search the [ChEBI](https://www.ebi.ac.uk/chebi/) subset by name, chemical class, formula, InChIKey, KEGG compound ID or ChEBI ID. Scan a single m/z, selected ions, retained features or all measured ions. Choose plausible adducts and set the tolerance using your instrument calibration. Compare signed ppm errors and inspect alternative structures. **A mass match is a hypothesis.** Confirm it using MS² and a retention-time reference standard.
+
+The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). METIR filters curated neutral records, shortens annotations and checks and normalizes structures using RDKit. See [coverage and changes](docs/DISCOVERY.md#source-and-coverage) and the [attribution](metir/data/NOTICE.txt).
+
 ## Run a study
 
 1. In **Pipeline**, enter a project name and select the polarity. Choose **Import MZmine table** to keep an existing alignment, or **Process injections** for Thermo RAW or mzML. A new alignment creates new IDs. Check the [RAW setup and limits](docs/MZMINE.md), inspect the chromatograms and review the presence threshold. For a table, open **MZmine → Feature map** to inspect aligned areas.
-2. In **Metadata**, choose **Metadata** to load the biological table, then **Injection order** to join the acquisition sequence. Both accept XLSX, CSV and TSV. Choose the worksheet and matching key. Inspect unmatched entries and conflicts before **Apply metadata**. Preserve gaps in the sequence. Paste ranges from Excel, filter rows, fill visible cells, add columns or undo an edit. Choose **Factors** to define sample groups. Use **Sequence plot** to examine when each group was injected. Check QC, blank and exclusion labels.
+2. In **Metadata**, choose **Metadata** to load the biological table, then **Injection order** to join the acquisition sequence. Both accept XLSX, ODS, CSV, TSV, JSON and JSON Lines. Choose the worksheet and matching key. Inspect unmatched entries and conflicts before **Apply metadata**. Preserve gaps in the sequence. Paste ranges from Excel, filter rows, fill visible cells, add columns or undo an edit. Choose **Factors** to define sample groups. Use **Sequence plot** to examine when each group was injected. Check QC, blank and exclusion labels.
 3. In **Processing**, choose the internal standard, pooled QC label, dilution levels, drift settings and quality thresholds. **Theo · RPPOS** is available for the matching reference alignment. Confirm the standard before using the preset. **Process + PCA** runs both steps with progress and cancellation. Inspect the [feature audit, raw and corrected curves](docs/PREPROCESSING.md) and [QC and biological PCA plots](docs/STUDY_PCA.md). Export intermediate matrices, settings, scores and diagnostics as CSV. Use chart controls for SVG, PNG or PDF.
-4. Check for group separation by injection order before interpreting **Statistics** or **ASCA+**. After processing, these tools use retained biological areas. Editing sample metadata clears affected results. Review features and export selected spectra for SIRIUS using the corresponding alignment.
+4. Check for group separation by injection order before interpreting **Statistics**, **Insights** or **ASCA+**. After processing, these tools use retained biological areas. Editing sample metadata clears affected results. Review features and export selected spectra for SIRIUS using the corresponding alignment.
 5. Open **Projects** to resume a study. Click its saved version to inspect **Revisions** and open an earlier state as a copy. Use **Save** for a portable snapshot of the current analysis. Keep the original acquisition files, workbooks and external results separately.
 
 ## Try LC-MS processing
@@ -90,7 +124,7 @@ From the opening demo, select **MZmine → Try two simulated runs**. Expect thre
 
 ![20-second demonstration of embedded LC-MS processing, peak inspection and MS² export](docs/lcms.gif)
 
-The demos and recordings use synthetic data. To follow the next tour, click the study name and choose **Reload example**.
+The demos and recordings use synthetic data. To follow the next tour, click the study name and choose **Example**.
 
 ## Your first five minutes
 
@@ -121,7 +155,7 @@ For a tabular alternative to the notebook, use `selection.csv` in a fresh projec
 | Starting point | Workflow |
 | --- | --- |
 | New acquisitions | Start a clean study and use **MZmine → Set up processing**. Select Thermo RAW, `.mzML` or `.mzML.gz` files in one polarity. Tune thresholds using blanks and pooled QC. Convert other vendor formats first. See the [LC-MS guide](docs/MZMINE.md) for supported spectra and limits. |
-| Existing MZmine alignment | Import the original aligned CSV or TSV with `row ID`, `row m/z`, `row retention time` in minutes and optional sample peak areas. Preserve the initial IDs when revisiting an ASCA+ analysis. A fresh alignment assigns new IDs. |
+| Existing MZmine alignment | Import the original aligned table with `row ID`, `row m/z`, `row retention time` in minutes and optional sample peak areas. Preserve the initial IDs when revisiting an ASCA+ analysis. A fresh alignment assigns new IDs. |
 | Saved ASCA+ analysis | Import a saved `.ipynb` or an `.eml` with attached notebooks. Review sections 8, 9, 9bis and 9ter in **Figures**. METIR reads saved outputs without running notebook code. Check image labels against the original tables. |
 | Full ASCA+ results | Under **Evidence**, import the results workbook with `Contrasts_all_features` or a full contrast CSV per polarity. Compare paired estimates before and after injection-order adjustment. Use **Figure IDs** to export selections and **Ion links** to review possible related ions. |
 | SIRIUS results | Prepare an MGF with `FEATURE_ID` and run SIRIUS separately. Import structure identifications, CANOPUS classes and spectral matches. Use **Study** to check unmatched IDs. |
@@ -130,7 +164,7 @@ Keep positive and negative modes separate. For statistics, match metadata sample
 
 ## Prebuilt desktop apps
 
-The published **v0.1.0** binaries include Python. Extract the entire archive and keep `_internal` beside the executable. For embedded LC-MS processing and the new Evidence page, use the [current source](#start-here).
+The published **v0.1.0** binaries include Python. Extract the entire archive and keep `_internal` beside the executable. For embedded LC-MS processing, offline ChEBI, Insights and the new Evidence page, use the [current source](#start-here).
 
 | Platform | METIR v0.1.0 | Launch |
 | --- | --- | --- |
@@ -155,6 +189,9 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 | [metir/workspace.py](metir/workspace.py), [metir/workflow.py](metir/workflow.py) | Versioned studies and cancellable analyses |
 | [metir/notebook.py](metir/notebook.py) | Passive notebook and MIME reading, text suggestions |
 | [metir/stats.py](metir/stats.py) | ASCA+, permutation tests and exploratory statistics |
+| [metir/insights.py](metir/insights.py) and [metir/neural.py](metir/neural.py) | Adjusted effects, rank associations, enrichment and local neural models |
+| [metir/reference.py](metir/reference.py) and [tools/build_chebi.py](tools/build_chebi.py) | Offline lookup, adduct scanning and reference generation |
+| [metir/tables.py](metir/tables.py) | Spreadsheet and structured text readers |
 | [metir/chem.py](metir/chem.py) | RDKit checks, reference hints and external queries |
 | [metir/static](metir/static) | Charts, navigation and review state |
 | [metir/server.py](metir/server.py) | Local APIs, job progress, packaged resources and download routes |
@@ -168,10 +205,12 @@ python tools/build.py
 python tools/notices.py
 ```
 
+Run `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+
 The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [release workflow](.github/workflows/release.yml) targets Linux, macOS and Windows. A manual run builds artifacts. A pushed version tag triggers publication only after successful builds on all platforms. For changes to the Java sources, see the [engine rebuild instructions](docs/MZMINE.md#maintenance).
 
 ## Data handling
 
 The desktop stores completed changes for real projects in `~/.metir/studies.sqlite3`. This includes imported sample information and previous revisions. Protect the file accordingly. A portable `.metir` contains the current snapshot and activity log. Version recovery uses the local database. A hosted preview processes imports on the preview computer and requires manual saving. Save the project in an approved location and open only trusted project files. Each base64-encoded table or notebook input must be below 85 MiB and the combined JSON request below 128 MiB. Large studies can require subsetting first. Raw transfers are binary and have separate [limits](docs/MZMINE.md). The service has no built-in authentication. Keep its default loopback binding outside a protected environment.
 
-A database query sends the entered search term. PubChem naming sends a full InChIKey. NPClassifier sends candidate SMILES. External websites receive their search terms when opened. You can skip all network features and review previously exported results offline.
+The offline scan and neural views run on the computer running METIR. Only an explicit online database query sends the entered search term to PubChem or KEGG. PubChem naming sends a full InChIKey. NPClassifier sends candidate SMILES. External websites receive their search terms when opened. You can skip all network features and review previously exported results offline.

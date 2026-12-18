@@ -29,7 +29,7 @@ from metir.server import serve  # noqa: E402
 
 # Serialise the parts of the project that the tour must never change.
 SNAPSHOT = """() => JSON.stringify({
-  features: Object.keys(p.features).length,
+  features: p.features, insights: p.insights, sheets: p.sheets,
   samples: p.samples, history: (p.history || []).length,
   processing: Object.keys(p.processing || {}), title: p.title, mode,
 })"""

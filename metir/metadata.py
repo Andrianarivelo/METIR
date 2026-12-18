@@ -2,13 +2,14 @@
 
 import base64
 import csv
+import io
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
-import io
 from pathlib import Path
-import re
 from zipfile import ZipFile
 
+from . import tables
 from .chem import normal
 
 # The RPPOS naming rules are restricted to recognized QC filenames. All other
@@ -122,9 +123,14 @@ def finalize(samples, sheet):
     return dict(samples=samples, sheet=sheet)
 
 
-def read_table(name, content, sheet=None):
+def read_table(name, content, sheet=None, *, first_sheet=False):
     """Read one selected worksheet. Use cached formula values, never run macros."""
-    if Path(name).suffix.lower() == ".xlsx":
+    suffix = Path(name).suffix.lower()
+    if suffix in (".json", ".jsonl", ".ndjson"):
+        return _table(tables.json_rows(content, suffix != ".json"), "", [])
+    if suffix == ".ods":
+        return _table(*tables.ods(content, sheet))
+    if suffix == ".xlsx":
         import openpyxl
 
         stream = io.BytesIO(content)
@@ -136,13 +142,18 @@ def read_table(name, content, sheet=None):
         )
         try:
             tabs = book.sheetnames
-            chosen = sheet or next(
-                (
-                    s
-                    for s in tabs
-                    if normal(s) in {"metadata", "injectionorder", "samplemetadata"}
-                ),
-                tabs[0],
+            chosen = (
+                tabs[0]
+                if first_sheet
+                else sheet
+                or next(
+                    (
+                        s
+                        for s in tabs
+                        if normal(s) in {"metadata", "injectionorder", "samplemetadata"}
+                    ),
+                    tabs[0],
+                )
             )
             if chosen not in tabs:
                 raise ValueError("Choose a worksheet in this file.")
@@ -153,7 +164,7 @@ def read_table(name, content, sheet=None):
             return _table(ws.iter_rows(values_only=True), chosen, tabs)
         finally:
             book.close()
-    text = content.decode("utf-8-sig")
+    text = tables.decode(content)
     first = next((s for s in text.splitlines() if s.strip()), "")
     return _table(
         csv.reader(io.StringIO(text), delimiter=max("\t;,", key=first.count)), "", []
@@ -167,6 +178,8 @@ def _table(rows, sheet, tabs):
         if i > LIMIT_ROWS or i * len(names) > LIMIT_CELLS:
             raise ValueError("Metadata exceeds 50,000 rows or one million cells.")
         values = [cell(v) for v in row]
+        if len(values) > 1024:
+            raise ValueError("Table exceeds 1024 columns.")
         if not any(values):
             continue
         if not names:
@@ -180,7 +193,14 @@ def _table(rows, sheet, tabs):
         items.append(dict(zip(names, values + [""] * (len(names) - len(values)))))
     if not items:
         raise ValueError("No sample rows in this sheet. Choose a table with a header.")
-    key = next((n for n in names if normal(n) in ("sampleid", "sample")), names[0])
+    key = next(
+        (
+            n
+            for n in names
+            if normal(n) in ("sampleid", "sample", "rawfilename", "filename")
+        ),
+        names[0],
+    )
     order_field = next((n for n in names if normal(n) == "injectionorder"), "")
     return dict(
         columns=names, rows=items, tabs=tabs, tab=sheet, key=key, order=order_field

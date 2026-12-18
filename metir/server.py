@@ -20,6 +20,10 @@ demo = functools.lru_cache(maxsize=1)(demo)
 
 
 def dispatch(path, data):
+    if path == "/api/offline":
+        from .reference import lookup
+
+        return lookup(data["query"])
     if path == "/api/sheet":
         from .metadata import prepare
 

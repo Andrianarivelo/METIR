@@ -1,5 +1,7 @@
 # METIR 0.2.0 development preview
 
+**dev3** adds a [local ChEBI scan and eight Insights views](docs/DISCOVERY.md), metadata presets and range editing, ODS and JSON table support, a recorded walkthrough and an expanded guided tour. The Conda installer creates or updates the `metir` environment. Doctor checks the offline index. The demonstration now includes synthetic scores and the reference structure for cholic acid uses the stereochemistry of ChEBI 16359.
+
 The new study pipeline starts from Thermo RAW, mzML or an aligned table. It includes a spreadsheet for biological metadata and injection order, local autosave with revision recovery, configurable internal standard normalization, pooled QC drift correction, feature screening, stratified PCA, order diagnostics and exports. ASCA+ and contrasts use the retained biological matrix after processing. An optional local Thermo converter is available separately. See the [walkthrough](README.md#run-a-study).
 
 A guided tour explains each analysis step on its own page: area table, metadata, the three parts of preprocessing (standard and detection, drift correction, quality filters), Study PCA, statistics, review and saving. Each card says what happens, why it matters and what to check, and shows the counts of the open study. Start it from **Tour** in the header, **Explain the steps** in Pipeline or a chapter in **Guide**. The tour only changes the visible page and returns to it on Esc. `tools/check_tour.py` walks every card in a browser and verifies that the project is unchanged.

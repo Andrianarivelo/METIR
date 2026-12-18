@@ -87,6 +87,7 @@ function afterEdit(message, redraw = true) {
     activeData() ||
     p.pca?.[mode] ||
     p.statistics?.[mode] ||
+    p.insights?.[mode] ||
     p.models[mode].length
   );
   recomputeGroups();
@@ -97,7 +98,8 @@ function afterEdit(message, redraw = true) {
     const steps = $(".stages");
     if (steps && page === "metadata") steps.outerHTML = stageBar();
     notify(
-      "Metadata changed. Rerun processing and statistics. Previous fits are in Revisions.",
+      "Metadata changed. Rerun processing and statistics." +
+        (localLibrary && !p.demo ? " Previous fits are in Revisions." : ""),
     );
   }
   if (redraw) drawSheet();
@@ -166,7 +168,7 @@ function metadataPage() {
     `<div class="sheet-work">
     <div class="row wrap sheet-tools">
      ${cmd("samples", icon("files") + "Metadata", "soft")}${cmd("injection", icon("plus") + "Injection order")}
-     ${cmd("factors", "Factors")}${cmd("new", "Columns")}${cmd("fill", "Fill visible")}
+     ${cmd("template", "Presets", "soft")}${cmd("paste-table", "Paste table")}${cmd("factors", "Factors")}${cmd("new", "Columns")}${cmd("fill", "Fill visible")}${cmd("pattern", "Pattern")}${cmd("duplicate", "Fill down ↓")}
      <b class="space"></b>${cmd("undo", "↶ Undo", "ghost")}${cmd("redo", "↷ Redo", "ghost")}${cmd("csv", icon("download") + "CSV")}
     </div>
     <div id="sheet-summary"></div>
@@ -177,7 +179,7 @@ function metadataPage() {
      <span class="small" id="sheet-hint">Paste a range from Excel · Enter moves down · Click a heading to sort</span>
     </div>
     <div class="sheet-scroll scroll"></div>
-    <datalist id="sample-types">${["Sample", "Plasma", "QC", "Blank", "Exclude"].map((t) => `<option value="${t}">`).join("")}</datalist>
+    <div hidden id="grid-options"></div>
     <div id="sheet-checks" class="row wrap small"></div>
   </div>`
   );
@@ -260,6 +262,7 @@ function drawSheet() {
     cols = sheetData().columns,
     keys = visibleKeys(issues);
   sheetState.visible = keys;
+  gridEdit.reset();
   const head = cols
     .map(
       (col, i) =>
@@ -272,7 +275,7 @@ function drawSheet() {
       return `<tr class="${isBiological(sample) ? "" : "technical"}"><td title="${esc(k)}">${r + 1}</td>${cols
         .map(
           (field, c) =>
-            `<td><input data-r="${r}" data-c="${c}" aria-label="${esc(k + " " + field)}" value="${esc(sample[field])}" ${field === "sample_type" ? 'list="sample-types"' : field === "sample_group" ? "readonly" : ""}></td>`,
+            `<td><input data-r="${r}" data-c="${c}" aria-label="${esc(k + " " + field)}" value="${esc(sample[field])}" ${gridEdit.attrs(field, c)}></td>`,
         )
         .join("")}</tr>`;
     })
@@ -308,9 +311,11 @@ function bindGrid() {
     if (command) gridCommand(command).catch(fail);
   };
   const scroll = $(".sheet-scroll");
+  gridEdit.bind(scroll);
   scroll.onfocusin = (e) => {
     const { r, c } = e.target.dataset;
     if (r === undefined) return;
+    gridEdit.select(+r, +c);
     sheetState.cell = [sheetState.visible[+r], sheetData().columns[+c]];
     $("#sheet-hint").textContent = sheetState.cell.join(" · ");
   };
@@ -329,6 +334,7 @@ function bindGrid() {
   scroll.onkeydown = (e) => {
     const { r, c } = e.target.dataset;
     if (r === undefined) return;
+    if (gridEdit.key(e)) return;
     const dir = e.shiftKey ? -1 : 1;
     if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
       e.preventDefault();
@@ -362,6 +368,7 @@ function bindGrid() {
       .getData("text/plain")
       .replace(/\r/g, "")
       .replace(/\n$/, "");
+    if (gridEdit.singlePaste(e, text)) return;
     if (!/[\n\t]/.test(text)) return;
     e.preventDefault();
     const { r, c } = e.target.dataset,
@@ -386,8 +393,12 @@ function bindGrid() {
 async function gridCommand(cmd) {
   const sheet = sheetData(),
     samples = p.samples[mode];
+  if (cmd === "template") return gridEdit.template();
+  if (cmd === "pattern") return gridEdit.pattern();
+  if (cmd === "duplicate") return gridEdit.duplicate();
+  if (cmd === "paste-table") return gridEdit.pasteTable();
   if (["samples", "injection"].includes(cmd))
-    return choose(".xlsx,.csv,.tsv,.txt", (f) => importMetadata(f, cmd));
+    return choose(tableFormats, (f) => importMetadata(f, cmd));
   if (["undo", "redo"].includes(cmd)) return undoSheet(cmd === "redo");
   if (cmd === "order-map") return injectionMap();
   if (cmd === "csv")
@@ -476,9 +487,20 @@ async function gridCommand(cmd) {
     overlay(
       "Fill visible rows",
       `<p>Apply a value to the ${sheetState.visible.length} visible samples only. Filter the table first to work on a subset.</p>
-    <label>Column${sel("fill-column", available, field)}</label><label>Value<input id="fill-value" value="${esc(available.includes(field) ? samples[key]?.[field] : "")}"></label>
-    <button class="accent" id="fill-confirm">Fill ${sheetState.visible.length} rows</button>`,
+    <label>Column${sel("fill-column", available, field)}</label><label>Value<input id="fill-value" list="suggest-fill" value="${esc(available.includes(field) ? samples[key]?.[field] : "")}"></label>
+    <datalist id="suggest-fill"></datalist><button class="accent" id="fill-confirm">Fill ${sheetState.visible.length} rows</button>`,
     );
+    const suggestions = () => {
+      $("#suggest-fill").innerHTML = gridEdit
+        .values($("#fill-column").value)
+        .map((v) => `<option value="${esc(v)}"></option>`)
+        .join("");
+    };
+    suggestions();
+    $("#fill-column").onchange = () => {
+      $("#fill-value").value = "";
+      suggestions();
+    };
     $("#fill-confirm").onclick = () => {
       const col = $("#fill-column").value;
       rememberSheet();
@@ -670,6 +692,10 @@ function injectionMap() {
 async function importMetadata(file, kind, quick = false, tab = "") {
   if (!sheetData())
     throw Error("Load an aligned matrix with sample areas first.");
+  if (p.demo)
+    throw Error(
+      "Use Pipeline to start a real project before linking personal metadata. You can edit demo cells manually.",
+    );
   if (rawInfo()?.simulated)
     throw Error("Start a real study before adding metadata.");
   const chooser = tab ? $("#worksheet") : null;

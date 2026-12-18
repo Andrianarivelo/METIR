@@ -27,6 +27,21 @@ Sous Windows, installe Python 3.12 en 64 bits, décompresse le dossier et lance 
 
 Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Pour les sessions suivantes, lance `.venv/bin/python run_metir.py` dans le même dossier.
 
+## Essayer les nouveaux outils
+
+Le bouton **Tour** propose 18 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+
+![Démonstration avec des données simulées](discovery.gif)
+
+1. Dans **Metadata**, clique sur **Presets** pour ajouter les champs de l’étude. Sélectionne une cellule puis fais Maj + clic sur la dernière. Choisis une valeur au-dessus de la grille. Ctrl+D recopie vers le bas et Ctrl+R vers la droite. **Pattern** prévisualise une série de groupes. Vérifie le tri et les filtres avant de valider.
+2. Pour une étude réelle, importe les aires puis utilise **Paste table** pour coller un tableau avec ses en-têtes. Vérifie les identifiants appariés, les absents et les conflits. Tu peux aussi charger un fichier XLSX, ODS, CSV, TSV, JSON ou JSONL. Les modifications de la fiche invalident les calculs concernés.
+3. Dans la démo **POS**, ouvre **Search → Scan offline** et filtre sur 1042. Compare les formules, les erreurs en ppm et les InChIKey. **Pin hypothesis** conserve une piste sans modifier le classement SIRIUS. Plusieurs isomères ont la même masse. Vérifie la fragmentation et le temps de rétention avec un standard.
+4. Dans **Insights**, compare **Enriched** à **Control** pour **Diet** avec ajustement sur **Sex**. Choisis `score_test` et l’ion 1042 comme ancre, puis **Run insights**. Compare les intervalles d’effet, les points individuels et la fréquence de détection. **Co-variation** montre les ions qui varient ensemble après ajustement.
+5. Dans **Scores**, compare 1042 et 1079. Le nuage montre les observations avant ajustement. La corrélation tient compte des groupes et des ajustements. Dans la démo, le score est construit en partie à partir de 1042. Pour l’étude réelle, charge les scores mesurés et vérifie les valeurs manquantes.
+6. Dans **Families**, examine les ions de chaque famille. Dans **Neural map**, clique sur un animal pour examiner les signaux les moins bien reconstruits. Dans **Prediction**, compare les prédictions sur les animaux laissés de côté aux 39 essais avec étiquettes mélangées. Ces modèles restent exploratoires et sensibles aux effets de lot.
+
+**View CSV** exporte les résultats de l’onglet. **Export → HTML report** rassemble les comparaisons et les hypothèses épinglées. Consulte le [guide des méthodes et des limites](DISCOVERY.md).
+
 ## Reprendre l'étude RPPOS dans la version de développement
 
 1. Dans **Pipeline**, nomme le projet et choisis **POS**. Ouvre **Import MZmine table** pour garder les identifiants de la table alignée. Pour un nouvel alignement, choisis **Process injections**. Les identifiants changeront.

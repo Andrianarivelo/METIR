@@ -16,6 +16,14 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
+    if task == "scan":
+        from .reference import scan
+
+        return scan(project,mode,options,progress)
+    if task == "insights":
+        from .insights import run
+
+        return run(project, mode, options, progress)
     if task == "mzmine":
         return io.add(
             project, mode, task, data["name"], base64.b64decode(data["bytes"]), progress

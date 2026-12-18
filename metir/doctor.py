@@ -66,6 +66,12 @@ def check():
             "library.js",
             "workflow.js",
             "sheet.js",
+            "grid_edit.js",
+            "reference.js",
+            "insights.js",
+            "discovery.css",
+            "tour.js",
+            "tour.css",
             "processing.js",
             "plots.js",
             "study_pca.js",
@@ -90,6 +96,15 @@ def check():
             raise ValueError("Embedded centroid detection failed.")
         return "mzmine 4.11.15 adapted core · in-process JVM"
 
+    def reference():
+        from .reference import lookup
+
+        results = lookup("CHEBI:16828")
+        if not results["records"] or results["records"][0]["formula"] != "C11H12N2O2":
+            raise ValueError("Missing or invalid ChEBI index.")
+        return f"ChEBI {results['release']} · {results['size']:,} records"
+
+    step("Offline reference library", reference)
     step("Embedded LC-MS detection", raw)
     step("Engine and molecule drawing", analysis)
     step("Interface, loopback and temporary folder", resources)

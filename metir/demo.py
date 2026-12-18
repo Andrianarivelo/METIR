@@ -1,8 +1,10 @@
 """Generate a deterministic test study. No measured research data are bundled."""
 
 import numpy as np
-from .io import project, feature, analyse
-from .chem import references, annotate
+
+from .chem import annotate, references
+from .io import analyse, feature, project
+from .metadata import finalize, initialize
 
 
 def demo():
@@ -91,5 +93,20 @@ def demo():
                         + rng.normal(0, 0.13 if not i else 0.29)
                     )
                 )
+        # Simulated continuous metadata for the rank association walkthrough.
+        # Keep a separate seed so the original area matrix stays reproducible.
+        score_rng = np.random.default_rng(954)
+        guide = p["features"][mode + "/1042"]["areas"]
+        for name, row in samples.items():
+            row["score_test"] = str(
+                round(10 * np.log2(guide[name]) - 120 + score_rng.normal(0, 1.5), 2)
+            )
+            row["score_rechute"] = str(round(score_rng.uniform(0, 20), 2))
+        # Exercise the same editable sheet as a real alignment.
+        state = initialize(list(samples), samples)
+        state["sheet"]["factors"] = ["Diet", "Sex"]
+        finalize(**state)
+        p.setdefault("sheets", {})[mode] = state["sheet"]
+        p["samples"][mode] = state["samples"]
         analyse(p, mode, ["Diet", "Sex"], 199, "Unit variance")
     return p

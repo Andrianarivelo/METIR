@@ -8,6 +8,7 @@ from pathlib import Path
 from .chem import annotate, normal
 from .notebook import notebooks
 from .stats import fit
+from . import tables
 
 
 def project(title="Untitled study"):
@@ -58,7 +59,7 @@ def number(value):
 
 
 def rows(content):
-    text = content.decode("utf-8-sig")
+    text = tables.decode(content)
     header = text.splitlines()[0]
     delim = max("\t;,", key=header.count)
     reader = csv.reader(io.StringIO(text), delimiter=delim)
@@ -174,7 +175,15 @@ def add(p, mode, kind, filename, content, progress=None):
         # A typical study has hundreds of area columns. Re-parsing their
         # names and normalizing the same keys per row dominates import time.
         total = max(1, content.count(b"\n") - 1) if progress else 1
-        for n, raw in enumerate(rows(content), 1):
+        if Path(filename).suffix.lower() in tables.FORMATS:
+            from .metadata import read_table
+
+            table = read_table(filename,content,first_sheet=True)
+            source = table["rows"]
+            total = len(source)
+        else:
+            source = rows(content)
+        for n, raw in enumerate(source, 1):
             if n == 1:
                 areas = area_columns(raw) if kind == "mzmine" else {}
                 if areas:
