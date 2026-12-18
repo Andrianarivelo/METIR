@@ -2,9 +2,9 @@
 
 Work from a measured ion to a hypothesis you can check. The examples below use **simulated data**. You can try the complete workflow without opening a private study.
 
-**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
+**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
 
-> METIR Studio v0.3.0 includes this searchable guide under **Guide → Illustrated manual**. Use the [desktop downloads](../README.md#start-here) for your operating system.
+> METIR Studio v0.4.0 includes this searchable guide under **Guide → Illustrated manual**. Use the [desktop downloads](../README.md#start-here) for your operating system.
 
 ## Your first session
 
@@ -175,6 +175,48 @@ In **Insights**, choose a factor and the reference and comparison levels. If jus
 
 The small models train locally. They may be unavailable when too few independent samples or varying features remain. The app explains the reason. Use **View CSV** for all results on a tab. Use the chart’s **CSV** for the displayed subset. See [Insights methods and limitations](DISCOVERY.md).
 
+## Compare pathways and learned groups
+
+![Comparing pathway panels, inspecting scores and grouping ions by profile](../metir/static/guide-pathways.gif)
+
+### Try the example
+
+1. Open **Pathways** in the synthetic demo. Start with **POS**, **Pathway panels**, **Welch**, **Diet**, **Control** as reference and **Enriched** as the comparison. Click **Compare sets**. For a real project, first load an alignment and complete the group field in Metadata. Check blanks, order and batch. Only the current polarity is analyzed.
+2. Check the four counters. The demo has 158 aligned ions, 11 uniquely mapped candidate IDs and 5 panels with at least two measured members. Two set scores meet the default BH q cutoff. The other 19 panels lack coverage. Missing evidence is different from evidence of no difference.
+3. Choose **Aromatic amino acids**. The first chart shows a positive difference with a 95% confidence interval. The right chart shows one point per biological sample and a white mean marker. Read the omission range. A direction that can reverse when one member is removed needs a closer look.
+4. Scroll to **Member evidence**. The simulated tryptophan and tyrosine areas rise while phenylalanine falls. An average hides that opposition. Click an ion ID to examine its areas and evidence in Explore. Review identities, MS², sample handling and diet before suggesting a mechanism.
+5. Switch **Effects** to **Group means** for a heatmap. The numbers are mean scores. Color shows deviation from the unweighted mean across group means. Blank cells have insufficient coverage. Use **Enrichment** to ask whether a set contains more individual hits than expected from the tested background.
+6. Use **Edit as block** to copy the currently matched features into the block editor. Review existing assignments, choose a name and click **Apply**. The source set can overlap other sets. Each ion has one custom block. After an edit, run **Compare sets** again to refresh the snapshot.
+7. Save a `.metir` copy. **Mapping CSV** gives a reason for each retained or original input ion. **Sets CSV** includes matched and absent IDs, estimates, coverage, sensitivity and adjusted tests. **Scores CSV** includes each scored set and sample. **Members CSV** covers the selected set. Choose **Style** on the figures to export vector graphics with their plotted data.
+
+### Choose groups of molecules
+
+| Group features | Meaning and limitations |
+| --- | --- |
+| Pathway panels | 24 small, manually composed panels. They cover selected metabolites related to amino acids, lipids, energy, purines, redox and other processes. KEGG links provide related reference maps. The panels are incomplete, cross-species hypotheses. |
+| My blocks | Your assignments take precedence over chemical families. Unclassified ions stay in the background. Include only groups you can justify independently of the comparison. |
+| Spearman clusters | Average-linkage clustering of ion profiles using 1 minus their Spearman correlation. Choose 2–24 groups. Up to 3,500 complete varying features. |
+| Neural map | A small one-dimensional self-organizing map learns neighborhoods of similar standardized profiles. Choose 2–24 neurons. Only occupied neurons appear. Numbers identify nearby prototypes along the map. Validate these exploratory groups on new samples. |
+| KEGG GMT | Load or paste your own sets of KEGG compound IDs such as `C00078`. Use an organism-appropriate library. |
+| Feature GMT | Use your own aligned IDs even without a structure. Multiple ions may represent the same molecule. |
+
+For a custom library, choose **Use demo sets** to see a working template. In a spreadsheet put a unique set name in the first column, a description in the second and one member per remaining column. Paste the selected cells without a header, or load a UTF-8 tab-delimited GMT file. Keep at least two distinct members per row. Use one ID type throughout. Up to 250 sets and 300,000 characters are supported.
+
+Compound mapping uses a full InChIKey from the selected candidate and a unique KEGG compound cross-reference in the bundled ChEBI subset. Ambiguous keys, flagged conflicts and unchosen tied leaders are omitted. Under **Score & thresholds**, include pinned ChEBI hypotheses only if you accept their uncertainty. Check results with pins off. An ion mass or name alone cannot identify a compound. If several ions point to one ID, the sample median of their log areas counts once. Inspect discordant ions before combining them.
+
+### Choose the comparison
+
+- **Welch** compares two independent groups, with at least three observations per group. The effect is comparison minus reference. Samples in other groups are omitted.
+- **Paired** compares two measurements on each subject. Choose the subject field under **Pair ID**. Supply at least three complete pairs, one observation per subject per condition. Incomplete pairs, conflicting rat IDs and duplicates are rejected. The paired t test uses within-subject differences. Lines connect paired samples.
+- **Kruskal–Wallis** tests all independent groups together, with at least five observations per group. The tie-corrected H statistic tests differences in rank distributions. It does not identify a particular pair or direction. Plan follow-up contrasts and account for their multiplicity.
+
+The app uses retained processed areas when available and original areas otherwise. QC, blanks, excluded samples and features marked Exclude are left out. A profile must be complete and varying across the included samples. Zero remains zero. **Standardized** averages member z scores after log₂(1 + area). **Log area** averages the transformed values directly. A large raw signal in one specimen can distort a mean. Check individual observations. Neither score measures pathway flux.
+
+The score and member tests have separate Benjamini–Hochberg corrections. Within each family a comparison with no estimable variance contributes p = 1 to correction and stays blank in the table. The intervals are individual 95% t intervals. **Enrichment** uses a one-sided hypergeometric test for member q values below the cutoff, corrected separately across eligible sets. Its universe includes every testable member, including those outside all sets. It needs both hits and non-hits, enough tested members and a nonempty background outside the set.
+
+The omission range shows the smallest and largest two-group differences after removing one member at a time. Mean r summarizes Pearson correlations across the measured member profiles. Both checks are descriptive. Sets can share members, and co-varying ions can inflate enrichment. Group discovery uses the same samples as the tests. Treat those results as exploratory. Repeated settings and contrasts are separate analyses. For independent groups with a potential confounder, check the adjusted feature estimates in **Insights** before interpreting a set.
+
+
 ## Compare molecular blocks
 
 ![From the category wheel to a fitted block, original measurements and a custom review](../metir/static/guide-blocks.gif)
@@ -287,6 +329,7 @@ Plot CSV and full analysis CSV serve different questions. For a filtered feature
 
 | Symptom | First check |
 | --- | --- |
+| Pathways is missing | Install METIR Studio v0.4.0 or later. |
 | Blocks, Style or Browse spectra is missing | Install METIR Studio v0.3.0 or later and reopen the project. |
 | An injection has no peaks | Check polarity, scan type, units, peak widths, noise and the presence threshold. Inspect an authentic known signal. |
 | A table has no samples | Confirm Peak area headers or use Map columns to select the intensity fields. |

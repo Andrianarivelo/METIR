@@ -6,6 +6,14 @@ Start from an existing alignment or [process injections](MZMINE.md). Inspect ext
 
 Feature keys are the pair of polarity and original aligned row ID. Keep leading zeros consistent. Review unmatched IDs in Study. Never merge by rounded m/z, RT alone, SIRIUS internal ID, scan number or a plotting index. Validate the first few joins manually. The app keeps one aligned row per key. A changed alignment requires a new study.
 
+## Pathways and learned groups
+
+See the [comparison tutorial](MANUAL.md#compare-pathways-and-learned-groups) and the [panel definitions](../metir/data/panels.tsv). Each record gives the panel name, a related KEGG map number, a hand-selected list of compound IDs and an interpretation prompt. These are small teaching and screening sets. Their coverage denominator is the defined list, and their members may appear in multiple sets. The bundled ChEBI cross-reference is limited to the curated offline subset. A selected structure is still a hypothesis.
+
+For a scored set with k members, each sample contributes one mean of k transformed intensities. Standardization uses each member’s sample standard deviation over the selected observations. The mean correlation is computed as (k × variance of the mean standardized profile − 1) / (k − 1). The sensitivity range recomputes the signed difference with each member in turn omitted, keeping the other transformations fixed. These checks are descriptive. No pathway activation, causality or predictive accuracy follows from the set test.
+
+The batch Kohonen network uses at most 2,048 randomly selected profiles with seed 42. Each of 24 passes assigns standardized profiles to the closest unit by dot product, then updates unit vectors by Gaussian neighborhood smoothing, shrinking the radius to 0.42. All eligible profiles are assigned in a final pass. Compare the learned profiles with batches and QC. Learning and testing groups in one dataset calls for validation on independent samples.
+
 ## ASCA+ and imported selections
 
 An imported selection requires `feature_id`, with optional `effect`, `loading`, `contribution` in percent and `section`. Use one row per feature and effect. A saved notebook can contain multiple occurrences of a feature. Confirm each figure with an informative effect name. Separate comparisons need distinct names. Numeric labels from saved tables are suggestions. Neither sign nor magnitude is imputed from images.

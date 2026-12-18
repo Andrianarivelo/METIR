@@ -6,7 +6,7 @@
 
 ## Démarrer
 
-[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec douze GIF. Dans la version 0.3.0, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec treize GIF. Dans la version 0.4.0, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
 
 Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, choisis **Amino acids**. Parmi les 13 signaux testés, 5 ont un q inférieur à 0,05. Examine les changements, l’ACP du bloc et les mesures individuelles. Les anneaux indiquent, de l’extérieur vers le centre, la détection, le sens de variation, la significativité et ton appréciation biologique.
 
@@ -16,7 +16,7 @@ Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les sy
 
 Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
 
-[Télécharge METIR Studio v0.3.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+[Télécharge METIR Studio v0.4.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
 
 - **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
 - **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
@@ -24,7 +24,7 @@ Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l�
 
 L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
 
-Pour travailler avec les sources, [télécharge le code de la version 0.3.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.3.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+Pour travailler avec les sources, [télécharge le code de la version 0.4.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.4.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 
@@ -47,7 +47,7 @@ Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé.
 
 ## Essayer les nouveaux outils
 
-Le bouton **Tour** propose 19 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+Le bouton **Tour** propose 20 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
 
 ![Démonstration avec des données simulées](discovery.gif)
 
@@ -59,6 +59,16 @@ Le bouton **Tour** propose 19 étapes. Dans **Guide**, tu peux commencer directe
 6. Dans **Families**, examine les ions de chaque famille. Dans **Neural map**, clique sur un animal pour examiner les signaux les moins bien reconstruits. Dans **Prediction**, compare les prédictions sur les animaux laissés de côté aux 39 essais avec étiquettes mélangées. Ces modèles restent exploratoires et sensibles aux effets de lot.
 
 **View CSV** exporte les résultats de l’onglet. **Export → HTML report** rassemble les comparaisons et les hypothèses épinglées. Consulte le [guide des méthodes et des limites](DISCOVERY.md).
+
+## Comparer des voies et des profils
+
+1. Dans la démo **POS**, ouvre **Pathways**. Choisis **Pathway panels**, **Welch**, **Diet**, puis **Control** et **Enriched**. Clique sur **Compare sets**.
+2. Sur les 24 groupes proposés, cinq ont au moins deux candidats mesurés. Deux scores passent le seuil q de 0,05. Les groupes sans score manquent de données.
+3. Sélectionne **Aromatic amino acids**. Dans cette simulation, le tryptophane et la tyrosine augmentent, tandis que la phénylalanine diminue. La moyenne peut masquer des réponses opposées. Vérifie chaque ion, les fragments et les contrôles qualité.
+4. Passe à **Group means** pour comparer les moyennes, puis à **Enrichment** pour vérifier si les candidats significatifs sont surreprésentés. Le bouton **Edit as block** ouvre la liste des ions à enregistrer ensemble.
+5. Pour des mesures répétées, utilise **Paired** avec un identifiant par sujet et une mesure par condition. Pour plusieurs groupes indépendants, utilise **Kruskal–Wallis**. Un résultat global ne précise pas quels groupes diffèrent.
+6. Sans noms de molécules, essaie **Spearman clusters** ou **Neural map**. Les groupes appris sur la cohorte restent exploratoires. Teste-les sur une cohorte indépendante. Pour tes propres listes, colle un tableau sans en-tête dans **Feature GMT** avec un nom, une description et un identifiant par colonne.
+7. Exporte **Mapping CSV**, **Sets CSV** et **Scores CSV**, puis sauvegarde le projet. Un signal d’abondance ne suffit pas à démontrer une activation biologique.
 
 ## Reprendre l'étude RPPOS dans la version de développement
 

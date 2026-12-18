@@ -16,6 +16,10 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
+    if task == "pathways":
+        from .pathways import run
+
+        return run(project, mode, options, progress)
     if task == "scan":
         from .reference import scan
 
@@ -65,6 +69,7 @@ def perform(data, progress):
             options["normalization"],
             options["missing"],
             options["scaling"],
+            progress,
         )
     raise ValueError("Unknown workflow step.")
 

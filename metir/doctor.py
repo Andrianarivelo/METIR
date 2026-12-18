@@ -77,6 +77,11 @@ def check():
             "plots.css",
             "formats.js",
             "blocks.js",
+            "pathways.js",
+            "pathways.css",
+            "motion.css",
+            "motion.js",
+            "pulse.svg",
             "block_charts.js",
             "blocks.css",
             "manual.html",
@@ -87,6 +92,7 @@ def check():
                 for name in (
                     "board",
                     "blocks",
+                    "pathways",
                     "insights",
                     "mapping",
                     "metadata",
@@ -131,7 +137,17 @@ def check():
             raise ValueError("Missing or invalid ChEBI index.")
         return f"ChEBI {results['release']} · {results['size']:,} records"
 
+    def panels():
+        from .pathways import _catalog, _crosswalk
+
+        sets = _catalog("panels", "")
+        codes = set(_crosswalk().values())
+        if len(sets) != 24 or any(not set(s[2]) <= codes for s in sets):
+            raise ValueError("Check the pathway panels and ChEBI identifiers.")
+        return f"{len(sets)} offline panels"
+
     step("Offline reference library", reference)
+    step("Pathway comparisons", panels)
     step("Embedded LC-MS detection", raw)
     step("Engine and molecule drawing", analysis)
     step("Interface, loopback and temporary folder", resources)

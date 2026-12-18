@@ -14,6 +14,7 @@ dist/
 *.zip
 *.bundle
 !examples/*
+!metir/data/panels.tsv
 .ruff_cache/
 
 *.mzml

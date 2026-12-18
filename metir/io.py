@@ -368,7 +368,7 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
     return p
 
 
-def analysis_inputs(p, mode):
+def analysis_inputs(p, mode, *, paired=False):
     """Project the active matrix onto independent biological samples only."""
     if p.get("processing", {}).get(mode):
         from .preprocess import processed_features
@@ -402,7 +402,7 @@ def analysis_inputs(p, mode):
             for f in feats
         ]
     subjects = [s.get("rat_id") for s in samples.values() if s.get("rat_id")]
-    if len(set(subjects)) != len(subjects):
+    if not paired and len(set(subjects)) != len(subjects):
         raise ValueError(
             "Repeated rat IDs require a blocked analysis. Check the sample sheet."
         )

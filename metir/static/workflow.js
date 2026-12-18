@@ -64,6 +64,7 @@ function invalidate(pol, includeProcessing = true) {
   delete p.pca?.[pol];
   delete p.statistics?.[pol];
   delete p.insights?.[pol];
+  delete p.pathways?.[pol];
   if (pol === mode) {
     insights.reset();
     references.reset();
@@ -208,7 +209,7 @@ function pipelinePage() {
       stages
         .map(
           ([id, name], i) =>
-            `<button data-act="go-${id}"><b>0${i + 1}</b><span><strong>${name}</strong>${descriptions[i]}</span><em>${esc(status[i] || "Open")}</em>${icon("right")}</button>`,
+            `<button class="${status[i] ? "complete" : ""}" data-act="go-${id}"><b>0${i + 1}</b><span><strong>${name}</strong>${descriptions[i]}</span><em>${esc(status[i] || "Open")}</em>${icon("right")}</button>`,
         )
         .join("") +
       "</div>",
@@ -269,8 +270,8 @@ async function background(task, data, heading) {
   const job = pendingJob,
     dialog = $("#modal"),
     form = dialog.open;
-  const bar = `<div class="job"><div class="row"><strong id="job-label">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
-    <progress max="100" id="job-progress"></progress><p>${esc(heading)} · ${mode}</p>${action("cancel-job", "Cancel")}</div>`;
+  const bar = `<div class="job"><div class="row"><img alt="" src="pulse.svg"><strong id="job-label" role="status">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
+    <progress aria-labelledby="job-label" max="100" id="job-progress"></progress><ul id="job-history"></ul><p>${esc(heading)} · ${mode}</p>${action("cancel-job", "Cancel")}</div>`;
   if (form) {
     for (const node of [...dialog.children]) node.inert = true;
     dialog.insertAdjacentHTML("beforeend", bar);
@@ -288,11 +289,9 @@ async function background(task, data, heading) {
       const r = await api("job-status", { token });
       if (job.abort) break;
       if (r.error) throw Error(r.error);
+      activity.job(r.message, r.percent);
       if (r.done) return r.result;
-      $("#job-label").textContent = r.message;
-      $("#job-percent").textContent = Math.round(r.percent) + "%";
-      $("#job-progress").value = r.percent;
-      await sleepMs(120);
+      await sleepMs(r.percent < 10 ? 65 : 105);
     }
     await api("job-cancel", { token });
     throw Error("Cancelled. The previous results are unchanged.");

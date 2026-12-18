@@ -1,3 +1,10 @@
+# METIR 0.4.0
+
+- Compare 24 offline metabolite panels, custom KEGG or feature GMT lists, molecular blocks, Spearman clusters and profiles learned with a small self-organizing map.
+- Choose Welch, matched-pair or Kruskal–Wallis tests. Inspect independent member and set corrections, overrepresentation, signed effects, sample distributions, group means and leave-one-member-out sensitivity.
+- Trace structure mappings and unmapped IDs, save groups to Blocks, export the comparison and reopen a project snapshot. Follow the new animated tutorial.
+- Speed up wide-matrix ASCA+ and PCA, show progress during processing and export, and animate the METIR mark with a reduced-motion option.
+
 # METIR 0.3.0
 
 - Explore molecular families or custom blocks. Compare detection, signed effects, BH significance and independent review decisions with a circular plot, ranked bars, PCA, group distributions and traceable CSV exports.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-5 -5 52 52">
+ <defs>
+  <linearGradient id="t" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#56ffdc"/><stop offset="1" stop-color="#7e8dff"/></linearGradient>
+  <path id="ring" d="M4 28V15l9-5 8 5 9-5 8 5v13l-8 5-9-5-8 5z" pathLength="100"/>
+  <style>
+   .trace{stroke-dasharray:13 87;animation:pass 4s linear infinite}
+   .halo{transform-box:fill-box;transform-origin:center;animation:pulse 4s ease-out infinite}
+   .b{animation-delay:-2.95s}.c{animation-delay:-1.95s}
+   @keyframes pass{from{stroke-dashoffset:6}to{stroke-dashoffset:-94}}
+   @keyframes pulse{0%,100%{opacity:.42;transform:scale(.7)}35%,99.99%{opacity:0;transform:scale(1.65)}}
+   @media(prefers-reduced-motion:reduce){.trace,.halo{animation:none;opacity:0}}
+  </style>
+ </defs>
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <use href="#ring" fill="#35decd" fill-opacity=".09" stroke="url(#t)" stroke-width="2.8"/>
+ <path d="M21 15v13" stroke="url(#t)" stroke-width="2.8"/>
+ <use href="#ring" class="trace" stroke="#e0fff8" stroke-width="2.7"/>
+ <g stroke-width="1.6"><circle class="halo" cx="4" cy="28" r="5" stroke="#55ffdf"/><circle class="halo b" cx="21" cy="15" r="5" stroke="#74e9ff"/><circle class="halo c" cx="38" cy="28" r="5" stroke="#a49cff"/></g>
+ </g>
+ <circle cx="4" cy="28" r="3.7" fill="#56f4d0"/><circle cx="21" cy="15" r="4.3" fill="#72ecf0"/><circle cx="38" cy="28" r="3.7" fill="#9a98ff"/>
+</svg>

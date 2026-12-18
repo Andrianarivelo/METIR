@@ -305,6 +305,10 @@ function watchRaw(token) {
         ...state.steps.map((step) => {
           const row = document.createElement("div");
           row.textContent = step.name + " · " + step.stage;
+          const meter = document.createElement("progress");
+          meter.value = step.progress;
+          meter.setAttribute("aria-label", row.textContent);
+          row.append(meter);
           return row;
         }),
       );

@@ -29,14 +29,19 @@ function fail(err) {
   else notify(err.message);
 }
 async function api(action, payload = {}) {
-  const res = await fetch("/api/" + action, {
-    method: "POST",
-    headers: { "X-Metir": "studio", "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  const d = await res.json();
-  if (!res.ok) throw Error(d.error);
-  return d;
+  const done = activity.begin();
+  try {
+    const res = await fetch("/api/" + action, {
+      method: "POST",
+      headers: { "X-Metir": "studio", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const d = await res.json();
+    if (!res.ok) throw Error(d.error);
+    return d;
+  } finally {
+    done();
+  }
 }
 function save(filename, content, type = "text/plain") {
   const a = document.createElement("a");
@@ -152,7 +157,7 @@ function sorted() {
 }
 function header() {
   $("#head").innerHTML =
-    `<div class="logo"><img src="mark.svg">METIR</div><div class="divider"></div>
+    `<div class="logo"><img src="pulse.svg" alt="">METIR</div><div class="divider"></div>
  <button class="ghost title" data-act="project">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
  ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<button id="save-state" class="ghost small" data-act="history">${esc(saveState())}</button>`}
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
@@ -169,6 +174,7 @@ function header() {
     asca: "ASCA+",
     fit: "Statistics",
     insights: "Insights",
+    pathways: "Pathways",
     blocks: "Blocks",
     classes: "Classes",
     figures: "Figures",
@@ -394,6 +400,7 @@ async function render(keep = false) {
       results: evidencePage,
       asca,
       classes,
+      pathways: pathways.page,
       blocks: blocks.page,
       figures,
       transfer,
@@ -404,6 +411,7 @@ async function render(keep = false) {
       fit: statistics,
     }[page]();
   if (page === "blocks") blocks.bind();
+  if (page === "pathways") pathways.bind();
   if (page === "search") references.bind();
   if (page === "insights") insights.bind();
   if (page === "metadata") bindGrid();
@@ -877,6 +885,7 @@ async function resetStudy(newp, book = null, destination = "") {
   lastSearch = "";
   figuresLab.reset();
   blocks.reset();
+  pathways.reset();
   references.reset();
   insights.reset();
   dirty = false;
@@ -1044,6 +1053,7 @@ async function act(a) {
   if (a.startsWith("mode-")) {
     mode = a.slice(5);
     blocks.reset();
+    pathways.reset();
     references.reset();
     insights.reset();
     resetGrid();

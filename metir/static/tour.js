@@ -399,6 +399,18 @@ const tour = (() => {
       ],
     },
     {
+      page: "pathways",
+      chapter: 7,
+      anchors: ["#pw-form", "#main .empty"],
+      title: "Which molecules change together?",
+      lead: "Compare small pathway panels, custom sets, blocks or groups learned from similar abundance profiles.",
+      sections: [
+        ["Choose the design", "Use Welch for independent groups, Paired for matched subjects or Kruskal–Wallis for all groups."],
+        ["Check membership", "The mapping CSV traces full structure keys and duplicate ions. Check the original spectra before trusting an identity."],
+        ["Interpret the pattern", "Inspect sample scores, opposing members and the effect of removing one member. Validate data-derived groups in another cohort."],
+      ],
+    },
+    {
       page: "blocks",
       chapter: 7,
       anchors: ["#blk-wheel", "#main .empty"],

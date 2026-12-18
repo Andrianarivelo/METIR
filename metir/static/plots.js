@@ -440,7 +440,7 @@ const figuresLab = (() => {
       URL.revokeObjectURL(url);
     }
   }
-  async function download(items, board, format) {
+  async function download(items, board, format, step) {
     const name = board
       ? "METIR-board"
       : "METIR-" +
@@ -460,6 +460,7 @@ const figuresLab = (() => {
     });
     if (format === "ZIP") {
       for (const f of ["SVG", "PDF", "PNG"]) {
+        step(f);
         const blob = await image(compose(items, board), f);
         files[name + "." + f.toLowerCase()] = new Uint8Array(
           await blob.arrayBuffer(),
@@ -759,7 +760,18 @@ const figuresLab = (() => {
         controls.forEach((n) => (n.disabled = true));
         try {
           error("Preparing " + fmt + "…");
-          await download(showBoard ? panels : [edit], showBoard, fmt);
+          const meter = document.createElement("progress");
+          meter.max = 3;
+          meter.setAttribute("aria-label", "Figure export");
+          info.after(meter);
+          try {
+            await download(showBoard ? panels : [edit], showBoard, fmt, (f) => {
+              error("Preparing " + f + "…");
+              meter.value = ["SVG", "PDF", "PNG"].indexOf(f);
+            });
+          } finally {
+            meter.remove();
+          }
           error("Ready · " + fmt);
         } catch (e) {
           error(e.message);

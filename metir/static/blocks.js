@@ -669,5 +669,21 @@ const blocks = (() => {
     on("edit-set", () => editor(subset()));
     drawPCA().catch(fail);
   }
-  return { page: pageView, bind, reset };
+  // Copy a set through the existing review dialog. No assignments change
+  // until the user confirms the complete matched list.
+  function fromSet(keys, name) {
+    view = calculate();
+    const rows = keys.map((k) => view.byKey.get(k));
+    if (!rows.length || rows.some((r) => !r))
+      return notify("Study changed. Compare again before assigning a block.");
+    editor(rows);
+    $("#blk-name").value = name.slice(0, 80);
+    const assigned = rows.filter((r) => r.custom_block).length;
+    $("#blk-count").textContent =
+      rows.length +
+      " matched · " +
+      assigned +
+      " existing assignments will be replaced.";
+  }
+  return { page: pageView, bind, reset, fromSet };
 })();

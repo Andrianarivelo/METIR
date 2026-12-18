@@ -21,6 +21,24 @@ def _bh(ps):
     return q.tolist()
 
 
+def _axes(matrix, dimensions=None):
+    """Return the leading sample axes without forming an unused wide V matrix.
+
+    The Gram eigenvalues are squared singular values. Fall back to the
+    direct SVD when the requested loading would involve dividing by noise.
+    """
+    if matrix.shape[1] > 2 * len(matrix):
+        values, u = np.linalg.eigh(matrix @ matrix.T)
+        if dimensions is None or values[-dimensions] > values[-1] * 1e-12:
+            s = np.sqrt(np.maximum(values[::-1], 0))
+            u = u[:, ::-1]
+            v = None
+            if dimensions:
+                v = (u[:, :dimensions].T @ matrix) / s[:dimensions, None]
+            return u, s, v
+    return np.linalg.svd(matrix, full_matrices=False)
+
+
 def fit(
     features,
     metadata,
@@ -86,7 +104,7 @@ def fit(
     # All projections and permutations can be evaluated in sample space.
     # Multiplication by the right singular vectors preserves Frobenius norms.
     # This avoids moving thousands of feature columns in every permutation.
-    u, s, _ = np.linalg.svd(y, full_matrices=False)
+    u, s, _ = _axes(y)
     short = u * s
     pinv = np.linalg.pinv(X)
     beta = pinv @ y
@@ -100,17 +118,21 @@ def fit(
     rng = np.random.default_rng(seed)
     start = 1
     fits = []
+    Q = np.linalg.qr(X)[0]
     for index, (name, columns) in enumerate(terms.items()):
         end = start + columns.shape[1]
         effect = columns @ beta[start:end]
         X0 = np.delete(X, np.s_[start:end], axis=1)
-        Q = np.linalg.qr(X)[0]
         Q0 = np.linalg.qr(X0)[0]
         H0 = Q0 @ (Q0.T @ short)
         r0 = short - H0
         partial = max(0.0, float(np.sum(r0**2) - error))
         stat = partial / error * df / columns.shape[1]
         count = 0
+        # The reduced residual is orthogonal to the nuisance design. Its
+        # squared norm is unchanged when rows are permuted. Work with the
+        # small orthogonal projections instead of building two n x n fits.
+        residual_ss = float(np.sum(r0**2))
         # Freedman–Lane keeps nuisance terms fixed and permutes reduced-model
         # residual rows as whole sample vectors. This requires exchangeability.
         for i in range(permutations):
@@ -119,14 +141,18 @@ def fit(
                     10 + 87 * (index + i / permutations) / len(terms),
                     f"{name} · permutation {i + 1} of {permutations}",
                 )
-            yp = H0 + rng.permutation(r0)
-            full_ss = np.sum((yp - Q @ (Q.T @ yp)) ** 2)
-            red_ss = np.sum((yp - Q0 @ (Q0.T @ yp)) ** 2)
+            permuted = rng.permutation(r0)
+            full_ss = residual_ss - np.sum((Q.T @ permuted) ** 2)
+            red_ss = residual_ss - np.sum((Q0.T @ permuted) ** 2)
             count += int(
                 (red_ss - full_ss) * df >= (stat - 1e-10) * columns.shape[1] * full_ss
             )
         # ASCA scores are projected with residuals to display within-cell scatter.
-        U, singular, _ = np.linalg.svd(effect, full_matrices=False)
+        # The term's basis spans its effect. For a binary factor this
+        # reduces the decomposition to a single row, even in a wide study.
+        basis = np.linalg.qr(columns)[0]
+        axes, singular, _ = _axes(basis.T @ effect)
+        U = basis @ axes
         energy = float(np.sum(effect**2))
         if energy > total * 1e-14:
             loading = (U[:, 0] @ effect) / singular[0]
@@ -161,7 +187,16 @@ def fit(
     return fits
 
 
-def explore(features, metadata, factor, contrasts, normalization, missing, scaling):
+def explore(
+    features,
+    metadata,
+    factor,
+    contrasts,
+    normalization,
+    missing,
+    scaling,
+    progress=None,
+):
     """Descriptive PCA, hierarchical heatmap, two-group Welch tests and BH."""
     from scipy.stats import ttest_ind
     from scipy.cluster.hierarchy import linkage, leaves_list
@@ -214,13 +249,17 @@ def explore(features, metadata, factor, contrasts, normalization, missing, scali
         raise ValueError("PCA requires at least two varying features.")
     z = (y - y.mean(axis=0)) / sd
     mat = z if scaling == "Unit variance" else y - y.mean(axis=0)
-    u, s, v = np.linalg.svd(mat, full_matrices=False)
+    if progress:
+        progress(53, "Projecting sample scores and feature loadings")
+    u, s, v = _axes(mat, 2)
     score = u[:, :2] * s[:2]
     base, other = [y[np.array(groups) == g] for g in contrasts]
     delta = other.mean(axis=0) - base.mean(axis=0)
     valid = (base.std(axis=0) + other.std(axis=0)) > 1e-11
     # Constant groups are untestable. Include them at p=1 for conservative
     # multiplicity correction, but leave their test cells blank on export.
+    if progress:
+        progress(72, "Testing groups and controlling false discoveries")
     ps = np.ones(len(keys))
     ps[valid] = ttest_ind(
         other[:, valid], base[:, valid], axis=0, equal_var=False
@@ -228,6 +267,8 @@ def explore(features, metadata, factor, contrasts, normalization, missing, scali
     ps = np.nan_to_num(ps, nan=1.0)
     qs = _bh(ps)
     order = np.argsort(ps, kind="stable")[:25]
+    if progress:
+        progress(90, "Clustering the leading features")
     heat = z[:, order].T
     order = order[leaves_list(linkage(heat, method="average", optimal_ordering=True))]
     return dict(

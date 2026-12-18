@@ -1,36 +1,41 @@
-<p align="center"><img src="metir/static/mark.svg" width="72" alt="METIR logo"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="metir/static/mark.svg">
+    <img src="docs/metir.gif" width="96" height="96" alt="METIR molecular logo">
+  </picture>
+</p>
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
-Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a Python desktop app.</p>
+From LC-MS injections to biological questions. Compare metabolite sets, inspect ASCA+ effects and review molecular evidence on your desktop.</p>
 <p align="center"><a href="docs/MANUAL.md"><strong>Illustrated manual</strong></a> · <a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
 ## Start here
 
-**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
+**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
 
-> **New in v0.3.0** — [Compare molecular blocks](docs/MANUAL.md#compare-molecular-blocks), inspect individual measurements and [export publication figures](docs/MANUAL.md#assemble-a-figure). All five downloads include the [illustrated manual](docs/MANUAL.md) with 12 animated tutorials.
+> **New in v0.4.0** — Compare [pathway panels and learned groups](docs/MANUAL.md#compare-pathways-and-learned-groups), test matched samples and check whether one molecule drives a result. The offline manual includes 13 animated tutorials.
 
-**[METIR Studio v0.3.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.3.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
+**[Latest METIR Studio release](https://github.com/Andrianarivelo/METIR/releases/latest)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
 
 | Platform | Download | How to install |
 | --- | --- | --- |
-| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/METIR-Windows-x64-Setup.exe) · 282 MB | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
-| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/METIR-macOS-arm64.dmg) · 315 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
-| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/METIR-macOS-x86_64.dmg) · 333 MB | Drag **METIR** into **Applications** and eject the image. |
-| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/METIR-Linux-amd64.deb) · 374 MB | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
-| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/METIR-Linux-x86_64.tar.gz) · 355 MB | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
+| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Windows-x64-Setup.exe) | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
+| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-arm64.dmg) | Open the image, drag **METIR** into **Applications** and eject the image. |
+| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-x86_64.dmg) | Drag **METIR** into **Applications** and eject the image. |
+| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-amd64.deb) | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
+| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-x86_64.tar.gz) | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
 
 On a Mac, check **Apple menu → About This Mac**. An M-series chip uses the Apple silicon download. Both Mac builds were tested on macOS 15.
 
 Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple notarization. If your system blocks a download, use the [Conda instructions](#install-with-conda).
 
-[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/runs/50396487840)
+[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/workflows/release.yml)
 
 **First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
 
 ### Install from source
 
-For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For the exact source used to build the installers, use the [v0.3.0 source](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.3.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
+For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For a specific release, use its source ZIP on the [releases page](https://github.com/Andrianarivelo/METIR/releases). Open a terminal in the folder containing `install.py` and `environment.yml`.
 
 Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
@@ -92,6 +97,16 @@ The Windows desktop uses software compositing for web content to avoid flashing 
 
 ## Try the new tools
 
+### Does a whole pathway change, or just a few members?
+
+1. Open **Pathways** in the synthetic POS demo. Keep **Diet**, **Control** and **Enriched**, then click **Compare sets**.
+2. Select **Aromatic amino acids**. The average score is higher in the Enriched group, but the individual members move in opposite directions. Read the omission check to see how much the result depends on each member.
+3. Switch to **Group means** for a heatmap or **Enrichment** for an overrepresentation test. Click an ion ID to verify the evidence. Use **Edit as block** to keep a group for further review.
+
+![Comparing pathway panels and exploring groups learned with a neural map](metir/static/guide-pathways.gif)
+
+The 24 offline panels cover selected compounds. Import your own tab-separated lists, compare saved blocks, cluster profiles by Spearman correlation or train a small local self-organizing map. Check any learned groups on independent data. These analyses cannot establish pathway activation or flux. [Read the tutorial and assumptions](docs/MANUAL.md#compare-pathways-and-learned-groups).
+
 ### Find the features driving each molecular block
 
 1. Open **Blocks** in the synthetic demo. Read the wheel from the outside in to see detection, direction of change, statistical significance and your biological review.
@@ -103,7 +118,7 @@ Counts refer to ion features. Multiple ions can come from one molecule. Check **
 
 ![Comparing molecular families, inspecting PCA and individual measurements, then assigning a custom block](metir/static/guide-blocks.gif)
 
-[View a four-panel example (PDF)](docs/blocks-example.pdf) · [Download the vector figures, 300 DPI PNG and four plotted CSVs](https://raw.githubusercontent.com/Andrianarivelo/METIR/v0.3.0/docs/blocks-example.zip)
+[View a four-panel example (PDF)](docs/blocks-example.pdf) · [Download the vector figures, 300 DPI PNG and four plotted CSVs](https://raw.githubusercontent.com/Andrianarivelo/METIR/main/docs/blocks-example.zip)
 
 ### Prepare a figure with its data
 
@@ -121,7 +136,7 @@ Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** incl
 
 ### Explore the synthetic study
 
-Open the **synthetic demo** in POS mode. Choose **Tour** for the 19-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
+Open the **synthetic demo** in POS mode. Choose **Tour** for the 20-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
 
 ![A 42-second walkthrough of metadata presets, offline ChEBI scanning, effect intervals, score associations and neural views](docs/discovery.gif)
 
@@ -209,7 +224,7 @@ Keep positive and negative modes separate. For statistics, match metadata sample
 
 [Download an installer](#start-here) and save a copy of important projects before upgrading. Keep portable installations together with their `_internal` folder. Projects and revision history are stored separately from the app.
 
-To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/download/v0.3.0/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
+To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
 
 After installing, run **Doctor** in a terminal to verify the offline library, the embedded mass detector, the desktop dependencies and the sample analysis.
 
@@ -222,7 +237,7 @@ After installing, run **Doctor** in a terminal to verify the offline library, th
 
 **Reproducing a structure check** — Keep the Doctor output with your analysis. RDKit versions may differ by platform. All five downloads include the same ChEBI 258 index.
 
-Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot, inspect molecular blocks, PCA and area distributions, then close automatically. Use `--browser` if the desktop renderer has display problems.
+Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot, inspect molecular blocks, PCA, area distributions and pathway panels, then close automatically. Use `--browser` if the desktop renderer has display problems.
 
 ## For developers
 
@@ -239,6 +254,7 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 | [metir/workspace.py](metir/workspace.py), [metir/workflow.py](metir/workflow.py) | Versioned studies and cancellable analyses |
 | [metir/notebook.py](metir/notebook.py) | Passive notebook and MIME reading, text suggestions |
 | [metir/stats.py](metir/stats.py) | ASCA+, permutation tests and exploratory statistics |
+| [metir/pathways.py](metir/pathways.py) and [panel definitions](metir/data/panels.tsv) | Local set comparisons, structure mapping, enrichment, correlation clustering and the Kohonen map |
 | [metir/insights.py](metir/insights.py) and [metir/neural.py](metir/neural.py) | Adjusted effects, rank associations, enrichment and local neural models |
 | [metir/reference.py](metir/reference.py) and [tools/build_chebi.py](tools/build_chebi.py) | Offline lookup, adduct scanning and reference generation |
 | [metir/tables.py](metir/tables.py) | Spreadsheet and structured text readers |
@@ -256,9 +272,9 @@ python tools/notices.py
 python tools/package_desktop.py
 ```
 
-Run `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+Run `python tools/check_pathways.py`, `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
 
-The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed.
+The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, `python tools/check_pathways.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed. Use `python tools/build_logo.py` to record the animated README logo from the desktop SVG.
 
 Plot and ZIP writers are bundled for offline use. To update the bundle, run `npm ci` and `node build.mjs` inside [tools/writers](tools/writers). See the [writer licenses](metir/static/writers-LICENSE.txt) and [DejaVu font license](metir/static/DejaVu-LICENSE.txt). Ordinary installs require no Node toolchain.
 
