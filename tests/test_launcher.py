@@ -14,6 +14,23 @@ run_metir = module_from_spec(spec)
 spec.loader.exec_module(run_metir)
 
 
+def test_desktop_compositing_preserves_other_webengine_settings(monkeypatch):
+    """Avoid GPU composition on Windows without turning off canvas acceleration."""
+    from metir.__main__ import DEFAULT_COMPOSITING, configure_compositing
+
+    assert DEFAULT_COMPOSITING == ("software" if sys.platform == "win32" else "auto")
+    key = "QTWEBENGINE_CHROMIUM_FLAGS"
+    monkeypatch.setenv(key, "--lang=fr")
+    configure_compositing("auto")
+    assert os.environ[key] == "--lang=fr"
+    configure_compositing("software")
+    configure_compositing("software")
+    assert os.environ[key] == "--lang=fr --disable-gpu-compositing"
+    monkeypatch.setenv(key, "--disable-gpu")
+    configure_compositing("software")
+    assert os.environ[key] == "--disable-gpu"
+
+
 def test_missing_rdkit_uses_named_conda_environment(tmp_path, monkeypatch):
     """Reproduce an editor using base Python with no project .venv."""
     base = tmp_path / "Conda installation"

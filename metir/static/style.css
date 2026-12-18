@@ -40,7 +40,6 @@ a.download {
   min-height: 33px;
   padding: 6px 12px;
   max-width: 100%;
-  transition: background 0.12s;
 }
 button,
 a.download {
@@ -51,6 +50,7 @@ a.download {
   cursor: pointer;
   font-weight: 500;
   white-space: nowrap;
+  transition: background-color 0.12s;
 }
 button:hover,
 select:hover,
@@ -363,7 +363,8 @@ aside,
   gap: 17px;
 }
 [data-key],
-th {
+th[data-act],
+th[data-col] {
   cursor: pointer;
 }
 g[data-key]:hover circle {
@@ -712,8 +713,11 @@ dialog {
   box-shadow: 0 15px 80px #0009;
 }
 dialog::backdrop {
-  background: #060a12bb;
-  backdrop-filter: blur(4px);
+  /* Dim the sheet without resampling the entire window for a hover repaint. */
+  background-color: #060a12db;
+}
+dialog button {
+  transition: none;
 }
 dialog .row:first-child {
   margin-bottom: 17px;

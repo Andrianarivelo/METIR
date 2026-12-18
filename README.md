@@ -50,7 +50,9 @@ The [release page](https://github.com/Andrianarivelo/METIR/releases/tag/v0.1.0) 
 
 **In VS Code**, open [run_metir.py](run_metir.py) and click **Run Python File**. The launcher prefers the project's `.venv`. If it is absent and the selected Python lacks RDKit or other core dependencies, the launcher looks for a Conda environment named `metir`. For debugging, select the installed environment directly. F5 offers **METIR Desktop** and **METIR Doctor**. On a fresh checkout without an environment, run `python install.py --no-launch` first.
 
-If launch fails, run `python run_metir.py --doctor` or **Doctor.cmd**. For a display issue, try `python run_metir.py --browser`. The browser uses a local Python process. Keep the terminal open. On Linux, Qt may need the system EGL, xcb-cursor, NSS and audio libraries. A successful doctor check verifies imports, analysis, SVG rendering, static assets and a local listener. A graphical session is still needed for a native window.
+If launch fails, run `python run_metir.py --doctor` or **Doctor.cmd**. On Linux, Qt may need the system EGL, xcb-cursor, NSS and audio libraries. A successful doctor check verifies imports, analysis, SVG rendering, static assets and a local listener. A graphical session is still needed for a native window.
+
+The Windows desktop uses software compositing for web content to avoid flashing dialogs. This setting affects the display only. Restart the app after updating. To compare the graphics driver's default behavior, use `python run_metir.py --compositing auto`. On other platforms, try `--compositing software` if dialogs flicker. The `--browser` option opens the same local study library in your browser. Keep the terminal open while using it.
 
 ## Your first five minutes
 

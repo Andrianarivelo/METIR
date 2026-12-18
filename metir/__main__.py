@@ -1,15 +1,31 @@
 """Desktop entry point with a local WebEngine view or browser fallback."""
 
 import argparse
+import os
 import sys
 import threading
 import webbrowser
 from pathlib import Path
 
+# Work around flashes of the underlying sheet on Windows. Change only how
+# WebEngine combines layers, keeping GPU canvas and raster support available.
+DEFAULT_COMPOSITING = "software" if sys.platform == "win32" else "auto"
 
-def desktop(url):
+
+def configure_compositing(mode):
+    """Choose the compositor before WebEngine starts, preserving existing flags."""
+    if mode != "software":
+        return
+    key = "QTWEBENGINE_CHROMIUM_FLAGS"
+    flags = os.environ.get(key, "")
+    if not {"--disable-gpu-compositing", "--disable-gpu"}.intersection(flags.split()):
+        os.environ[key] = (flags + " --disable-gpu-compositing").strip()
+
+
+def desktop(url, compositing=DEFAULT_COMPOSITING):
+    configure_compositing(compositing)
     from PySide6.QtCore import QTimer, QUrl
-    from PySide6.QtGui import QDesktopServices, QIcon
+    from PySide6.QtGui import QColor, QDesktopServices, QIcon
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
@@ -67,6 +83,8 @@ def desktop(url):
     view = QWebEngineView(win)
     profile = QWebEngineProfile(win)
     view.setPage(QWebEnginePage(profile, view))
+    # Match the page background while the first HTML frame is loading.
+    view.page().setBackgroundColor(QColor("#0b1019"))
 
     def external(request):
         # Database links open in the operating system browser, away from project data.
@@ -101,6 +119,12 @@ def main():
     )
     parser.add_argument(
         "--serve", action="store_true", help="Run without opening a window."
+    )
+    parser.add_argument(
+        "--compositing",
+        choices=("auto", "software"),
+        default=DEFAULT_COMPOSITING,
+        help="Desktop display compositing. Defaults to software on Windows and auto elsewhere.",
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=0, type=int)
@@ -142,7 +166,7 @@ def main():
     else:
         threading.Thread(target=service.serve_forever, daemon=True).start()
         try:
-            desktop(url)
+            desktop(url, args.compositing)
         finally:
             service.shutdown()
             service.server_close()

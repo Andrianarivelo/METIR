@@ -92,10 +92,14 @@ function afterEdit(message, redraw = true) {
   recomputeGroups();
   invalidate(mode);
   journal(message);
-  if (stale)
+  if (stale) {
+    // Keep the stage indicators accurate without tearing down the editor.
+    const steps = $(".stages");
+    if (steps && page === "metadata") steps.outerHTML = stageBar();
     notify(
       "Metadata changed. Rerun processing and statistics. Previous fits are in Revisions.",
     );
+  }
   if (redraw) drawSheet();
   else updateSheetSummary();
 }
@@ -668,12 +672,20 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     throw Error("Load an aligned matrix with sample areas first.");
   if (rawInfo()?.simulated)
     throw Error("Start a real study before adding metadata.");
+  const chooser = tab ? $("#worksheet") : null;
   const table = await api("sheet", {
     action: "read",
     name: file.name,
     bytes: await bytes(file),
     tab,
   });
+  // A slow worksheet read must not reopen a dismissed dialog or paint over
+  // a more recent selection.
+  if (
+    chooser &&
+    (!chooser.isConnected || !$("#modal").open || chooser.value !== tab)
+  )
+    return;
   const injection = kind === "injection";
   const submit = async (key, order, mapping = {}) => {
     if (injection && !order) throw Error("Select the injection order column.");
@@ -689,6 +701,30 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     });
   };
   const apply = async (data) => {
+    // Keep the sheet container, scroll offsets and toolbar when the import
+    // came from this grid. The global import dialog can also change polarity.
+    const inSheet = !quick && page === "metadata" && $(".sheet-scroll");
+    // Applying the very same mapping twice is a common way of checking a join.
+    // Record the check without replacing the rows or invalidating existing fits.
+    if (
+      JSON.stringify(data.samples) === JSON.stringify(p.samples[mode]) &&
+      JSON.stringify(data.sheet.columns) ===
+        JSON.stringify(sheetData().columns) &&
+      JSON.stringify(data.sheet.factors) ===
+        JSON.stringify(sheetData().factors) &&
+      sheetData().imports.some(
+        (item) => JSON.stringify(item) === JSON.stringify(data.info),
+      )
+    ) {
+      close();
+      journal("Checked " + file.name + " · metadata unchanged");
+      if (!inSheet) {
+        page = "metadata";
+        await render();
+      }
+      notify("Metadata already matches. No changes applied.");
+      return;
+    }
     rememberSheet();
     p.samples[mode] = data.samples;
     p.sheets[mode] = data.sheet;
@@ -699,13 +735,16 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       rows: data.info.total,
       new: 0,
     });
-    page = "metadata";
     close();
-    afterEdit(
-      "Joined " + file.name + " · " + data.info.matched + " injections",
-      false,
-    );
-    await render();
+    const message =
+      "Joined " + file.name + " · " + data.info.matched + " injections";
+    if (inSheet) {
+      afterEdit(message);
+    } else {
+      page = "metadata";
+      afterEdit(message, false);
+      await render();
+    }
     notify(
       data.info.matched +
         " matched · " +
@@ -796,8 +835,11 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     }
   }
   if ($("#worksheet"))
-    $("#worksheet").onchange = (e) =>
-      importMetadata(file, kind, false, e.target.value).catch(fail);
+    $("#worksheet").onchange = (e) => {
+      revision++;
+      $("#join-sheet").disabled = true;
+      importMetadata(file, kind, quick, e.target.value).catch(fail);
+    };
   for (const field of $$("#join-key,#join-order,.mapping select"))
     field.onchange = check;
   $("#join-sheet").onclick = () => apply(preview).catch(fail);

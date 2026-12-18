@@ -5,15 +5,15 @@ and the 01 CSV. Use --output only for a private directory outside source control
 """
 
 import argparse
-from contextlib import contextmanager
 import csv
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 import tempfile
 import threading
+from contextlib import contextmanager
+from pathlib import Path
 from time import perf_counter
 
 from playwright.sync_api import sync_playwright
@@ -92,6 +92,7 @@ def check(page, folder, output, screenshots=None):
     assert page.locator(".sheet-scroll tbody tr").count() == 128
     sync()
     print("Aligned and saved", perf_counter() - start, flush=True)
+    grid = page.query_selector(".sheet-scroll")
     for kind, pattern in [("samples", "Metadata*.xlsx"), ("injection", "RPPOS*.xlsx")]:
         upload(f'[data-grid="{kind}"]', pattern)
         page.wait_for_selector("#join-sheet:enabled")
@@ -99,6 +100,7 @@ def check(page, folder, output, screenshots=None):
         page.click("#join-sheet")
         page.wait_for_selector("#modal", state="hidden")
         sync()
+        assert grid.evaluate("el => el === document.querySelector('.sheet-scroll')")
     assert page.evaluate("sheetData().imports.map(x=>[x.matched,x.extra.length])") == [
         [99, 0],
         [128, 7],
@@ -248,6 +250,33 @@ def check(page, folder, output, screenshots=None):
     assert page.evaluate("p.models.POS[0].ids.length") == 99
     assert page.evaluate("aligned().filter(f=>f.effects.group).length") == 1333
     click("go-metadata")
+    # Repeat the same workbook join, moving across the preview and the
+    # underlying sheet. Neither hovering nor reapplying should replace cells.
+    cell = page.query_selector(".sheet-scroll input")
+    page.eval_on_selector(".sheet-scroll", "el => el.scrollTop = 500")
+    upload('[data-grid="samples"]', "Metadata*.xlsx")
+    page.wait_for_selector("#join-sheet:enabled")
+    modal = page.locator("#modal")
+    assert modal.evaluate(
+        "el => getComputedStyle(el, '::backdrop').backdropFilter === 'none'"
+    )
+    bounds = modal.bounding_box()
+    for x, y in ((0.95, 0.06), (0.25, 0.55), (0.04, 0.85), (1.1, 0.63), (0.5, 0.43)):
+        page.mouse.move(
+            bounds["x"] + x * bounds["width"],
+            bounds["y"] + y * bounds["height"],
+            steps=10,
+        )
+        assert modal.bounding_box() == bounds
+        assert modal.evaluate("el => el.matches(':modal')")
+    page.click("#join-sheet")
+    modal.wait_for(state="hidden")
+    sync()
+    assert cell.evaluate("el => el.isConnected")
+    assert page.eval_on_selector(".sheet-scroll", "el => el.scrollTop") == 500
+    assert page.evaluate("sheetData().imports.length === 2 && p.models.POS.length > 0")
+    assert page.evaluate("activeData().summary.retained") == 1333
+    assert page.evaluate("p.pca.POS.models.length") == 8
     page.fill("#sheet-query", injection)
     row = page.locator(".sheet-scroll tbody tr")
     assert row.count() == 1
