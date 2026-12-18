@@ -6,7 +6,15 @@
 
 ## Démarrer
 
-Sur GitHub, choisis **Code → Download ZIP** sur cette branche et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+[Télécharge METIR Studio v0.2.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+
+- **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
+- **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
+- **Ubuntu 24.04 x86-64** — ouvre le `.deb` avec le gestionnaire de logiciels. Pour la version portable Linux, décompresse tout le dossier et lance `./METIR/METIR`.
+
+L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
+
+Pour travailler avec les sources, [télécharge le code source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 

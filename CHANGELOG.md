@@ -2,7 +2,7 @@
 
 Native installers for Windows, Apple silicon and Intel Macs, and Ubuntu include the offline library and embedded Java runtime. The release workflow checks each installed copy with Doctor and a synthetic study that exercises Search and Insights. A portable Linux archive is also available.
 
-**dev3** adds a [local ChEBI scan and eight Insights views](docs/DISCOVERY.md), metadata presets and range editing, ODS and JSON table support, a recorded walkthrough and an expanded guided tour. The Conda installer creates or updates the `metir` environment. Doctor checks the offline index. The demonstration now includes synthetic scores and the reference structure for cholic acid uses the stereochemistry of ChEBI 16359.
+This version adds a [local ChEBI scan and eight Insights views](docs/DISCOVERY.md), metadata presets and range editing, ODS and JSON table support, a recorded walkthrough and an expanded guided tour. The Conda installer creates or updates the `metir` environment. Doctor checks the offline index. The demonstration now includes synthetic scores and the reference structure for cholic acid uses the stereochemistry of ChEBI 16359.
 
 The new study pipeline starts from Thermo RAW, mzML or an aligned table. It includes a spreadsheet for biological metadata and injection order, local autosave with revision recovery, configurable internal standard normalization, pooled QC drift correction, feature screening, stratified PCA, order diagnostics and exports. ASCA+ and contrasts use the retained biological matrix after processing. An optional local Thermo converter is available separately. See the [walkthrough](README.md#run-a-study).
 

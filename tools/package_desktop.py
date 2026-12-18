@@ -151,8 +151,8 @@ def linux(work, verify):
         "Homepage: https://github.com/Andrianarivelo/METIR\n"
         "Depends: libc6 (>= 2.39), libegl1, libgl1, libnss3, libnspr4, libx11-xcb1, "
         "libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, "
-        "libxcb-image0, libxcb-render-util0, libxcb-xinerama0, libxcb-randr0, "
-        "libasound2t64 | libasound2, libdbus-1-3, libxcomposite1, libxdamage1, "
+        "libxcb-image0, libxcb-render-util0, libxcb-xinerama0, libxcb-randr0, libxcb-shape0, "
+        "libasound2t64 | libasound2, libpulse0, libdbus-1-3, libxcomposite1, libxdamage1, "
         "libxrandr2, libfontconfig1, libxfixes3, libdrm2, libgbm1, libxtst6, "
         "libatk-bridge2.0-0t64 | libatk-bridge2.0-0, libcups2t64 | libcups2\n"
         "Description: METIR Studio desktop for metabolomics analysis\n"
@@ -164,10 +164,12 @@ def linux(work, verify):
     archive = OUT / "METIR-Linux-x86_64.tar.gz"
     run("tar", "-czf", archive, "-C", DIST.parent, "METIR")
     if verify:
-        run("sudo", "apt-get", "install", "-y", package)
-        test_installed(Path("/usr/bin/metir"), work)
+        # Check the unpacked portable copy before apt installs any missing
+        # shared libraries for the system package on this runner.
         run("tar", "-xzf", archive, "-C", work)
         test_installed(work / "METIR/METIR", work)
+        run("sudo", "apt-get", "install", "-y", package)
+        test_installed(Path("/usr/bin/metir"), work)
 
 
 def main():

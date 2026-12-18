@@ -6,19 +6,17 @@ Process LC-MS runs, explore ASCA+ effects and review molecular candidates in a P
 
 ## Start here
 
-Follow an ion from the aligned matrix to the animals behind the signal. **Search** scans 33,352 ChEBI records offline. **Insights** tests group differences, relates ions to behavioral scores and helps flag unusual samples. [See the walkthrough](#try-the-new-tools).
+[**Download METIR Studio from GitHub Releases**](https://github.com/Andrianarivelo/METIR/releases). For version 0.2.0, choose the Windows Setup file, the Mac disk image for your chip or the Ubuntu installer. A portable Linux archive is also available. See the [installation guide for each platform](docs/RELEASE.md) or [install from source](#install-from-source).
 
-1. [Download METIR from main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract the archive. If you already have this checkout, use your existing folder.
-2. Open a terminal in the folder containing `install.py` and `environment.yml`.
-3. Choose one installation method below.
+Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records are included in version 0.2.0.
 
-| Installation | First step |
-| --- | --- |
-| [Conda](#install-with-conda) with Miniforge, Miniconda or Anaconda | `python install.py --conda` |
-| [Local environment](#install-with-python) with 64-bit Python 3.12 | `python install.py` |
-| [Prebuilt desktop app](#prebuilt-desktop-apps) | Extract the archive. Release v0.1.0 predates embedded mzmine and workbook review. |
+**First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
 
-Both source installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
+### Install from source
+
+For Conda, VS Code or a local Python environment, [download the source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or use your existing checkout. Open a terminal in the folder containing `install.py` and `environment.yml`.
+
+Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
 ### Install with Conda
 
@@ -164,15 +162,20 @@ Keep positive and negative modes separate. For statistics, match metadata sample
 
 ## Prebuilt desktop apps
 
-The published **v0.1.0** binaries include Python. Extract the entire archive and keep `_internal` beside the executable. For embedded LC-MS processing, offline ChEBI, Insights and the new Evidence page, use the [current source](#start-here).
+[Download an installer](#start-here) and save a copy of important projects before upgrading. Keep portable installations together with their `_internal` folder. Projects and revision history are stored separately from the app.
 
-| Platform | METIR v0.1.0 | Launch |
-| --- | --- | --- |
-| Windows x64 | [Download ZIP](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Windows.zip) | Open `METIR.exe` |
-| macOS on Apple silicon | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-macOS.tar.gz) | Run `./METIR` in the extracted folder |
-| Linux x86-64 | [Download TAR.GZ](https://github.com/Andrianarivelo/METIR/releases/download/v0.1.0/METIR-Linux.tar.gz) | Run `./METIR` in the extracted folder |
+To check the download, compare the SHA-256 hash of your file with its entry in **SHA256SUMS** on the [release page](https://github.com/Andrianarivelo/METIR/releases). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
 
-The [release page](https://github.com/Andrianarivelo/METIR/releases/tag/v0.1.0) includes SHA-256 checksums. These builds have no publisher signature or Apple notarization. If your system blocks a binary, use the [source installer](#start-here). To check a packaged installation, run `.\METIR.exe --doctor` in Windows PowerShell or `./METIR --doctor` in a macOS or Linux terminal.
+After installing, run **Doctor** in a terminal to verify the offline library, the embedded mass detector, the desktop dependencies and the sample analysis.
+
+| Installation | Command |
+| --- | --- |
+| Windows PowerShell, default location | `& "$env:LOCALAPPDATA\Programs\METIR\METIR.exe" --doctor` |
+| Either Mac in Applications | `/Applications/METIR.app/Contents/MacOS/METIR --doctor` |
+| Ubuntu package | `metir --doctor` |
+| Portable Linux from the extraction directory | `./METIR/METIR --doctor` |
+
+Replace `--doctor` with `--smoke-test` to open an isolated demo, run an offline search, draw the 158-feature Insights plot and close automatically. Use `--browser` if the desktop renderer has display problems.
 
 ## For developers
 
@@ -199,15 +202,18 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 Activate the `metir` Conda environment or the project’s `.venv` and run the following commands from the repository root.
 
 ```sh
-python -m pip install -e ".[test]" pyinstaller
+python -m pip install -e ".[test]" "pyinstaller>=6.15,<7" pillow
 python -m pytest -q
 python tools/build.py
 python tools/notices.py
+python tools/package_desktop.py
 ```
 
 Run `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
 
-The build produces `dist/METIR`. Run the packaged binary with `--doctor`. The [release workflow](.github/workflows/release.yml) targets Linux, macOS and Windows. A manual run builds artifacts. A pushed version tag triggers publication only after successful builds on all platforms. For changes to the Java sources, see the [engine rebuild instructions](docs/MZMINE.md#maintenance).
+Build on the target operating system. Packaging requires Inno Setup 6 on Windows, the macOS command line tools on a Mac, or `dpkg-deb` on Ubuntu 24.04. PyInstaller writes to `dist/` and the installers go to `installers/`.
+
+The [release workflow](.github/workflows/release.yml) runs the test suite, installs the packages and checks Doctor and the desktop on Windows x64, macOS 15 (Apple silicon and Intel) and Ubuntu 24.04. A manual run builds artifacts by default. To release a new version, update both Python version declarations and [release notes](docs/RELEASE.md), then run the workflow on `main` with **Publish** selected. A matching version tag also triggers publication. Every build must pass before GitHub receives the release and checksums. For changes to the Java sources, see the [engine rebuild instructions](docs/MZMINE.md#maintenance).
 
 ## Data handling
 
