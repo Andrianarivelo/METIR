@@ -207,6 +207,7 @@ function pipelinePage() {
         )
         .join("") +
       "</div>",
+    action("tour-0", icon("compass") + "Explain the steps", "ghost"),
   );
   const recent = card(
     "Activity",

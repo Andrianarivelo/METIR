@@ -1,0 +1,266 @@
+/* Guided tour: a dark veil with a lit window around the explained element,
+   and an explanation card beside it. Plain fixed positioning only, so it
+   renders the same in Qt WebEngine and in a browser. */
+.tour-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overscroll-behavior: contain;
+}
+.tour-layer.veil {
+  background: #04070dc4;
+}
+.tour-spot {
+  position: fixed;
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 2px var(--mint),
+    0 0 0 200vmax #04070dc4;
+  pointer-events: none;
+  transition:
+    left 0.22s ease,
+    top 0.22s ease,
+    width 0.22s ease,
+    height 0.22s ease;
+}
+.tour-card {
+  position: fixed;
+  width: 412px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--hi);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px #000b;
+  padding: 14px 18px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Only the explanation scrolls; the header, chapters and buttons stay put. */
+.tour-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  margin-right: -10px;
+  padding-right: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hi) transparent;
+}
+.tour-card button {
+  transition: none;
+}
+.tour-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tour-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tour-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tour-card .tour-x {
+  min-height: 28px;
+  padding: 4px 6px;
+}
+.tour-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 10px 0 2px;
+}
+.tour-rail button {
+  min-height: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.tour-rail button.done {
+  color: var(--sub);
+  border-color: #245052;
+}
+.tour-rail button.on {
+  background: #133032;
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.tour-card h2 {
+  margin: 10px 0 4px;
+  font-size: 17px;
+  line-height: 1.3;
+}
+.tour-lead {
+  margin: 0 0 10px;
+  color: var(--sub);
+}
+.tour-flow {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 11.5px;
+}
+.tour-flow li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  color: var(--muted);
+}
+.tour-flow li + li::before {
+  content: "›";
+  margin: 0 6px 0 -4px;
+  color: var(--hi);
+}
+.tour-flow b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--elev);
+  font-size: 10px;
+}
+.tour-flow li.done {
+  color: var(--sub);
+}
+.tour-flow li.on {
+  color: var(--mint);
+  font-weight: 600;
+}
+.tour-flow li.on b {
+  background: var(--mint);
+  color: #08241f;
+}
+.tour-body .tour-sec {
+  border-left: 2px solid var(--line);
+  padding: 1px 0 1px 11px;
+  margin: 0 0 9px;
+}
+.tour-body h4 {
+  margin: 0 0 2px;
+  font-size: 12px;
+  color: var(--txt);
+}
+.tour-sec > div {
+  color: var(--sub);
+}
+.tour-body b,
+.tour-lead b {
+  color: var(--txt);
+  font-weight: 600;
+}
+.tour-body ul,
+.tour-body ol {
+  margin: 2px 0 0;
+  padding-left: 17px;
+}
+.tour-body li + li {
+  margin-top: 2px;
+}
+.tour-live {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 2px 0 4px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #102a2b;
+  border: 1px solid #1e4a49;
+  color: var(--sub);
+  font-size: 12px;
+}
+.tour-live svg {
+  color: var(--mint);
+  margin-top: 2px;
+}
+.tour-live b {
+  color: var(--mint);
+  font-weight: 600;
+}
+.tour-live.demo {
+  background: #1a1f2c;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.tour-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+.tour-foot .ghost {
+  color: var(--muted);
+  padding-left: 2px;
+}
+/* Guide page: chapter index that opens the tour at a chosen step. */
+.tour-index {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.tour-index button {
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--elev);
+  border-color: var(--line);
+}
+.tour-index button b {
+  color: var(--mint);
+  font-variant-numeric: tabular-nums;
+}
+.tour-index button span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 600;
+}
+.tour-index button small {
+  color: var(--sub);
+  font-weight: 400;
+  font-size: 12px;
+}
+@media (max-width: 850px) {
+  .tour-card {
+    width: calc(100vw - 24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot {
+    transition: none;
+  }
+}
+.tour-index button b {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .tour-index {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

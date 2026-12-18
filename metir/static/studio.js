@@ -153,7 +153,7 @@ function header() {
  <button class="ghost title" data-act="project">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
  ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<button id="save-state" class="ghost small" data-act="history">${esc(saveState())}</button>`}
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
- ${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
+ ${action("tour", icon("compass") + "Tour", "ghost", "Guided tour: explains this page and every analysis step")}${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
   let pages = {
     pipeline: "Pipeline",
     mzmine: "MZmine",
@@ -606,9 +606,22 @@ function files() {
   );
 }
 function help() {
+  // Each chapter button opens the guided tour at its first card.
+  const chapters = tour
+    .chapterStarts()
+    .map(
+      (c, i) =>
+        `<button data-act="tour-${c.index}"><b>${String(i + 1).padStart(2, "0")}</b><span>${esc(c.name)}<small>${esc(c.title)}</small></span></button>`,
+    )
+    .join("");
+  const index = card(
+    "Guided tour · the analysis step by step",
+    `<div class="pad"><p>Choose a chapter to see what the step does, why it matters and what to check before moving on. Use the arrow keys to move and Esc to return to where you were.</p><div class="tour-index">${chapters}</div></div>`,
+    action("tour-0", icon("compass") + "Start the tour", "accent"),
+  );
   return (
     pageTop("Quick guide") +
-    wrap(`<div class="columns">${card("A first analysis", `<div class="pad"><h3>1 · Explore the demo</h3><p>Select a dot or row. Inspect the group spread, switch to Evidence and check the candidate. A feature is an ion signal. Several signals can come from one molecule.</p><h3>2 · Start a study</h3><p>In Pipeline, choose an aligned MZmine table or a batch of injections. Join the sample sheet and acquisition sequence in Metadata. Check the Sequence plot for separate injection blocks. Optional ASCA+ notebook outputs appear under Figures.</p><h3>3 · Test an effect</h3><p>Check the standard and QC thresholds in Processing. Run Process + PCA, then inspect rejected features and trends with injection order. Use ASCA+ for categorical effects or Statistics for a two-group contrast with independent replicates.</p>${btn("go-explore", "arrow", "Explore features", "accent")}</div>`)}
+    wrap(index + `<div class="columns">${card("A first analysis", `<div class="pad"><h3>1 · Explore the demo</h3><p>Select a dot or row. Inspect the group spread, switch to Evidence and check the candidate. A feature is an ion signal. Several signals can come from one molecule.</p><h3>2 · Start a study</h3><p>In Pipeline, choose an aligned MZmine table or a batch of injections. Join the sample sheet and acquisition sequence in Metadata. Check the Sequence plot for separate injection blocks. Optional ASCA+ notebook outputs appear under Figures.</p><h3>3 · Test an effect</h3><p>Check the standard and QC thresholds in Processing. Run Process + PCA, then inspect rejected features and trends with injection order. Use ASCA+ for categorical effects or Statistics for a two-group contrast with independent replicates.</p>${btn("go-explore", "arrow", "Explore features", "accent")}</div>`)}
  ${card("From feature to evidence", `<div class="pad"><h3>4 · Match spectra</h3><p>Select relevant IDs. Subset your MGF in SIRIUS handoff, run the external software and import its summaries. Preserve mappingFeatureId.</p><h3>5 · Review candidates</h3><p>Inspect rank, spectral evidence, class and alternatives. Search by full InChIKey or ask NPClassifier about a structure. Consult the source before treating a name as evidence.</p><h3>6 · Save the decisions</h3><p>Use Review to record notes. The desktop saves changes to real projects locally. Use Projects to resume a study or recover an earlier revision as a copy. Save downloads a portable .metir file.</p>${btn("export", "export", "Export options")}</div>`)}</div>`)
   );
 }
@@ -944,6 +957,8 @@ async function act(a) {
   flushNote();
   if (a === "raw-cancel") return cancelRaw();
   if (rawBusy) return;
+  if (a === "tour" || a.startsWith("tour-"))
+    return tour.start(a === "tour" ? undefined : Number(a.slice(5)));
   const f = p.features[selected],
     c = compound(f);
   if (a.startsWith("resulttab-")) {

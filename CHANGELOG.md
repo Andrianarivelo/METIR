@@ -2,6 +2,8 @@
 
 The new study pipeline starts from Thermo RAW, mzML or an aligned table. It includes a spreadsheet for biological metadata and injection order, local autosave with revision recovery, configurable internal standard normalization, pooled QC drift correction, feature screening, stratified PCA, order diagnostics and exports. ASCA+ and contrasts use the retained biological matrix after processing. An optional local Thermo converter is available separately. See the [walkthrough](README.md#run-a-study).
 
+A guided tour explains each analysis step on its own page: area table, metadata, the three parts of preprocessing (standard and detection, drift correction, quality filters), Study PCA, statistics, review and saving. Each card says what happens, why it matters and what to check, and shows the counts of the open study. Start it from **Tour** in the header, **Explain the steps** in Pipeline or a chapter in **Guide**. The tour only changes the visible page and returns to it on Esc. `tools/check_tour.py` walks every card in a browser and verifies that the project is unchanged.
+
 Embedded Java mass detection and local minimum resolution from mzmine 4.11.15, adapted ADAP building, multi-injection alignment, DDA spectra, exports and synthetic mzML walkthrough. Added saved ASCA+ evidence, workbook parsing, order sensitivity and ion links. Notebook import accepts percent-style headings and long dividers.
 
 # METIR 0.1.0
