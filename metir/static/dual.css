@@ -1,0 +1,233 @@
+#dual {
+  max-width: 1460px;
+  margin: auto;
+  padding-bottom: 24px;
+}
+#dual [hidden] {
+  display: none !important;
+}
+#du-form,
+.du-intro {
+  background: linear-gradient(112deg, #123139, #111b29 52%, #221f39);
+  border: 1px solid #2a4256;
+  border-radius: 14px;
+  padding: 17px 19px;
+}
+#du-tune {
+  color: #afc4db;
+  font-size: 12px;
+  margin-top: 12px;
+}
+#du-tune summary {
+  cursor: pointer;
+  display: list-item;
+}
+#du-tune[open] summary {
+  margin-bottom: 14px;
+}
+#du-tune textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+#du-error:empty {
+  display: none;
+}
+#du-error,
+.du-warn {
+  color: #ffcb84;
+}
+.du-intro {
+  display: flex;
+  align-items: center;
+  margin-top: 16px;
+  gap: 32px;
+  padding: 40px;
+}
+.du-art {
+  color: var(--mint);
+  padding: 30px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #54e0c355,
+    0 0 0 12px #54e0c30a;
+}
+.du-intro h2 {
+  font-size: 23px;
+}
+.du-intro p,
+.du-records p {
+  line-height: 1.55;
+  color: #a8bed3;
+  max-width: 78ch;
+}
+.du-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+.du-summary div {
+  border-radius: 11px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 11px 15px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.du-summary b {
+  display: block;
+  color: var(--mint);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.du-summary div:nth-child(even) b,
+.du-meta span + span b {
+  color: #baa1ff;
+}
+.du-meta,
+#du-tabs,
+.du-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--sub);
+}
+.du-meta {
+  justify-content: space-between;
+}
+.du-meta b {
+  color: var(--mint);
+}
+#du-tabs {
+  margin: 14px 0 10px;
+  gap: 5px;
+}
+#du-out section {
+  margin: 0 0 13px;
+}
+#du-out svg[role="img"] {
+  max-height: 480px;
+  display: block;
+  margin: auto;
+}
+.du-records {
+  padding: 14px;
+}
+.du-records p {
+  font-size: 13px;
+  margin: 0 0 12px;
+  max-width: none;
+}
+.du-pager {
+  justify-content: flex-end;
+  margin: 6px 0;
+}
+.du-pager button {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+#du-search {
+  width: min(360px, 100%);
+}
+.du-scroll {
+  max-height: 470px;
+  overflow: auto;
+}
+.du-scroll table {
+  min-width: 100%;
+  width: auto;
+  table-layout: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.du-scroll td,
+.du-scroll th {
+  padding: 8px 10px;
+  text-align: left;
+  max-width: 360px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 76px;
+  border-bottom: 1px solid var(--line);
+}
+.du-scroll td:last-child {
+  min-width: 160px;
+}
+.du-scroll th {
+  background: var(--elev);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.du-scroll [data-du-ion] {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--mint);
+  min-height: 22px;
+  padding: 0;
+}
+.du-scroll tr:hover {
+  background: #1b2b3a;
+}
+@media (max-width: 900px) {
+  .du-summary {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .du-art {
+    display: none;
+  }
+  .du-intro {
+    padding: 15px;
+  }
+}
+
+.du-scroll td.du-long {
+  min-width: 152px;
+  overflow-wrap: break-word;
+}
+.du-scroll td.du-value {
+  white-space: nowrap;
+  min-width: 78px;
+}
+.du-scroll th {
+  white-space: nowrap;
+  text-transform: none;
+}
+.du-private {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-top: 12px;
+  color: #b2cadf;
+}
+.du-private select {
+  max-width: min(100%, 420px);
+}
+#du-members {
+  padding: 14px;
+  background: #142739;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+#du-members .du-scroll {
+  max-height: 270px;
+}
+#du-members h3 {
+  margin: 0;
+}
+.du-scroll [data-du-panel] {
+  color: var(--mint);
+  white-space: normal;
+  text-align: left;
+  min-height: 22px;
+  padding: 0;
+}

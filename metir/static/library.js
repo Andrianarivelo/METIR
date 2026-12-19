@@ -73,6 +73,7 @@ function snapshot(project) {
   return blocks;
 }
 function journal(label) {
+  dual.invalidate();
   // Mark the frozen comparison if assignments or evidence change. Reopening
   // a previously saved snapshot alone must never change its provenance.
   if (

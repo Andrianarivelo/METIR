@@ -8,9 +8,55 @@ from .metadata import finalize, initialize
 from .stats import explore
 
 
-def demo():
+def _extra_ions(p, mode):
+    """Simulate a second measurement of known specimens, plus three related ions."""
+    from .reference import ADDUCTS
+
+    rng = np.random.default_rng(182)
+
+    def measured(label, source, mass, rt, fraction):
+        dest = feature(p, mode, label)
+        dest.update(
+            aligned=True,
+            mz=round(mass, 6),
+            rt=rt,
+            areas={
+                s: round(v * fraction * rng.lognormal(0, 0.06), 2)
+                for s, v in source["areas"].items()
+            },
+        )
+        return dest
+
+    if mode == "POS":
+        parent = p["features"]["POS/1042"]
+        for i, step in enumerate(
+            [
+                1.003354835,
+                2.00670967,
+                ADDUCTS["POS"]["[M+Na]+"] - ADDUCTS["POS"]["[M+H]+"],
+            ]
+        ):
+            measured(
+                f"9{i + 1}01",
+                parent,
+                parent["mz"] + step,
+                parent["rt"] + 0.003,
+                [0.12, 0.01, 0.28][i],
+            )
+    else:
+        for i, key in enumerate(["1042", "1079", "1116", "1153", "1227", "1264"]):
+            original = p["features"]["POS/" + key]
+            mass = original["mz"] - 2 * ADDUCTS["POS"]["[M+H]+"]
+            dest = measured(str(8101 + i), original, mass, original["rt"] + 0.01, 0.6)
+            dest["candidates"] = [dict(original["candidates"][0], adduct="[M-H]-")]
+            dest["ranking"] = "Reported rank"
+
+
+def demo(dual=False):
     p = project("Rat plasma")
     p["demo"] = True
+    if dual:
+        p.update(dualExample=True, title="Paired plasma · simulation")
     rng = np.random.default_rng(42)
     library = list(references().values())
     for mode in ("POS", "NEG"):
@@ -94,6 +140,8 @@ def demo():
                         + rng.normal(0, 0.13 if not i else 0.29)
                     )
                 )
+        if dual:
+            _extra_ions(p, mode)
         # Simulated continuous metadata for the rank association walkthrough.
         # Keep a separate seed so the original area matrix stays reproducible.
         score_rng = np.random.default_rng(954)

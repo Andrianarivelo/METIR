@@ -271,7 +271,7 @@ async function background(task, data, heading) {
     dialog = $("#modal"),
     form = dialog.open;
   const bar = `<div class="job"><div class="row"><img alt="" src="pulse.svg"><strong id="job-label" role="status">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
-    <progress aria-labelledby="job-label" max="100" id="job-progress"></progress><ul id="job-history"></ul><p>${esc(heading)} · ${mode}</p>${action("cancel-job", "Cancel")}</div>`;
+    <progress aria-labelledby="job-label" max="100" id="job-progress"></progress><ul id="job-history"></ul><p>${esc(heading)} · ${task === "dual" ? "RPOS + RNEG" : mode}</p>${action("cancel-job", "Cancel")}</div>`;
   if (form) {
     for (const node of [...dialog.children]) node.inert = true;
     dialog.insertAdjacentHTML("beforeend", bar);

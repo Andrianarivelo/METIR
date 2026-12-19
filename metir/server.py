@@ -16,7 +16,7 @@ from .workspace import Library
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
-demo = functools.lru_cache(maxsize=1)(demo)
+demo = functools.lru_cache(maxsize=2)(demo)
 
 
 def dispatch(path, data):
@@ -41,7 +41,7 @@ def dispatch(path, data):
 
         return prepare(data)
     if path == "/api/demo":
-        return demo()
+        return demo(dual=True) if data.get("dual") is True else demo()
     if path == "/api/new":
         return io.project(data.get("title", "New study")[:100])
     if path == "/api/draw":

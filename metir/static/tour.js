@@ -411,6 +411,18 @@ const tour = (() => {
       ],
     },
     {
+      page: "dual",
+      chapter: 7,
+      anchors: ["#du-form", "#du-start"],
+      title: "Which molecules occur in both polarities?",
+      lead: "Combine compares two modes of the same study. Each feature keeps its original ID, measurements and annotation.",
+      sections: [
+        ["Choose a comparison", "Check the specimen field and RT offset. A specimen ID must identify a single draw in each mode. Choose a shared factor to test panels."],
+        ["Review matches", "Open the ion links to inspect adducts and carbon isotopes. Mass and time alone are tentative. Only unique full-key pairs can enter shared panel tests."],
+        ["Report", "Save the illustrated French report locally. Print it to PDF from a browser. Use the complete CSV tables to audit every decision."],
+      ],
+    },
+    {
       page: "blocks",
       chapter: 7,
       anchors: ["#blk-wheel", "#main .empty"],

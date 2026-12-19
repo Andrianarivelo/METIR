@@ -18,9 +18,9 @@ from pathlib import Path
 from xml.etree import ElementTree as LocalXML
 
 import numpy as np
-from defusedxml import ElementTree as XML
+from defusedxml.common import DTDForbidden
 
-from . import raw, openmsio
+from . import openmsio, raw
 from .io import feature, project
 from .results import ion_links
 
@@ -85,6 +85,7 @@ class Parameters:
     profile: bool = False
     cdf_confirm: bool = False
     cdf_profile: bool = False
+    correct_rt: bool = False
 
     @classmethod
     def parse(cls, values):
@@ -92,7 +93,7 @@ class Parameters:
             f.name for f in fields(cls)
         }:
             raise ValueError("Unexpected LC-MS parameter.")
-        flags = {"ms1_only", "profile", "cdf_confirm", "cdf_profile"}
+        flags = {"correct_rt", "ms1_only", "profile", "cdf_confirm", "cdf_profile"}
         if any(not isinstance(values[k], bool) for k in flags & values.keys()):
             raise ValueError("Invalid acquisition settings.")
         opts = {k: v if k in flags else float(v) for k, v in values.items()}
@@ -121,18 +122,78 @@ class Parameters:
 
 
 # PSI-MS CV accessions are stable across different instrument vendor labels.
-def _cv(e, groups):
-    values = {}
-    for x in e.iter():
-        tag = x.tag.rpartition("}")[2]
-        if tag == "cvParam":
-            values[x.get("accession")] = x.attrib
-        elif tag == "referenceableParamGroupRef":
-            values.update(groups[x.get("ref")])
-    return values
+class _SpectrumReader:
+    """Streaming XML target. Only retain CV terms and arrays for a single chunk.
+
+    The native parser handles namespaces and encoding. Reject every DOCTYPE at
+    its start, before any internal subset or entity declaration can be read.
+    No external resource handler or XInclude expansion is enabled.
+    """
+
+    def __init__(self):
+        self.groups = {}
+        self.ready = []
+        self.cv = None
+        self.binary = None
+        self.total = 0
+
+    def doctype(self, name, pubid, system):
+        raise DTDForbidden(name, system, pubid)
+
+    def start(self, tag, attrs):
+        tag = tag.rpartition("}")[2]
+        if tag == "spectrumList":
+            self.total = int(attrs.get("count", 0))
+        elif tag == "referenceableParamGroup":
+            self.cv = self.groups[attrs["id"]] = {}
+        elif tag == "spectrum":
+            self.attrs, self.cv, self.arrays, self.ions = attrs, {}, [], 0
+            self.main = self.cv
+        elif self.cv is not None:
+            if tag == "cvParam":
+                self.cv[attrs.get("accession")] = attrs
+            elif tag == "referenceableParamGroupRef":
+                self.cv.update(self.groups[attrs["ref"]])
+            elif tag == "selectedIon":
+                self.ions += 1
+            elif tag == "binaryDataArray":
+                self.cv = {}
+                self.parts = []
+            elif tag == "binary":
+                self.binary = self.parts
+
+    def data(self, text):
+        if self.binary is not None:
+            self.binary.append(text)
+
+    def end(self, tag):
+        if self.cv is None:
+            return
+        tag = tag.rpartition("}")[2]
+        if tag == "binary":
+            self.binary = None
+        elif tag == "binaryDataArray":
+            # Mobility accessions may be attached to a binary array rather
+            # than the spectrum itself. Keep the same rejection checks.
+            self.main.update(self.cv)
+            self.arrays.append((self.parts, self.cv))
+            self.cv = self.main
+        elif tag == "referenceableParamGroup":
+            self.cv = None
+        elif tag == "spectrum":
+            self.ready.append((self.attrs, self.cv, self.arrays, self.ions))
+            self.cv = None
+
+    def read(self, handle):
+        parser = LocalXML.XMLParser(target=self)
+        while chunk := handle.read(128 * 1024):
+            parser.feed(chunk)
+            yield from self.ready
+            self.ready.clear()
+        parser.close()
 
 
-def _array(element, cv, length):
+def _array(parts, cv, length):
     if any(
         k in cv
         for k in (
@@ -153,9 +214,7 @@ def _array(element, cv, length):
     size = length * np.dtype(dtype).itemsize
     if not 0 <= size <= 128 * 1024**2:
         raise ValueError("Invalid mzML binary length.")
-    data = base64.b64decode(
-        "".join((element.findtext("{*}binary") or "").split()), validate=True
-    )
+    data = base64.b64decode("".join("".join(parts).split()), validate=True)
     if "MS:1000574" in cv and data:
         reader = zlib.decompressobj()
         data = reader.decompress(data, size + 1)
@@ -173,43 +232,22 @@ def spectra(handle, mode, *, progress=None, converted=False, ms1_only=False):
     """Read ordinary or indexed mzML in acquisition order, one spectrum at a time."""
     if mode not in ("POS", "NEG"):
         raise ValueError("Choose POS or NEG.")
-    groups = {}
-    # Only the locally invoked writer can supply this pipe. Keep incoming
-    # user-authored XML on the defused reader, including compressed uploads.
-    events = ("start", "end")
-    iterator = (
-        LocalXML.iterparse(handle, events=events)
-        if converted
-        else XML.iterparse(handle, events=events, forbid_dtd=True)
-    )
-    count = total = 0
-    for event, el in iterator:
-        if event == "start":
-            if el.tag.rpartition("}")[2] == "spectrumList":
-                total = int(el.get("count", 0))
-            continue
-        tag = el.tag.rpartition("}")[2]
-        if tag == "referenceableParamGroup":
-            groups[el.get("id")] = _cv(el, groups)
-        if tag != "spectrum":
-            continue
-        count += 1
+    reader = _SpectrumReader()
+    for count, (el, cv, buffers, ions) in enumerate(reader.read(handle), 1):
+        total = reader.total
         if progress and (count % 64 == 1 or count == total):
             step = "Converting RAW and detecting" if converted else "Detecting ions"
             fraction = min(1, count / total) if total > 0 else 0
             observed = f"{count:,} / {total:,}" if total else f"{count:,}"
             progress(0.1 + 0.7 * fraction, f"{step} · {observed} scans")
-        cv = _cv(el, groups)
         level = int(cv.get("MS:1000511", {}).get("value", 0))
         if level not in (1, 2) or (ms1_only and level != 1):
-            el.clear()
             continue
         if ("MS:1000130" in cv) == ("MS:1000129" in cv):
             raise ValueError(
                 "Missing or ambiguous polarity. Export mzML with signed scans."
             )
         if ("MS:1000130" in cv) != (mode == "POS"):
-            el.clear()
             continue
         if any(
             k in cv
@@ -238,8 +276,7 @@ def spectra(handle, mode, *, progress=None, converted=False, ms1_only=False):
         if length and profile == ("MS:1000127" in cv):
             raise ValueError("Label spectra as centroid or profile before import.")
         arrays = {}
-        for element in el.findall(".//{*}binaryDataArray"):
-            meta = _cv(element, groups)
+        for element, meta in buffers:
             for code in ("MS:1000514", "MS:1000515"):
                 if code in meta:
                     arrays[code] = _array(element, meta, length)
@@ -254,7 +291,7 @@ def spectra(handle, mode, *, progress=None, converted=False, ms1_only=False):
             raise ValueError("Expected ordered positive m/z values.")
         precursor = cv.get("MS:1000744", {}).get("value")
         charge = cv.get("MS:1000041", {}).get("value")
-        if level == 2 and (len(el.findall(".//{*}selectedIon")) != 1 or not precursor):
+        if level == 2 and (ions != 1 or not precursor):
             precursor = None
         yield (
             level,
@@ -265,7 +302,6 @@ def spectra(handle, mode, *, progress=None, converted=False, ms1_only=False):
             float(precursor) if precursor else None,
             abs(int(charge)) if charge else None,
         )
-        el.clear()
 
 
 def _attach_ms2(peaks, spectra, q):
@@ -381,14 +417,14 @@ def _process(handle, name, mode, q, progress, t0, converted=False):
             if not mask.any():
                 continue
             fragments.append(
-                dict(
-                    precursor=precursor,
-                    rt=rt,
-                    tic=float(y.sum()),
-                    charge=charge,
-                    mz=mz[mask],
-                    intensity=y[mask],
-                )
+                {
+                    "precursor": precursor,
+                    "rt": rt,
+                    "tic": float(y.sum()),
+                    "charge": charge,
+                    "mz": mz[mask],
+                    "intensity": y[mask],
+                }
             )
     if not tic:
         raise ValueError(f"No {mode} MS1 scans in {name}. Check polarity.")
@@ -398,43 +434,95 @@ def _process(handle, name, mode, q, progress, t0, converted=False):
     for a in core.finish():
         v = np.asarray(a)
         peaks.append(
-            dict(
-                mz=float(v[0]),
-                rt=float(v[1]),
-                height=float(v[2]),
-                area=float(v[3]),
-                lo=float(v[4]),
-                hi=float(v[5]),
-                trace=v[6:].reshape(-1, 2).copy(),
-            )
+            {
+                "mz": float(v[0]),
+                "rt": float(v[1]),
+                "height": float(v[2]),
+                "area": float(v[3]),
+                "lo": float(v[4]),
+                "hi": float(v[5]),
+                "trace": v[6:].reshape(-1, 2).copy(),
+            }
         )
     if progress:
         progress(0.96, f"Matching fragments · {len(peaks):,} peaks")
     matched = _attach_ms2(peaks, fragments, q)
     # Downsample the overview by retaining the strongest TIC point in each bin.
     step = max(1, math.ceil(len(tic) / 500))
-    summary = dict(
-        name=name,
-        format=openmsio.kind(name),
-        scans=len(tic),
-        profile=profile_count,
-        ms2=n2,
-        matched=matched,
-        peaks=len(peaks),
-        seconds=round(time.perf_counter() - t0, 3),
-        tic=[
+    summary = {
+        "name": name,
+        "format": openmsio.kind(name),
+        "scans": len(tic),
+        "profile": profile_count,
+        "ms2": n2,
+        "matched": matched,
+        "peaks": len(peaks),
+        "seconds": round(time.perf_counter() - t0, 3),
+        "tic": [
             max(tic[i : i + step], key=lambda t: t[1]) for i in range(0, len(tic), step)
         ],
-    )
-    return dict(summary=summary, peaks=peaks)
+    }
+    return {"summary": summary, "peaks": peaks}
+
+
+def _candidates(rows, peaks, q, summary):
+    """Expand only mass-window hits. Fit an optional constant run offset first."""
+    masses = np.fromiter((r["mz"] for r in rows), float)
+    mz = np.fromiter((p["mz"] for p in peaks), float)
+    times = np.fromiter((p["rt"] for p in peaks), float)
+    tol = np.maximum(q.absolute, mz * q.ppm * 1e-6)
+    left = masses.searchsorted(mz - tol)
+    right = masses.searchsorted(mz + tol, side="right")
+    count = right - left
+    if count.sum() > 5_000_000:
+        raise ValueError(
+            "Too many candidate pairs. Narrow the alignment m/z tolerance."
+        )
+    i = np.repeat(np.arange(len(peaks)), count)
+    j = left[i] + np.arange(len(i)) - (count.cumsum() - count)[i]
+    reference = np.fromiter((r["rt"] for r in rows), float)[j]
+    residual = times[i] - reference
+    shift = 0.0
+    if q.correct_rt:
+        # Use reciprocal mass singletons only. Refuse an extrapolation from
+        # too few landmarks, one small RT region, or highly variable drift.
+        ok = (
+            (count[i] == 1)
+            & (np.bincount(j, minlength=len(rows))[j] == 1)
+            & (abs(residual) <= 3 * q.rt)
+        )
+        anchors = residual[ok]
+        mad = None
+        reason = "reference" if not rows else "too few anchors"
+        if len(anchors) >= 8:
+            center = float(np.median(anchors))
+            mad = float(np.median(abs(anchors - center)))
+            reason = "variable drift or narrow RT span"
+            if (
+                center <= times.min()
+                and mad <= q.rt / 3
+                and np.ptp(times[i[ok]]) >= max(1.0, np.ptp(times) * 0.5)
+            ):
+                shift = center
+                reason = "corrected"
+        summary.update(rtShift=shift, anchors=len(anchors), rtMAD=mad, alignment=reason)
+    dr = abs((times[i] - shift) - reference) if shift else abs(residual)
+    valid = dr <= q.rt
+    i, j = i[valid], j[valid]
+    # Only competing candidates require a score and a sort. During this
+    # pass no match can change the centre used to resolve another match.
+    compete = (np.bincount(i)[i] > 1) | (np.bincount(j)[j] > 1)
+    if compete.any():
+        a, b = i[compete], j[compete]
+        loss = abs(mz[a] - masses[b]) / tol[a] + dr[valid][compete] / q.rt
+        order = np.argsort(loss, kind="stable")
+        i = np.r_[i[~compete], a[order]]
+        j = np.r_[j[~compete], b[order]]
+    return shift, zip(i.tolist(), j.tolist())
 
 
 def align(runs, q, progress=None):
-    """Join by MZmine centre score with equal weights and one peak per file.
-
-    Largest list first. Candidate scores use the row mean at the start of
-    each pass, so accepting one pair cannot move a competing row mid-pass.
-    """
+    """Largest list first. Keep original apex and trace times in every run."""
     rows = []
     ordered = sorted(runs, key=lambda r: (-len(r["peaks"]), r["summary"]["name"]))
     for index, run in enumerate(ordered):
@@ -444,32 +532,30 @@ def align(runs, q, progress=None):
                 f"Aligning · {index + 1} / {len(ordered)} injections",
             )
         name = run["summary"]["name"]
+        peaks = run["peaks"]
         rows.sort(key=lambda r: r["mz"])
-        masses = [r["mz"] for r in rows]
-        choices = []
-        for i, peak in enumerate(run["peaks"]):
-            mz = peak["mz"]
-            tol = max(q.absolute, mz * q.ppm * 1e-6)
-            for j in range(
-                bisect_left(masses, mz - tol), bisect_right(masses, mz + tol)
-            ):
-                dr = abs(peak["rt"] - rows[j]["rt"])
-                if dr <= q.rt:
-                    loss = (abs(mz - masses[j]) / tol + dr / q.rt) / 2
-                    choices.append((loss, i, j))
-        used = set()
-        for _, i, j in sorted(choices):
+        shift, choices = _candidates(rows, peaks, q, run["summary"])
+        used = bytearray(len(peaks))
+        for i, j in choices:
             row = rows[j]
-            if i in used or name in row["samples"]:
+            samples = row["samples"]
+            if used[i] or name in samples:
                 continue
-            used.add(i)
-            peak = run["peaks"][i]
-            row["samples"][name] = peak
-            for key in ("mz", "rt"):
-                row[key] += (peak[key] - row[key]) / len(row["samples"])
-        for i, peak in enumerate(run["peaks"]):
-            if i not in used:
-                rows.append(dict(mz=peak["mz"], rt=peak["rt"], samples={name: peak}))
+            used[i] = 1
+            peak = peaks[i]
+            samples[name] = peak
+            n = len(samples)
+            row["mz"] += (peak["mz"] - row["mz"]) / n
+            row["rt"] += (peak["rt"] - shift - row["rt"]) / n
+        for i, peak in enumerate(peaks):
+            if not used[i]:
+                rows.append(
+                    {
+                        "mz": peak["mz"],
+                        "rt": peak["rt"] - shift,
+                        "samples": {name: peak},
+                    }
+                )
     return sorted(rows, key=lambda a: (a["rt"], a["mz"]))
 
 
@@ -480,27 +566,27 @@ def assemble(runs, mode, q, progress=None):
     p = project("LC-MS · " + mode)
     for r in runs:
         p["files"].append(
-            dict(
-                name=r["summary"]["name"],
-                mode=mode,
-                kind=openmsio.kind(r["summary"]["name"]),
-                rows=len(r["peaks"]),
-                new=0,
-            )
+            {
+                "name": r["summary"]["name"],
+                "mode": mode,
+                "kind": openmsio.kind(r["summary"]["name"]),
+                "rows": len(r["peaks"]),
+                "new": 0,
+            }
         )
     aligned = align(runs, q, progress)
     if progress:
         progress(0.65, f"Filtering · {len(aligned):,} aligned rows")
     p["raw"] = {
-        mode: dict(
-            engine="mzmine 4.11.15 · METIR adaptation 1",
-            settings=asdict(q),
-            runs=[r["summary"] for r in runs],
-            before=len(aligned),
+        mode: {
+            "engine": "mzmine 4.11.15 · METIR adaptation 2",
+            "settings": asdict(q),
+            "runs": [r["summary"] for r in runs],
+            "before": len(aligned),
             # Keep the distribution before filtering. The marginal counts
             # explain the effect of the threshold without storing excluded rows.
-            detectionCounts=[0] * len(names),
-        )
+            "detectionCounts": [0] * len(names),
+        }
     }
     for row in aligned:
         samples = row["samples"]
@@ -522,13 +608,13 @@ def assemble(runs, mode, q, progress=None):
         if choices:
             source = max(choices, key=lambda k: samples[k]["ms2"]["tic"])
             ms = samples[source]["ms2"]
-            f["fragment"] = dict(
-                sample=source,
-                rt=ms["rt"],
-                precursor=ms["precursor"],
-                charge=ms["charge"],
-                peaks=np.column_stack((ms["mz"], ms["intensity"])).tolist(),
-            )
+            f["fragment"] = {
+                "sample": source,
+                "rt": ms["rt"],
+                "precursor": ms["precursor"],
+                "charge": ms["charge"],
+                "peaks": np.column_stack((ms["mz"], ms["intensity"])).tolist(),
+            }
     if not p["features"]:
         raise ValueError(
             "No retained peaks. Check mode, noise, height, prevalence, scan count and shape."

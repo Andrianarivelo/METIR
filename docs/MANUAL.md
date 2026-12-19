@@ -2,9 +2,9 @@
 
 Work from a measured ion to a hypothesis you can check. The examples below use **simulated data**. You can try the complete workflow without opening a private study.
 
-**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
+**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [RPOS + RNEG](#combine-rpos-and-rneg), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
 
-> METIR Studio v0.4.0 includes this searchable guide under **Guide → Illustrated manual**. Use the [desktop downloads](../README.md#start-here) for your operating system.
+> Open **Guide → Illustrated manual** for offline help. Combine and stable RT correction are available from [the main source branch](../README.md#install-from-source). The v0.4.0 installers predate these tools.
 
 ## Your first session
 
@@ -174,6 +174,35 @@ In **Insights**, choose a factor and the reference and comparison levels. If jus
 | Prediction | Inspect balanced accuracy, the confusion matrix and shuffled-label distribution. | Check the weaker class and the spread of shuffled results. Independent validation is still required. |
 
 The small models train locally. They may be unavailable when too few independent samples or varying features remain. The app explains the reason. Use **View CSV** for all results on a tab. Use the chart’s **CSV** for the displayed subset. See [Insights methods and limitations](DISCOVERY.md).
+
+## Combine RPOS and RNEG
+
+![Selecting a two-mode comparison, checking candidate agreement and reading common panel coverage](../metir/static/guide-dual.gif)
+
+**Try the example.** Open **Combine** in the synthetic demo. Keep **Exact sample name**, **Diet**, **Control**, **Enriched** and **Welch**. Click **Combine modes**. Cholic acid links POS/1338 to NEG/1042. Hypoxanthine has matching structure proposals but inconsistent sample profiles. Find its red point, read the reason, then click its ion ID. An identical row number in two modes has no special meaning.
+
+**Try simulated ion families and shared pathways** opens a second synthetic example from a fresh demo. It adds isotope and sodium peaks to POS/1042 and simulates six more negative measurements of the same specimens. Look for three grouped ions, then open Pathways to compare score estimates. Choose Example in the project menu to restore the usual demo.
+
+### Prepare a study
+
+1. Import the original aligned table in POS, then the matching table in NEG. Import SIRIUS candidates and ASCA+ results separately for each mode. You can also process a new batch for each polarity. Keep new alignments separate from results based on old row IDs.
+2. With two separate projects, open the first, choose **Combine**, then **Add … from .metir to a new copy**. Select the second file. Only the missing polarity is copied. The originals stay intact. Check that the samples, chromatography and group definitions are comparable. Save the new project.
+3. In **Metadata**, give each biological draw an identical, unique ID across modes. If one animal has several draws, keep a separate subject field for paired tests. Blank, QC and excluded samples are omitted. Select the specimen field in **Combine**. Exact sample names also work. Duplicate specimen labels are ignored in both-mode correlations.
+4. Choose **Coverage only** to start without group labels. For tests, choose a shared biological factor, reference and comparison. **Welch** assumes independent samples within each mode. **Paired** requires a unique subject in each group and the same subjects across groups. Group tests use all eligible samples per mode. Specimen matching affects the correlation check. Conflicting group labels on a matched specimen must be resolved first.
+5. Under **Match tolerances**, choose ppm and retention time in minutes. Enter a known RNEG minus RPOS offset for comparable LC gradients. For example, enter 0.15 if negative standards consistently elute 9 seconds later. Leave it at zero if no shift is established. Use **Proton only** to limit guesses about unannotated ions. Optionally paste a KEGG GMT library as described under Pathways.
+6. Click **Combine modes**. The report is rebuilt locally on every run. Changing study data clears the comparison. Changing settings requires another run. Save the CSVs and report before editing.
+
+### Read the evidence
+
+- **Shared candidates** lists possible pairs of ion families. Complete, identical InChIKeys take precedence. An annotation is a hypothesis, even if both modes agree. Check the original MS² spectra and a reference standard. Consistent keys with missing mass or time checks carry a warning. Different keys, incompatible times, out-of-tolerance masses and low correlation are flagged. Competing matches remain ambiguous. Pinned mass-search hits alone cannot establish identity.
+- **Mass + RT** requires a unique reciprocal neutral-mass and time match. The name may come from just one side. The signed ppm error is one million times (RNEG neutral mass minus RPOS neutral mass) divided by RPOS neutral mass. Δ min subtracts the chosen offset. Hover over the chart for IDs. The shaded box shows the thresholds. Missing coordinates stay in the table.
+- **Ion families** keeps every original feature. Sort or search the exported table by root to see related peaks. **Grouping audit** exposes each proposal. METIR screens singly charged protonated or deprotonated ions against Na, NH₄ and K in POS, or Cl, formate and acetate in NEG. It also checks carbon-13 spacing of 1.003354835 Da and twice that spacing. M+2 requires M+1. Isotopes of an adduct must also agree with the root time. Without a protonated or deprotonated anchor some adducts will remain separate. Verify isotope ratios and peak shape manually.
+- **ρ** uses positive paired observations only. At least six varying pairs are needed. The default 0.5 minimum applies when calculable. A missing coefficient gives no extra support. Use −1 to disable correlation rejection. Correlations can reflect shared treatment or batch effects.
+- **Changes** appears when matched compounds have comparable measurements. The default shows the change in mean log₂(1 + area) for the active matrices. If both ASCA+ exports contain the same non-descriptive source contrast, choose it above the tolerances to compare saved log₂ fold changes and BH values instead. Check the design and contrast direction in both notebooks. **Stable** requires q < 0.05 and unchanged sign before and after order adjustment within both modes. **Same direction** compares the initial signs across modes.
+- **Pathways** counts distinct candidate KEGG compounds against the selected catalog. Click a panel name to see its biological context, candidate ions, KEGG codes and which compounds contributed to its scores. Bars can differ even when no test is possible. Only reciprocal full-key pairs with a unique ChEBI-to-KEGG mapping can enter a common score. Both modes must retain the same set of at least two complete, varying compound profiles. Duplicate ion profiles collapse to their median log area. For each sample the score averages within-mode standardized profiles. Δ is comparison minus reference. Each interval is a 95% confidence interval. BH correction runs separately for each mode and test family. The modes can share biological specimens, so concordance is exploratory. Avoid multiplying p values, pooling raw areas or inferring pathway flux.
+- **ASCA+** and **Contrasts** show saved summaries when available. They work even with just two notebooks. Counts from overlapping contrasts cannot establish how many molecules are common.
+- **French report · HTML** saves an offline illustrated interpretation. If a notebook figure has one confirmed feature marked for MS², you can include up to eight such images and their review notes. These are off by default. Check their contents before sharing. Open it in your browser and choose **Print → Save as PDF**. Use **All rows · CSV** on each tab for a complete audit. Chart buttons export SVG, PDF, PNG and the data shown. Charts and the report show a selection when there are many rows.
+
 
 ## Compare pathways and learned groups
 

@@ -121,11 +121,12 @@ const figuresLab = (() => {
           el.closest("aside") ? selected : "",
           page === "insights" ? rows[0]?.anchor : "",
         ];
-    const key = JSON.stringify([mode, page, title, ...context]);
+    const polarity = page === "dual" ? "RPOS-RNEG" : mode;
+    const key = JSON.stringify([polarity, page, title, ...context]);
     return {
       title,
       key,
-      pol: standalone ? "Spectra" : mode,
+      pol: standalone ? "Spectra" : polarity,
       origin: standalone ? "Spectra" : page,
       rows: structuredClone(rows),
       el: el.cloneNode(true),

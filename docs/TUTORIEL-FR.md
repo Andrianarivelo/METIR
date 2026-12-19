@@ -6,7 +6,7 @@
 
 ## Démarrer
 
-[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec treize GIF. Dans la version 0.4.0, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec quatorze GIF. Dans METIR, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
 
 Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, choisis **Amino acids**. Parmi les 13 signaux testés, 5 ont un q inférieur à 0,05. Examine les changements, l’ACP du bloc et les mesures individuelles. Les anneaux indiquent, de l’extérieur vers le centre, la détection, le sens de variation, la significativité et ton appréciation biologique.
 
@@ -24,7 +24,7 @@ Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l�
 
 L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
 
-Pour travailler avec les sources, [télécharge le code de la version 0.4.0](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.4.0.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+Pour travailler avec les sources, [télécharge la branche principale](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
 
 ### Avec Conda
 
@@ -45,9 +45,22 @@ Sous Windows, installe Python 3.12 en 64 bits, décompresse le dossier et lance 
 
 Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Pour les sessions suivantes, lance `.venv/bin/python run_metir.py` dans le même dossier.
 
+## Combiner RPOS et RNEG
+
+Utilise les sources de la branche principale pour cette étape. Les installeurs v0.4.0 sont antérieurs à **Combine**.
+
+1. Importe les deux tables alignées d’origine dans la même étude, chacune dans son mode. Ajoute les candidats SIRIUS et les classeurs ASCA+ correspondants. Si tu as déjà deux projets, ouvre le premier, puis **Combine** et sélectionne l’autre fichier `.metir`. METIR crée une copie.
+2. Choisis l’identifiant unique du prélèvement. Un identifiant animal répété à plusieurs phases ne suffit pas. Pour commencer sans les aires, garde **Coverage only**. Sinon, choisis le facteur commun et vérifie le sens du contraste. **Paired** nécessite un sujet unique dans chaque groupe.
+3. Vérifie la tolérance en ppm et en minutes. Si les standards sortent 9 secondes plus tard en RNEG, saisis 0,15 minute dans **RNEG − RPOS**. Clique sur **Combine modes**.
+4. Dans **Shared candidates**, distingue les clés complètes communes des hypothèses fondées sur la masse et le temps. Clique sur un ion pour retrouver la mesure. **Ion families** regroupe les adduits et les isotopes du carbone. **Grouping audit** indique les ambiguïtés et les conflits.
+5. Dans **Changes**, compare les variations du même contraste. Dans **Pathways**, les barres représentent la couverture. Pour tester une voie, il faut au moins deux composés communs quantifiables. Un résultat concordant sur les mêmes prélèvements ne remplace pas une validation indépendante.
+6. Clique sur **French report · HTML**. Ouvre le rapport hors ligne, puis imprime-le en PDF. Exporte chaque tableau avec **All rows · CSV**. Lorsque la figure porte un seul identifiant confirmé et sélectionné pour la MS², tu peux choisir un contraste pour inclure ces figures et tes notes de revue. Les deux notebooks seuls permettent surtout de comparer les effets globaux et la sensibilité à l’ordre d’injection.
+
+![Exemple simulé de combinaison des deux modes](../metir/static/guide-dual.gif)
+
 ## Essayer les nouveaux outils
 
-Le bouton **Tour** propose 20 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+Le bouton **Tour** propose 21 étapes sur la branche principale. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
 
 ![Démonstration avec des données simulées](discovery.gif)
 

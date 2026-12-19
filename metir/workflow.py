@@ -16,6 +16,10 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
+    if task == "dual":
+        from .dual import run
+
+        return run(project, options, progress)
     if task == "pathways":
         from .pathways import run
 

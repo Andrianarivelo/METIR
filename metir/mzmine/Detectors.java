@@ -266,12 +266,16 @@ final class Detectors {
     // First, remove all data points below chromatographic threshold.
     final double chromatographicThresholdLevel = MathUtils.calcQuantile(y, chromThreshold);
     double maxY = 0;
-    for (int i = 0; i < y.length; i++) {
-      if (y[i] < chromatographicThresholdLevel) {
-        y[i] = 0.0;
-      }
-      if (y[i] > maxY) {
-        maxY = y[i];
+    // With non-negative observations, a zero quantile and absolute height
+    // require neither a preliminary pass nor a writable copy of the trace.
+    if (chromThreshold != 0 || minRelativeHeight != 0) {
+      for (int i = 0; i < y.length; i++) {
+        if (y[i] < chromatographicThresholdLevel) {
+          y[i] = 0.0;
+        }
+        if (y[i] > maxY) {
+          maxY = y[i];
+        }
       }
     }
 

@@ -175,6 +175,7 @@ function header() {
     fit: "Statistics",
     insights: "Insights",
     pathways: "Pathways",
+    dual: "Combine",
     blocks: "Blocks",
     classes: "Classes",
     figures: "Figures",
@@ -401,6 +402,7 @@ async function render(keep = false) {
       asca,
       classes,
       pathways: pathways.page,
+      dual: dual.page,
       blocks: blocks.page,
       figures,
       transfer,
@@ -412,6 +414,7 @@ async function render(keep = false) {
     }[page]();
   if (page === "blocks") blocks.bind();
   if (page === "pathways") pathways.bind();
+  if (page === "dual") dual.bind();
   if (page === "search") references.bind();
   if (page === "insights") insights.bind();
   if (page === "metadata") bindGrid();
@@ -884,6 +887,7 @@ async function resetStudy(newp, book = null, destination = "") {
   fig = 0;
   lastSearch = "";
   figuresLab.reset();
+  dual.reset();
   blocks.reset();
   pathways.reset();
   references.reset();

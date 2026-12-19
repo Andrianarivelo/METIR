@@ -11,6 +11,8 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 
 ## Start here
 
+> **On main** · [Combine RPOS and RNEG](docs/MANUAL.md#combine-rpos-and-rneg), review ion families and generate a French report. [Install from source](#install-from-source) for these tools and the faster embedded LC-MS engine. The v0.4.0 installers below predate this update.
+
 **[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
 
 > **New in v0.4.0** — Compare [pathway panels and learned groups](docs/MANUAL.md#compare-pathways-and-learned-groups), test matched samples and check whether one molecule drives a result. The offline manual includes 13 animated tutorials.
@@ -97,6 +99,14 @@ The Windows desktop uses software compositing for web content to avoid flashing 
 
 ## Try the new tools
 
+### Which candidates agree across RPOS and RNEG?
+
+Open **Combine** in the synthetic demo and choose **Combine modes**. Cholic acid links two different row IDs. Hypoxanthine needs review because the specimen profiles disagree. Follow either ion to its original measurement. Choose **Try simulated ion families and shared pathways** to see an example with matched panels and three related ions.
+
+![Compare RPOS and RNEG, inspect the matching tolerances and read pathway coverage](metir/static/guide-dual.gif)
+
+Use a shared specimen field, compare saved ASCA+ contrasts or test the same compounds in both modes. Keep tentative neutral-mass matches separate from full InChIKey agreement. Download the illustrated French report and the complete CSV audit. [Follow the walkthrough](docs/MANUAL.md#combine-rpos-and-rneg) · [Tutoriel en français](docs/TUTORIEL-FR.md#combiner-rpos-et-rneg) · [LC-MS timings and RT correction](docs/MZMINE.md#performance-and-retention-time-correction).
+
 ### Does a whole pathway change, or just a few members?
 
 1. Open **Pathways** in the synthetic POS demo. Keep **Diet**, **Control** and **Enriched**, then click **Compare sets**.
@@ -140,7 +150,7 @@ Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** incl
 
 ### Explore the synthetic study
 
-Open the **synthetic demo** in POS mode. Choose **Tour** for the 20-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
+Open the **synthetic demo** in POS mode. Choose **Tour** for the 21-step walkthrough or **Guide** to start at a chapter. Press Esc to return to your original page. The tour leaves your project unchanged.
 
 ![A 42-second walkthrough of metadata presets, offline ChEBI scanning, effect intervals, score associations and neural views](docs/discovery.gif)
 
@@ -258,6 +268,7 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 | [metir/workspace.py](metir/workspace.py), [metir/workflow.py](metir/workflow.py) | Versioned studies and cancellable analyses |
 | [metir/notebook.py](metir/notebook.py) | Passive notebook and MIME reading, text suggestions |
 | [metir/stats.py](metir/stats.py) | ASCA+, permutation tests and exploratory statistics |
+| [metir/dual.py](metir/dual.py) and [report](metir/dual_report.py) | Ion families, reciprocal cross-mode candidates, matched panels and illustrated French summaries |
 | [metir/pathways.py](metir/pathways.py) and [panel definitions](metir/data/panels.tsv) | Local set comparisons, structure mapping, enrichment, correlation clustering and the Kohonen map |
 | [metir/insights.py](metir/insights.py) and [metir/neural.py](metir/neural.py) | Adjusted effects, rank associations, enrichment and local neural models |
 | [metir/reference.py](metir/reference.py) and [tools/build_chebi.py](tools/build_chebi.py) | Offline lookup, adduct scanning and reference generation |
@@ -276,7 +287,7 @@ python tools/notices.py
 python tools/package_desktop.py
 ```
 
-Run `python tools/check_pathways.py`, `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+Run `python tools/check_dual.py`, `python tools/check_pathways.py`, `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
 
 The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, `python tools/check_pathways.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed. Use `python tools/build_logo.py` to record the animated README logo from the desktop SVG.
 

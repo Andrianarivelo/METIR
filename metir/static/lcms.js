@@ -130,10 +130,11 @@ function rawDialog() {
         )
         .join("") +
       '<label>Scans<select id="raw-scans-mode"><option value="all">MS¹ + DDA MS²</option><option value="ms1">MS¹ areas only</option></select></label>' +
+      '<label>RT alignment<select id="raw-correction"><option value="off">Measured times</option><option value="on">Correct stable drift</option></select></label>' +
       '<label>Processing<select id="raw-workers"><option value="2">Two at a time</option><option value="1">One at a time</option></select></label>' +
       `<div id="cdf-setup" hidden><label>NetCDF · single MS¹ channel<select id="raw-cdf"><option value="">Confirm acquisition…</option><option value="centroid">${mode} · Centroid</option><option value="profile">${mode} · Profile</option></select></label><p class="small">All NetCDF runs must share this polarity and peak type. Maximum 256 MiB each after expansion.</p></div>` +
       '<label>Thermo peak picking<select id="raw-profile"><option value="native">Vendor centroids</option><option value="original">As recorded</option></select></label>' +
-      '</div><p class="small">Presence is the minimum percentage of injections with a peak. Set it to 0 to keep rare features. The larger of the Da and ppm limits applies. Use MS¹ only for faster area extraction or for data outside narrow-window DDA. Select one injection at a time for lower memory use.</p><div class="row wrap">' +
+      '</div><p class="small">Stable drift correction requires 8 unique mass landmarks across the run. Review the applied offset in injection QC. Presence is the minimum percentage of injections with a peak. Set it to 0 to keep rare features. The larger of the Da and ppm limits applies. Use MS¹ only for faster area extraction or for data outside narrow-window DDA. Select one injection at a time for lower memory use.</p><div class="row wrap">' +
       btn("raw-run", "fit", "Process " + mode, "accent") +
       '<span id="raw-status" role="status"></span></div><progress id="raw-progress" aria-label="LC-MS progress" hidden></progress><div id="raw-detail" class="small" style="overflow-wrap:anywhere"></div>',
     true,
@@ -356,6 +357,7 @@ async function runRaw(simulated = false) {
     }),
   );
   settings.ms1_only = $("#raw-scans-mode").value === "ms1";
+  settings.correct_rt = $("#raw-correction").value === "on";
   settings.profile = $("#raw-profile").value === "original";
   if (files.some((f) => /\.(cdf|nc)(\.gz)?$/i.test(f.name))) {
     if (!$("#raw-cdf").value)
@@ -746,6 +748,9 @@ function processedView(info) {
       " MS² scans matched before filtering · " +
       fmt(run.seconds, 2) +
       " s" +
+      (run.alignment
+        ? ` · RT ${esc(run.alignment)} · offset ${fmt(run.rtShift, 4)} min subtracted · ${run.anchors} landmarks`
+        : "") +
       (run.converter ? " · " + esc(run.converter) : "") +
       "</div>",
     sel(
@@ -792,6 +797,10 @@ function rawQC() {
       "matched_ms2_scans",
       "resolved_peaks",
       "observed_retained_features",
+      "rt_status",
+      "rt_subtracted_min",
+      "rt_anchors",
+      "rt_mad_min",
       "processing_seconds",
       "batch_workers",
       "batch_seconds",
@@ -810,6 +819,10 @@ function rawQC() {
       r.matched,
       r.peaks,
       features.reduce((n, f) => n + Number(f.areas[r.name] != null), 0),
+      r.alignment,
+      r.rtShift,
+      r.anchors,
+      r.rtMAD,
       r.seconds,
       info.workers || 1,
       info.elapsedSeconds,

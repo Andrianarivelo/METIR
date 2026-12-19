@@ -51,7 +51,15 @@ def check():
         )
         if not len(stats["tests"]) == 158 or not drawing("CCO"):
             raise ValueError("Unexpected demo result.")
-        return "158 features, 3 effects, 32 samples and an SVG structure"
+        from .dual import run
+
+        combined = run(study, {})
+        if (
+            not any(r["status"] == "Key" for r in combined["links"])
+            or "<svg" not in combined["report"]
+        ):
+            raise ValueError("Check the two-mode reference study and report.")
+        return "158 features, 3 effects, 32 samples, SVG structure and RPOS/RNEG report"
 
     def resources():
         from .server import STATIC, serve
@@ -79,6 +87,8 @@ def check():
             "blocks.js",
             "pathways.js",
             "pathways.css",
+            "dual.js",
+            "dual.css",
             "motion.css",
             "motion.js",
             "pulse.svg",
@@ -93,6 +103,7 @@ def check():
                     "board",
                     "blocks",
                     "pathways",
+                    "dual",
                     "insights",
                     "mapping",
                     "metadata",
