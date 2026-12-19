@@ -4,7 +4,7 @@ Work from a measured ion to a hypothesis you can check. The examples below use *
 
 **New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [RPOS + RNEG](#combine-rpos-and-rneg), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
 
-> Open **Guide → Illustrated manual** for offline help. Combine and stable RT correction are available from [the main source branch](../README.md#install-from-source). The v0.4.0 installers predate these tools.
+> Open **Guide → Illustrated manual** for offline help. [METIR Studio v0.5.0](../README.md#start-here) includes Combine and the optional retention time correction.
 
 ## Your first session
 
@@ -358,6 +358,7 @@ Plot CSV and full analysis CSV serve different questions. For a filtered feature
 
 | Symptom | First check |
 | --- | --- |
+| Combine is missing | Install METIR Studio v0.5.0 or later. Open both polarities in the same project or use Combine to add a second project. |
 | Pathways is missing | Install METIR Studio v0.4.0 or later. |
 | Blocks, Style or Browse spectra is missing | Install METIR Studio v0.3.0 or later and reopen the project. |
 | An injection has no peaks | Check polarity, scan type, units, peak widths, noise and the presence threshold. Inspect an authentic known signal. |

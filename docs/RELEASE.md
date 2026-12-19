@@ -1,4 +1,4 @@
-## Install METIR Studio 0.4.0
+## Install METIR Studio 0.5.0
 
 Choose one file from **Assets** below. Each desktop build includes Python, Java, the embedded mzmine modules and 33,352 offline ChEBI records.
 
@@ -12,20 +12,21 @@ Choose one file from **Assets** below. Each desktop build includes Python, Java,
 
 Windows Setup has no publisher signature. The Mac app uses an ad hoc signature and has no Apple notarization. If your system blocks a build, use the [Conda installer](https://github.com/Andrianarivelo/METIR#install-with-conda). Compare downloads with **SHA256SUMS**. Thermo RAW conversion requires a separate converter.
 
-## New in 0.4.0
+## New in 0.5.0
 
-- **Pathways** compares 24 focused metabolite panels, your KEGG or feature GMT sets, molecular blocks, Spearman clusters and a small self-organizing neural map.
-- Use Welch, paired or Kruskal–Wallis tests. Inspect confidence intervals, group heatmaps, individual measurements, membership overlap, overrepresentation and the influence of single members.
-- Trace exact key mappings and duplicate ions. Save interesting sets for review under Blocks. Export PDF, SVG, PNG and CSV.
-- Faster wide-matrix ASCA+ and PCA, progress indicators, an animated logo and a 20-step tour. The [manual](https://github.com/Andrianarivelo/METIR/blob/v0.4.0/docs/MANUAL.md#compare-pathways-and-learned-groups) includes 13 animated tutorials.
+- **Combine** brings RPOS and RNEG into one study. Open two projects as a new copy or work with two modes already in one project. Both sets of original measurements remain available.
+- **Ion families** groups candidate adducts and carbon-13 isotopes. Inspect the evidence for each match, including ambiguous pairs and conflicting annotations.
+- **Changes** compares the same saved ASCA+ contrast across modes. **Pathways** compares scores on the same eligible compounds, with 95% confidence intervals and separate multiple-testing corrections.
+- Save an illustrated **French interpretation report** as offline HTML. Open it in a browser to print a PDF. Selected notebook figures and notes are optional.
+- The [embedded LC-MS workflow](https://github.com/Andrianarivelo/METIR/blob/v0.5.0/docs/MZMINE.md#performance-and-retention-time-correction) speeds up peak detection, alignment and ion review. Optional drift correction keeps original scan times intact.
 
 ## Try it in the demo
 
-1. Open **Pathways** in POS mode. Choose **Compare sets** using the default Diet comparison.
-2. Inspect **Aromatic amino acids**. Look for opposite shifts in the member table and read the omission check before interpreting the mean.
-3. Choose **Neural map** to explore co-varying ions without structure assignments. Reproduce the pattern in independent samples before interpreting a learned group.
-4. Review the mapping CSV, original areas, spectra and study design. The built-in panels are selected candidates. Abundance differences alone cannot establish pathway activation.
+1. Open **Combine** and choose **Try simulated ion families and shared pathways**.
+2. Open **Grouping audit** to trace the sodium adduct and two isotopes back to POS/1042.
+3. Choose **Pathways → Aromatic amino acids** to see which candidates contributed to the scores. Compare the effects in both modes.
+4. Save **French report · HTML** or export the CSV tables for review.
 
-[Walkthrough](https://github.com/Andrianarivelo/METIR#try-the-new-tools) · [Tutoriel en français](https://github.com/Andrianarivelo/METIR/blob/main/docs/TUTORIEL-FR.md) · [Methods and limitations](https://github.com/Andrianarivelo/METIR/blob/main/docs/METHODS.md)
+[Illustrated guide](https://github.com/Andrianarivelo/METIR/blob/v0.5.0/docs/MANUAL.md#combine-rpos-and-rneg) · [Tutoriel en français](https://github.com/Andrianarivelo/METIR/blob/v0.5.0/docs/TUTORIEL-FR.md#combiner-rpos-et-rneg) · [Methods](https://github.com/Andrianarivelo/METIR/blob/v0.5.0/docs/METHODS.md)
 
-The automated checks exercise software using simulated data. They do not establish biological or clinical validity. Export a copy of important projects before upgrading.
+Save a copy of important projects before upgrading. The automated checks use simulated data. Candidate matches require experimental confirmation, and agreement across polarities on the same specimens does not establish independent replication.

@@ -16,7 +16,7 @@ Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les sy
 
 Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
 
-[Télécharge METIR Studio v0.4.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+[Télécharge METIR Studio v0.5.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
 
 - **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
 - **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
@@ -47,7 +47,7 @@ Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé.
 
 ## Combiner RPOS et RNEG
 
-Utilise les sources de la branche principale pour cette étape. Les installeurs v0.4.0 sont antérieurs à **Combine**.
+Dans METIR Studio v0.5.0, ouvre **Combine** depuis le menu de gauche. Pour essayer sans tes données, choisis **Try simulated ion families and shared pathways** dans la démo.
 
 1. Importe les deux tables alignées d’origine dans la même étude, chacune dans son mode. Ajoute les candidats SIRIUS et les classeurs ASCA+ correspondants. Si tu as déjà deux projets, ouvre le premier, puis **Combine** et sélectionne l’autre fichier `.metir`. METIR crée une copie.
 2. Choisis l’identifiant unique du prélèvement. Un identifiant animal répété à plusieurs phases ne suffit pas. Pour commencer sans les aires, garde **Coverage only**. Sinon, choisis le facteur commun et vérifie le sens du contraste. **Paired** nécessite un sujet unique dans chaque groupe.
@@ -60,7 +60,7 @@ Utilise les sources de la branche principale pour cette étape. Les installeurs 
 
 ## Essayer les nouveaux outils
 
-Le bouton **Tour** propose 21 étapes sur la branche principale. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+Le bouton **Tour** propose 21 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
 
 ![Démonstration avec des données simulées](discovery.gif)
 

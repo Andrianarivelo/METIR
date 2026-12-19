@@ -1,3 +1,10 @@
+# METIR 0.5.0
+
+- Combine RPOS and RNEG studies, compare candidate structures and inspect tentative adduct and carbon-13 isotope families without losing the original measurements.
+- Compare ASCA+ contrasts and matched pathway panels, inspect coverage and confidence intervals, and export an illustrated French report with optional selected notebook figures.
+- Accelerate embedded mzmine peak detection, alignment and ion review. Correct stable retention time drift using reciprocal mass landmarks and inspect the applied offsets.
+- Try the paired synthetic example and follow the 21-step tour and 14 animated tutorials.
+
 # METIR 0.4.0
 
 - Compare 24 offline metabolite panels, custom KEGG or feature GMT lists, molecular blocks, Spearman clusters and profiles learned with a small self-organizing map.
