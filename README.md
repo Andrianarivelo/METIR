@@ -15,27 +15,27 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 
 **[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
 
-The **[latest METIR Studio release](https://github.com/Andrianarivelo/METIR/releases/latest)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
+**[METIR Studio v0.5.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.5.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
 
 | Platform | Download | How to install |
 | --- | --- | --- |
-| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Windows-x64-Setup.exe) | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
-| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-arm64.dmg) | Open the image, drag **METIR** into **Applications** and eject the image. |
-| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-macOS-x86_64.dmg) | Drag **METIR** into **Applications** and eject the image. |
-| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-amd64.deb) | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
-| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/latest/download/METIR-Linux-x86_64.tar.gz) | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
+| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Windows-x64-Setup.exe) · 283 MB | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
+| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-macOS-arm64.dmg) · 308 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
+| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-macOS-x86_64.dmg) · 333 MB | Drag **METIR** into **Applications** and eject the image. |
+| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Linux-amd64.deb) · 375 MB | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
+| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Linux-x86_64.tar.gz) · 356 MB | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
 
 On a Mac, check **Apple menu → About This Mac**. An M-series chip uses the Apple silicon download. Both Mac builds were tested on macOS 15.
 
 Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple notarization. If your system blocks a download, use the [Conda instructions](#install-with-conda).
 
-[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/workflows/release.yml)
+[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/runs/50457811246)
 
 **First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
 
 ### Install from source
 
-For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For the source used to build the installers, choose **Source code (zip)** on the [release page](https://github.com/Andrianarivelo/METIR/releases/latest). Open a terminal in the folder containing `install.py` and `environment.yml`.
+For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For the exact source used to build the installers, download the [v0.5.0 source ZIP](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.5.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
 
 Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
 
@@ -236,7 +236,7 @@ Import the two polarities separately, then use [Combine](docs/MANUAL.md#combine-
 
 [Download an installer](#start-here) and save a copy of important projects before upgrading. Keep portable installations together with their `_internal` folder. Projects and revision history are stored separately from the app.
 
-To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/latest/download/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
+To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
 
 After installing, run **Doctor** in a terminal to verify the offline library, the embedded mass detector, the desktop dependencies and the sample analysis.
 
