@@ -257,8 +257,29 @@ dialog .compact,
 .job p {
   margin: 4px 0 10px;
 }
-dialog:has(.job) [inert] {
-  display: none;
+/* Keep the same modal rectangle for a running form. Removing the form
+   from layout makes the whole dialog shrink and jump twice per job. */
+dialog:has(> .job) > [inert] {
+  visibility: hidden;
+}
+dialog:has(> [inert]) > .job {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  padding: 24px;
+}
+dialog:has(> .job) {
+  overflow: hidden;
+}
+dialog:has(#join-sheet) {
+  scrollbar-gutter: stable;
+}
+#match-count {
+  min-height: 36px;
+  overflow-wrap: anywhere;
 }
 /* A sticky row number and ID keep the sample identity visible as users
    scroll through wide factors. Each grid edit applies to the project copy. */

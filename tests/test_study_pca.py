@@ -115,6 +115,72 @@ def test_exact_order_and_incomplete_subjects():
     assert not run(p, "POS", opts)["models"][0]["tests"]
 
 
+def test_conditional_order_separates_within_and_between_block_trends():
+    # Within either block the scores decrease perfectly. The shift between
+    # blocks reverses the sign of the pooled correlation.
+    x = np.array([3, 2, 1, 6, 5, 4])
+    p = study(x[:, None])
+    opts = dict(strata=["sex"], transform="None", orderBlock="sex")
+    result = run(p, "POS", opts)
+    m, subgroup, _ = result["models"]
+    t = m["tests"][0]
+    assert t["rho"] == pytest.approx(spearmanr(x, np.arange(6)).statistic)
+    assert t["rho"] > 0 and t["conditionalRho"] == pytest.approx(-1)
+    # Only the two fully concordant or fully reversed orders achieve |rho|=1.
+    assert m["draws"] == m["permutationsAvailable"] == 36 and m["exact"]
+    assert m["blockCount"] == 2 and m["movable"] == 6
+    assert t["p"] == pytest.approx(2 / 36) and "asymptotic" not in t
+    assert t["q"] == pytest.approx(3 * 2 / 36)
+    # The stratum's block is constant, so all three injections can shuffle.
+    assert subgroup["blockCount"] == 1 and subgroup["draws"] == 6
+    assert result["tests"] == 3
+    json.dumps(result, allow_nan=False)
+
+
+def test_conditional_order_uses_global_ranks_and_excludes_singletons():
+    from scipy.stats import rankdata
+
+    x = np.array([1, 3, 4, 2, 7, 5, 6, 8])
+    p = study(x[:, None])
+    labels = ["a", "b", "a", "b", "b", "a", "c", "d"]
+    for row, label in zip(p["samples"]["POS"].values(), labels):
+        row["batch"] = label
+    opts = dict(strata=[], transform="None", orderBlock="batch")
+    m = run(p, "POS", opts)["models"][0]
+    # Independent reference via regression on a full set of block indicators.
+    indicator = np.column_stack([np.equal(labels, k) for k in sorted(set(labels))])
+    projector = np.eye(8) - indicator @ np.linalg.pinv(indicator)
+    rx = projector @ rankdata(x)
+    ry = projector @ np.arange(1, 9)
+    assert m["tests"][0]["conditionalRho"] == pytest.approx(np.corrcoef(rx, ry)[0, 1])
+    assert m["movable"] == 6 and m["blockCount"] == 4 and m["draws"] == 36
+
+
+def test_order_block_safeguards_and_seeded_reproducibility():
+    p = study(np.random.default_rng(42).uniform(1, 5, size=(24, 6)))
+    opts = dict(strata=[], orderBlock="group", permutations=199)
+    result = run(p, "POS", opts)
+    assert result == run(p, "POS", opts)
+    m = result["models"][0]
+    assert m["draws"] == 199 and not m["exact"]
+    assert all(1 / 200 <= t["p"] <= t["q"] <= 1 for t in m["tests"])
+    assert all("asymptotic" not in t for t in m["tests"])
+    fixed = run(p, "POS", {**opts, "orderBlock": "rat_id"})
+    assert fixed["tests"] == 0
+    assert "shuffled" in fixed["models"][0]["order_note"]
+    assert fixed["models"][0]["tests"][0]["conditionalRho"] is None
+    p["samples"]["POS"]["subject0"]["rat_id"] = "ID2"
+    repeated = run(p, "POS", opts)
+    assert repeated["tests"] == 0
+    assert repeated["models"][0]["tests"][0]["conditionalRho"] is not None
+    assert "repeated" in repeated["models"][0]["order_note"]
+    p["samples"]["POS"]["subject0"]["group"] = ""
+    incomplete = run(p, "POS", opts)
+    assert (
+        incomplete["tests"] == 0 and "Missing" in incomplete["models"][0]["order_note"]
+    )
+
+
 def test_roles_replacement_and_processed_matrix():
     p = study(np.random.default_rng(14).uniform(1, 15, size=(12, 4)))
     rows = list(p["samples"]["POS"].values())

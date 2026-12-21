@@ -313,7 +313,7 @@ const tour = (() => {
         ],
         [
           "Why it matters",
-          "If the first component follows injection order, the largest variation is instrumental, not biological.",
+          "A trend with injection order can reflect biology, instrument drift or both. When groups run in separate blocks, PCA alone cannot distinguish the causes.",
         ],
         [
           "Check",
@@ -332,11 +332,11 @@ const tour = (() => {
       sections: [
         [
           "ASCA+ (nav · ASCA+ · Fit model)",
-          "Splits the variation into the parts explained by one or two categorical factors and their interaction. Each effect gets a permutation test and features are ranked by contribution. Answers: <i>does this factor change the overall profile?</i>",
+          "Model up to five categorical factors, interactions and numeric covariates. Check rank and replication. Restrict permutations to exchangeable samples. Unsupported effects are descriptive only.",
         ],
         [
           "Two-group contrast (Analysis settings)",
-          "Welch t tests on log₂(1 + area) with Benjamini-Hochberg q, a volcano plot and a heatmap. Answers: <i>which features differ between these two groups?</i> It does not adjust for other factors.",
+          "Compare two groups with Welch tests or adjust for measured factors and numeric covariates with a linear model. Review the confidence intervals and Benjamini-Hochberg q values.",
         ],
         [
           "Watch out",

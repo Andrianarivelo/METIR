@@ -119,8 +119,9 @@ function pipelineReport() {
   }
   if (study)
     html += `<h2>Study PCA</h2><p>${esc(study.source)} areas · ${esc(study.settings.transform)} · ${esc(study.settings.scaling)} · ${study.tests} order tests</p>
-    <table><tr><th>Subset<th>Samples<th>Features<th>PC1 %<th>Order rho<th>Permutation p<th>BH q</tr>
-    ${study.models.map((m) => rrow([esc(m.title), m.ids.length, m.used, fmt(m.variance[0]), fmt(m.tests[0]?.rho, 3), fmt(m.tests[0]?.p, 4), fmt(m.tests[0]?.q, 4)])).join("")}</table>`;
+    <p>${study.settings.orderBlock ? "Permutation p and BH q test the correlation of ranks centered within " + esc(study.settings.orderBlock) + "." : "Order permutations are unrestricted within each fit."}</p>
+    <table><tr><th>Subset<th>Samples<th>Features<th>PC1 %<th>Order rho<th>Within rho<th>Permutation p<th>BH q</tr>
+    ${study.models.map((m) => rrow([esc(m.title), m.ids.length, m.used, fmt(m.variance[0]), fmt(m.tests[0]?.rho, 3), fmt(m.tests[0]?.conditionalRho, 3), fmt(m.tests[0]?.p, 4), fmt(m.tests[0]?.q, 4)])).join("")}</table>`;
   return html;
 }
 function stepInfo() {
@@ -267,6 +268,7 @@ async function background(task, data, heading) {
   const bar = `<div class="job"><div class="row"><strong id="job-label">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
     <progress max="100" id="job-progress"></progress><p>${esc(heading)} · ${mode}</p>${action("cancel-job", "Cancel")}</div>`;
   if (form) {
+    dialog.scrollTop = 0;
     for (const node of [...dialog.children]) node.inert = true;
     dialog.insertAdjacentHTML("beforeend", bar);
     $("#err").textContent = "";

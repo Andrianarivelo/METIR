@@ -63,10 +63,11 @@ const studyPca = (() => {
           ${number("replacement", "Fraction of minimum", 0.001, 1, "any")}
           ${select("order", "Order column", cols, settings.order, "Off")}
           ${select("subject", "Subject ID", cols, settings.subject, "Assume unique rows")}
+          ${select("orderBlock", "Permute order within", cols, settings.orderBlock, "All independent rows")}
           ${number("permutations", "Permutations", 99, 9999)}
         </div>
         <p>Each fit excludes absent and constant features. Log10 replaces zeros with a fraction of each feature’s smallest positive area. Complete only omits features with missing areas. Replace missing applies the same fraction to missing areas.</p>
-        <p>Choose subject IDs to check for repeated measurements. Order tests assume independent samples whose injection order could be freely shuffled. Do not interpret p values for blocked runs, repeated subjects or serial dependence.</p>
+        <p>Choose subject IDs to detect repeated measurements. Select a block only if order labels are exchangeable inside each level. Restricted tests use ranks centered within levels. Repeated subjects, serial drift and unmeasured confounding still require caution.</p>
       </details>
       <p class="warn" id="pca-stale" hidden>Settings changed. Run PCA to update the results below.</p>
     </form></section>`;
@@ -81,6 +82,7 @@ const studyPca = (() => {
       missing: form.missing,
       order: form.order,
       subject: form.subject,
+      orderBlock: form.orderBlock,
       components: +form.components,
       replacement: +form.replacement,
       permutations: +form.permutations,
@@ -159,7 +161,7 @@ const studyPca = (() => {
       y = scale(yt, bottom, top);
     const test = xKey === "order" && model.tests[yKey];
     const annotation = test
-      ? `ρ ${fmt(test.rho, 3)}   p ${probability(test.p)}   BH q ${probability(test.q)}`
+      ? `${model.orderBlock ? "Within-block ρ " + fmt(test.conditionalRho, 3) : "ρ " + fmt(test.rho, 3)}   p ${probability(test.p)}   BH q ${probability(test.q)}`
       : `${model.used.toLocaleString()} features`;
     let body =
       label(left, 22, crop(title, 56), "start", ink, 15, 'font-weight="600"') +
@@ -290,8 +292,8 @@ const studyPca = (() => {
       ? [
           [15, "PC"],
           [99, "Var. %"],
-          [162, "|ρ|"],
-          [257, "ρ"],
+          [162, model.orderBlock ? "All ρ" : "|ρ|"],
+          [257, model.orderBlock ? "Within ρ" : "ρ"],
           [329, "p"],
           [402, "BH q"],
         ]
@@ -306,7 +308,7 @@ const studyPca = (() => {
     rows.forEach((v, i) => {
       const y = 93 + 26 * i,
         test = model.tests[i];
-      const color = !test || test.q <= 0.05 ? colors[0] : colors[1];
+      const color = !test || (test.q != null && test.q <= 0.05) ? colors[0] : colors[1];
       body +=
         `<g ${hasOrder ? `data-pca-axis="${i}"` : ""}>` +
         `<rect x="7" y="${y - 16}" width="405" height="25" rx="4" fill="${i % 2 ? "#162235" : "transparent"}"/>` +
@@ -314,15 +316,23 @@ const studyPca = (() => {
         label(99, y, fmt(v, 2), "end", ink, 13);
       if (test) {
         body +=
-          label(257, y, fmt(test.rho, 3), "end", ink, 13) +
+          label(257, y, fmt(model.orderBlock ? test.conditionalRho : test.rho, 3), "end", ink, 13) +
           label(329, y, probability(test.p), "end", ink, 13) +
           label(402, y, probability(test.q), "end", color, 13);
+      }
+      if (test && model.orderBlock) {
+        body += label(162, y, fmt(test.rho, 3), "end", ink, 13) + "</g>";
+        return;
       }
       const width = hasOrder ? 77 : 282;
       body +=
         `<rect x="118" y="${y - 8}" width="${width}" height="6" rx="3" fill="#253850"/>` +
         `<rect x="118" y="${y - 8}" width="${width * (test ? Math.abs(test.rho) : v / 100)}" height="6" rx="3" fill="${color}"/></g>`;
     });
+    if (model.orderBlock) {
+      body += label(15, h + 3, crop("Within " + model.orderBlock + " · centered ranks", 54), "start");
+      h += 21;
+    }
     if (model.draws) {
       body += label(
         15,
@@ -400,9 +410,9 @@ const studyPca = (() => {
           : 0;
     let y = model.variance[current.y] ? current.y : 1;
     if (single || x === y) y = x === 0 && !single ? 1 : 0;
-    const message =
-      model.order_note ||
-      "Mint highlights q ≤ 0.05. Select a row to plot that component against order.";
+    const message = model.order_note || (model.orderBlock
+      ? `p and q test the within-block correlation only. ${model.blockCount} blocks by ${model.orderBlock}, ${model.movable} movable samples.`
+      : "Mint highlights q ≤ 0.05. Select a row to plot that component against order.");
     const blocked = model.blocks?.length
       ? `<div class="pca-blocks"><strong>Injections are grouped by factor.</strong>
       Separate ranges for ${esc(model.blocks.join(", "))}. Biological differences and drift may be confounded. Treat unrestricted p and q values as exploratory.</div>`
@@ -584,6 +594,7 @@ const studyPca = (() => {
         "replacement_fraction",
         "note",
         "nonoverlapping_order_ranges",
+        ...(opts.orderBlock ? ["order_block", "block_count", "movable_rows", "conditional_rho", "p_and_q_test"] : []),
       ],
     ];
     for (const m of models) {
@@ -614,6 +625,7 @@ const studyPca = (() => {
           opts.replacement,
           m.warning || m.order_note,
           m.blocks?.join(", "),
+          ...(opts.orderBlock ? [opts.orderBlock, m.blockCount, m.movable, t?.conditionalRho, t?.p == null ? "" : "conditional_rho"] : []),
         ]);
       }
     }
@@ -629,7 +641,7 @@ const studyPca = (() => {
       $("#pca-stale").hidden =
         !submitted ||
         Object.entries(settings()).every(
-          ([k, v]) => JSON.stringify(submitted[k]) === JSON.stringify(v),
+          ([k, v]) => JSON.stringify(submitted[k] ?? "") === JSON.stringify(v),
         );
     };
     flag();

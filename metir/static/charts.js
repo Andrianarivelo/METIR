@@ -301,7 +301,7 @@ function scatterStats(result, volcano) {
     (L + R) / 2,
     H - 12,
     volcano
-      ? "Δ mean log₂(1 + area)  ·  " +
+        ? (result.method ? "Adjusted Δ log₂(1 + area)  ·  " : "Δ mean log₂(1 + area)  ·  ") +
           result.contrasts[1] +
           " − " +
           result.contrasts[0]

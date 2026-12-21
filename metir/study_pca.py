@@ -9,6 +9,7 @@ from math import factorial
 
 import numpy as np
 
+from .design import draw_count, exchangeability, permutation_batches
 from .stats import _bh
 
 # These match the study notebook's log and scaling choices. A seeded permutation
@@ -20,6 +21,7 @@ DEFAULTS = dict(
     replacement=0.5,
     components=10,
     permutations=1999,
+    orderBlock="",
 )
 SEED = 82
 MAX_MODELS = 64
@@ -155,7 +157,11 @@ def _order_tests(model, metadata, settings, rng):
                 "Missing or repeated subject IDs. Only descriptive correlations "
                 "are shown because independent rows cannot be assumed."
             )
-            return
+    if settings["orderBlock"]:
+        _conditional_order(model, metadata, settings, ranks, sequence, rng)
+        return
+    if model.get("order_note"):
+        return
 
     # Match the notebook's two-sided Student t approximation for comparison.
     with np.errstate(divide="ignore"):
@@ -181,6 +187,71 @@ def _order_tests(model, metadata, settings, rng):
     model.update(draws=count, exact=exact)
     for test, approx, observed in zip(model["tests"], asymptotic, p):
         test.update(asymptotic=float(approx), p=float(observed))
+
+
+def _conditional_order(model, metadata, settings, ranks, sequence, rng):
+    """Correlate global ranks after projecting out each block's mean rank.
+
+    The pooled correlation remains descriptive. Permutations preserve each
+    block's score and order distributions, including any between-block trend.
+    """
+    field = settings["orderBlock"]
+    ids = model["ids"]
+    model["orderBlock"] = field
+    for test in model["tests"]:
+        test["conditionalRho"] = None
+    try:
+        groups, available = exchangeability({s: metadata[s] for s in ids}, [field])
+    except ValueError as exc:
+        model["order_note"] = f"{exc} Only descriptive correlations are shown."
+        return
+    movable = sum(map(len, groups))
+    model.update(
+        blockCount=len(groups) + len(ids) - movable,
+        movable=movable,
+        permutationsAvailable=available,
+    )
+    if not groups:
+        model["order_note"] = (
+            f"No injections can be shuffled within {field}. Only descriptive correlations are shown."
+        )
+        return
+
+    # Singleton strata contribute no within-block variation. Centering global
+    # ranks is different from ranking observations separately in each block.
+    scores = np.zeros_like(ranks)
+    order = np.zeros_like(sequence)
+    for group in groups:
+        scores[group] = ranks[group] - ranks[group].mean(axis=0)
+        order[group] = sequence[group] - sequence[group].mean()
+    norms = np.linalg.norm(scores, axis=0)
+    valid = np.flatnonzero(norms > len(ids) * np.finfo(float).eps)
+    if not len(valid):
+        model["order_note"] = (
+            f"No PC score varies within {field}. Only descriptive correlations are shown."
+        )
+        return
+    order /= np.linalg.norm(order)
+    scores = scores[:, valid] / norms[valid]
+    rho = np.clip(order @ scores, -1.0, 1.0)
+    for axis, value in zip(valid, rho):
+        model["tests"][axis]["conditionalRho"] = float(value)
+    if model.get("order_note"):
+        return  # Repeated or missing subject IDs prevent independent-row inference.
+
+    requested = settings["permutations"]
+    count, exact = draw_count(available, requested)
+    extreme = np.zeros(len(valid), dtype=int)
+    for indices in permutation_batches(len(ids), groups, available, requested, rng):
+        extreme += np.sum(
+            np.abs(order[indices] @ scores) >= np.abs(rho) - 1e-12, axis=0
+        )
+    probability = extreme / count if exact else (extreme + 1) / (count + 1)
+    model.update(draws=count, exact=exact)
+    for axis, value in zip(valid, probability):
+        model["tests"][axis]["p"] = float(value)
+    if len(valid) < len(model["tests"]):
+        model["order_note"] = "Scores constant within blocks have no conditional test."
 
 
 def _text(value):
@@ -220,7 +291,7 @@ def _options(settings, rows):
         or len(set(strata)) != len(strata)
     ):
         raise ValueError("Choose up to two distinct stratification factors.")
-    for key in [*strata, opts["order"], opts["subject"]]:
+    for key in [*strata, opts["order"], opts["subject"], opts["orderBlock"]]:
         if not isinstance(key, str) or (key and key not in columns):
             raise ValueError(f"No data in {key}. Check the PCA settings.")
     return opts

@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from . import io, chem
 from .demo import demo
 from .batches import Batches
-from .workflow import Jobs
+from .workflow import Jobs, perform, preview
 from .workspace import Library
 
 STATIC = Path(__file__).parent / "static"
@@ -20,6 +20,8 @@ demo = functools.lru_cache(maxsize=1)(demo)
 
 
 def dispatch(path, data):
+    if path == "/api/design":
+        return preview(data)
     if path == "/api/sheet":
         from .metadata import prepare
 
@@ -39,17 +41,11 @@ def dispatch(path, data):
     if path == "/api/search":
         return chem.search(data["query"])
     p = data["project"]
-    if path == "/api/explore":
-        from .stats import explore
-
-        mode = data["mode"]
-        return explore(
-            *io.analysis_inputs(p, mode),
-            data["factor"],
-            data["contrasts"],
-            data["normalization"],
-            data["missing"],
-            data["scaling"],
+    if path in ("/api/explore", "/api/fit"):
+        # Direct clients and cancellable UI jobs must use the same statistical code.
+        return perform(
+            dict(task=path.split("/")[-1], mode=data["mode"], project=p, settings=data),
+            lambda *args: None,
         )
     if path == "/api/add":
         return io.add(
@@ -57,10 +53,6 @@ def dispatch(path, data):
         )
     if path == "/api/confirm":
         return io.confirm(p, data["index"], data["term"].strip(), data["ids"])
-    if path == "/api/fit":
-        return io.analyse(
-            p, data["mode"], data["factors"], data["permutations"], data["scaling"]
-        )
     raise ValueError("Unknown request.")
 
 

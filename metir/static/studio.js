@@ -440,7 +440,7 @@ function asca() {
       wrap(
         empty(
           "Start with an effect",
-          "Import an ASCA+ selection or fit the sample matrix with one or two factors.",
+          "Import an ASCA+ selection or fit a model with categorical factors and optional covariates.",
           btn("import", "plus", "Import data"),
         ),
       )
@@ -457,16 +457,17 @@ function asca() {
     ? `<div class="metrics large">${metric("Partial SS / total", val(m.partial, 2))}${metric("Effect PC1", val(m.pc))}${metric("Pseudo-F", fmt(m.F, 3))}${metric("Permutation p", fmt(m.p, 4))}${metric("BH q", fmt(m.q, 4))}</div>`
     : "";
   const text = m
-    ? `<div class="pad"><h3>${esc(term)} · ${m.q <= 0.05 ? "Multivariate test q ≤ 0.05" : "Inconclusive at q ≤ 0.05"}</h3>
- ${designWarning()}
- <p>${term.includes(" × ") ? "An interaction asks whether a factor’s effect changes across levels of the other factor. " : ""}The unique sum of squares is ${val(m.partial, 2)} of total variation. The first component captures ${val(m.pc)} of the fitted effect. ${esc(display(data[0]) === "Unassigned" ? "Feature " + data[0].id : display(data[0]))} contributes ${val(data[0].effects[term].share, 2)} of effect energy.</p>
+    ? `<div class="pad"><h3>${esc(term)} · ${esc(modeling.interpretation(m))}</h3>
+ ${m.design ? modeling.designSummary(m) : designWarning()}
+ <p>${term.includes(" × ") ? "An interaction asks whether an effect changes across combinations of other factor levels. " : ""}The unique sum of squares is ${val(m.partial, 2)} of total variation. The first component captures ${val(m.pc)} of the fitted effect. ${esc(display(data[0]) === "Unassigned" ? "Feature " + data[0].id : display(data[0]))} contributes ${val(data[0].effects[term].share, 2)} of effect energy.</p>
  <p>The test concerns the whole profile. Inspect each group’s peak areas to assess direction. Component signs are arbitrary. Correlated ions may reflect one molecule.</p></div>`
     : `<div class="pad"><h3>Imported selection</h3><p>${data.length} features linked to ${esc(term)}. The table shows supplied contributions (%) or signed loadings where available. Selection alone gives no direction or significance.</p></div>`;
   return (
     title +
     wrap(
       title2 +
-        `<div class="columns"><div>${card("Effect scores", m ? `<div class="pad">${strips(m.scores, m.group, 615, 292, "ASCA PC1 scores with residuals")}<p>Projected residuals show individual samples. Lines and bands show mean ± SD.</p></div>` : text, m ? tools() : "")}${m ? card("Interpretation", text) : ""}${m ? `<p>Log₂(1 + area) · ${esc(m.scaling)} · ${m.permutations} residual permutations · seed ${m.seed} · BH over terms in this polarity. Partial shares can overlap.</p>` : ""}</div>${card("Features by contribution or |loading|", '<div class="drivers">' + drivers + "</div>")}</div>`,
+      (m ? `<details class="model-output"><summary>Experimental design and all effects</summary>${modeling.summaryTable(p.models[mode])}${btn("asca-csv","download","Effects CSV")}</details>` : "") +
+        `<div class="columns"><div>${card("Effect scores", m ? `<div class="pad">${strips(m.scores, m.group, 615, 292, "ASCA PC1 scores with residuals")}<p>Projected residuals show individual samples. Lines and bands show mean ± SD.</p></div>` : text, m ? tools() : "")}${m ? card("Interpretation", text) : ""}${m ? `<p>Log₂(1 + area) · ${esc(m.scaling)} · ${esc(modeling.inference(m))} · BH over testable terms. Partial shares can overlap.</p>` : ""}</div>${card("Features by contribution or |loading|", '<div class="drivers">' + drivers + "</div>")}</div>`,
     )
   );
 }
@@ -479,7 +480,7 @@ function statistics() {
       wrap(
         empty(
           "Compare two independent groups",
-          "Run PCA, Welch tests with BH correction, and a clustered heatmap from the aligned area matrix.",
+          "Compare groups with Welch tests or adjust for factors and numeric covariates. Explore PCA, volcano and heatmap plots.",
           btn("stats", "fit", "Set up analysis", "accent"),
         ),
       )
@@ -494,14 +495,14 @@ function statistics() {
       dot("#7893b7", "Other")
     : levels.map((x, i) => dot(colors[i % 8], x)).join("");
   const desc = vol
-    ? "Welch tests on log₂(1 + area), adjusted across retained features. Unadjusted for other factors. Select a dot to inspect a feature."
+    ? "Select a dot to inspect a feature. Positive differences indicate higher values in the comparison group."
     : heat
       ? "Lowest raw p values, up to 25 features. Rows clustered by average linkage and Euclidean distance. Violet indicates lower z, mint higher z. Samples grouped by metadata."
-      : "PCA uses all retained samples. Labels are for display. Group separation alone is descriptive.";
+      : r.method ? "PCA shows the observed pair without adjusting the scores for covariates." : "PCA uses all retained samples. Group separation alone is descriptive.";
   return (
     t +
     wrap(
-      designWarning() +
+      (r.method ? "" : designWarning()) + modeling.contrastSummary(r) + modeling.intervals(r) +
         `<div class="metrics large">${metric("Samples", r.ids.length)}${metric("Features retained", r.tests.length)}${metric("Excluded", r.excluded)}${metric("q < 0.05", r.tests.filter((t) => t.valid && t.q < 0.05).length)}${metric("Contrast", esc(r.contrasts[1] + " − " + r.contrasts[0]))}</div>` +
         card(
           ["PCA", "Volcano", "Heatmap"]
@@ -721,43 +722,6 @@ function importDialog() {
   );
   $("#hint").textContent = hints[$("#kind").value];
 }
-// ASCA+ uses the full design. The exploratory contrast is a separate two-group analysis.
-function setup(run) {
-  if (sheetErrors().size)
-    throw Error("Resolve the highlighted metadata errors before analysis.");
-  let a = fields();
-  if (!a.length)
-    return overlay(
-      "Sample sheet needed",
-      "<p>Use a complete factor with 2 to 24 levels among biological samples.</p>" +
-        btn("go-metadata", "metadata", "Open metadata"),
-    );
-  overlay(
-    run ? "Fit ASCA+" : "Statistical analysis",
-    `<p>${activeData() ? activeData().summary.retained + " filtered features" : "Aligned peak areas"} · ${sampleRows().filter(isBiological).length} biological samples. QC, blanks and excluded samples are omitted. Use independent replicates. Repeated measures need a blocked analysis.</p>
- ${designWarning()}
- <label>Factor${sel("factor", a, a[0])}</label>
- ${
-   run
-     ? `<label>Second factor with interaction${sel("second", ["None", ...a], a[1] || "None")}</label><label>Permutations${sel("perms", ["199", "999", "4999"], "999")}</label><p>Requires complete, non-negative areas. Log₂(1 + area) and sum coding.</p>`
-     : `<div class="row"><label class="space">Reference<select id="base"></select></label><label class="space">Comparison<select id="other"></select></label></div>
- <label>Normalization before log₂(1 + area)${sel("norm", ["None", "Total area"])}</label><label>Missing entries${sel("missing", ["Complete only", "Half minimum"])}</label><p>Complete only retains zeros. Half minimum treats zeros as missing, drops features above 20% missing and imputes half the smallest observed value per feature.</p>`
- }
- <label>${run ? "ASCA+" : "PCA"} scaling${sel("scaling", ["Unit variance", "Center only"])}</label>${btn(run ? "run" : "runstats", "fit", "Run analysis", "accent")}`,
-  );
-  if (!run) setGroups();
-}
-function setGroups() {
-  const a = [
-    ...new Set(
-      sampleRows()
-        .filter(isBiological)
-        .map((s) => s[$("#factor").value]),
-    ),
-  ].sort(byName);
-  $("#base").innerHTML = options(a, a[0]);
-  $("#other").innerHTML = options(a, a[1]);
-}
 function choose(accept, callback) {
   const input = $("#file");
   input.value = "";
@@ -940,9 +904,9 @@ function report() {
     `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{font:15px/1.5 system-ui;color:#162338;max-width:980px;margin:40px auto}svg{background:#121c2c;border-radius:12px;margin:8px 0}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}table{width:100%;font-size:13px;border-collapse:collapse}tr{break-inside:avoid}h2{break-after:avoid}</style>
  <h1>METIR · ${title}</h1><p>${data.length} features · ${esc(term || "All rows")} · Candidate identities require verification.</p>${plot}
  ${pipelineReport()}
- <h2>ASCA+</h2>${p.models[mode].map((v) => `<p>${esc(v.term)} · unique SS / total ${val(v.partial, 2)} · PC1 ${val(v.pc)} · F ${fmt(v.F)} · p ${fmt(v.p, 4)} · BH q ${fmt(v.q, 4)} · ${v.permutations} permutations · seed ${v.seed} · log₂(1 + area) · ${esc(v.scaling)}</p>`).join("") || "No local fit. Imported feature selections alone do not establish significance."}
+ <h2>ASCA+</h2>${modeling.summaryTable(p.models[mode]) || "No local fit. Imported feature selections alone do not establish significance."}
  ${m ? strips(m.scores, m.group, 860, 265, "PC1 scores with residuals") : ""}
- ${r ? `<h2>Statistics · ${esc(r.contrasts[1] + " − " + r.contrasts[0])}</h2><p>${esc([r.factor, r.normalization + " normalization", r.missing, r.scaling + " PCA"].join(" · "))} · Welch tests on log₂(1 + area), BH across features</p>${scatterStats(r, false)}${scatterStats(r, true)}${heatmap(r)}` : ""}
+ ${r ? `<h2>Statistics · ${esc(r.contrasts[1] + " − " + r.contrasts[0])}</h2><p>${esc([r.factor, r.normalization + " normalization", r.missing, r.scaling + " PCA"].join(" · "))}</p>${modeling.contrastSummary(r)}${scatterStats(r, false)}${scatterStats(r, true)}${heatmap(r)}` : ""}
  <h2>Review · ${esc(term)}</h2><table><tr><th>ID<th>Candidate<th>Class<th>m/z<th>RT<th>Share<th>Review<th>Notes</tr>${data.map((f) => `<tr>${[f.id, display(f), family(f), fmt(f.mz, 5), fmt(f.rt), val(f.effects[term]?.share, 2), f.status, f.notes].map((x) => "<td>" + esc(x) + "</td>").join("")}</tr>`).join("")}</table><p>${esc(p.files.map((f) => f.name).join(" · "))}</p>`,
     "text/html",
   );
@@ -1240,51 +1204,14 @@ async function act(a) {
       notify("Selection added");
       break;
     case "fit":
-      return setup(true);
+      return modeling.setup(true);
     case "stats":
-      return setup(false);
+      return modeling.setup(false);
     case "run":
-    case "runstats": {
-      const factor = $("#factor").value,
-        scaling = $("#scaling").value;
-      $("#err").textContent = "Running analysis…";
-      if (a === "run") {
-        const factors = [factor];
-        if ($("#second").value !== "None") factors.push($("#second").value);
-        p = await background(
-          "fit",
-          {
-            project: p,
-            mode,
-            settings: { factors, permutations: +$("#perms").value, scaling },
-          },
-          "ASCA+",
-        );
-        term = p.models[mode][0].term;
-      } else {
-        const r = await background(
-          "explore",
-          {
-            project: p,
-            mode,
-            settings: {
-              factor,
-              contrasts: [$("#base").value, $("#other").value],
-              normalization: $("#norm").value,
-              missing: $("#missing").value,
-              scaling,
-            },
-          },
-          "Statistical analysis",
-        );
-        p.statistics ??= {};
-        p.statistics[mode] = r;
-        statsTab = "PCA";
-      }
-      close();
-      journal(a === "run" ? "Fitted ASCA+" : "Fitted contrast · " + factor);
-      break;
-    }
+    case "runstats":
+      return modeling.runAnalysis(a === "run");
+    case "asca-csv":
+      return modeling.ascaCSV();
     case "target":
       f.target = !f.target;
       journal((f.target ? "Selected " : "Deselected ") + f.key);
@@ -1449,6 +1376,8 @@ async function act(a) {
           "normalization",
           "missing",
           "scaling",
+          "method", "factor", "adjusted_for", "numeric_covariates", "residual_df",
+          "CI_95_low", "CI_95_high", "warnings",
         ],
         ...r.tests.map((t) => [
           t.key,
@@ -1462,6 +1391,8 @@ async function act(a) {
           r.normalization,
           r.missing,
           r.scaling,
+          r.method || "Welch", r.factor, r.adjust?.join(" | "), r.covariates?.join(" | "),
+          r.df, t.low, t.high, (r.warnings || []).join(" | "),
         ]),
       ]);
     }
@@ -1546,9 +1477,6 @@ document.addEventListener("change", (e) => {
       term = value;
       clearFilters();
       break;
-    case "factor":
-      if ($("#base")) setGroups();
-      return;
     case "map":
       tab = value.startsWith("RT") ? "map" : "loading";
       break;

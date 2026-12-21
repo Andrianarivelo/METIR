@@ -336,51 +336,49 @@ def add(p, mode, kind, filename, content, progress=None):
     return p
 
 
-def analysis_inputs(p, mode):
-    """Project the active matrix onto independent biological samples only."""
-    if p.get("processing", {}).get(mode):
-        from .preprocess import processed_features
-
-        feats = processed_features(p, mode)
-    else:
-        feats = [
-            f for f in p["features"].values() if f["mode"] == mode and f.get("aligned")
-        ]
-    samples = p["samples"][mode]
-    removed = {
-        key
-        for key, s in samples.items()
-        if str(s.get("sample_type", "")).casefold()
-        in {
-            "exclude",
-            "blank",
-            "qc",
-            str(
-                p.get("processing", {})
-                .get(mode, {})
-                .get("settings", {})
-                .get("qcLabel", "QC")
-            ).casefold(),
-        }
+def biological_samples(samples, qc_label="QC"):
+    """Apply identical eligibility rules to design previews and matrix fits."""
+    excluded = {"exclude", "blank", "qc", str(qc_label or "QC").strip().casefold()}
+    included = {
+        key: row
+        for key, row in samples.items()
+        if str(row.get("sample_type", "")).strip().casefold() not in excluded
     }
+    subjects = [str(s["rat_id"]).strip() for s in included.values() if s.get("rat_id")]
+    if len(set(subjects)) != len(subjects):
+        raise ValueError(
+            "Repeated rat IDs require a repeated-measures model. Permutation "
+            "blocks alone cannot make observations from one animal independent."
+        )
+    return included
+
+
+def analysis_inputs(p, mode):
+    """Keep unknown area keys so the fit can reject mismatches instead of hiding them."""
+    from .preprocess import processed_features
+
+    feats = processed_features(p, mode)
+    original = p["samples"][mode]
+    processed = p.get("processing", {}).get(mode) or {}
+    samples = biological_samples(original, processed.get("settings", {}).get("qcLabel"))
+    removed = original.keys() - samples.keys()
     if removed:
-        samples = {k: v for k, v in samples.items() if k not in removed}
         feats = [
             dict(f, areas={k: v for k, v in f["areas"].items() if k not in removed})
             for f in feats
         ]
-    subjects = [s.get("rat_id") for s in samples.values() if s.get("rat_id")]
-    if len(set(subjects)) != len(subjects):
-        raise ValueError(
-            "Repeated rat IDs require a blocked analysis. Check the sample sheet."
-        )
     return feats, samples
 
 
-def analyse(p, mode, factors, permutations, scaling, progress=None):
+def analyse(
+    p, mode, factors, permutations, scaling, progress=None, *,
+    covariates=None, blocks=None, depth=None, seed=82
+):
+    """Publish a complete ASCA+ fit without replacing imported evidence."""
     feats, samples = analysis_inputs(p, mode)
     fits = fit(
-        feats, samples, factors, int(permutations), scaling=scaling, progress=progress
+        feats, samples, factors, permutations, seed=seed, scaling=scaling,
+        progress=progress, covariates=covariates, blocks=blocks, depth=depth,
     )
     for f in p["features"].values():
         if f["mode"] != mode:

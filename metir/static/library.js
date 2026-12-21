@@ -62,12 +62,17 @@ function snapshot(project) {
   }
   return blocks;
 }
-function journal(label) {
+function journal(label, { historyOnly = false } = {}) {
   if (p.demo) {
     dirty = true;
     return;
   }
   const book = activeBook;
+  // An unchanged workbook check adds just one history entry. Reuse an
+  // acknowledged snapshot only when there are no edits or queued writes
+  // that would be lost by basing the new revision on that snapshot.
+  const reuse = historyOnly && book?.id && book.last.size && !dirty &&
+    !book.pending && !book.error && !savingNote;
   const event = { label, mode, time: new Date().toISOString() };
   (p.history ??= []).push(event);
   dirty = true;
@@ -75,7 +80,9 @@ function journal(label) {
     refreshSave();
     return;
   }
-  const blocks = snapshot(p),
+  const blocks = reuse
+      ? new Map(book.last).set("history", JSON.stringify(p.history))
+      : snapshot(p),
     title = p.title;
   book.pending++;
   refreshSave();

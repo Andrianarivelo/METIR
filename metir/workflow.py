@@ -8,6 +8,29 @@ import time
 from . import io
 
 
+def model_options(settings):
+    """Keep the live design preview and the fitted ASCA+ formula identical."""
+    return {name: settings.get(name) for name in ("covariates", "blocks", "depth")}
+
+
+def preview(data):
+    """Diagnose the proposed model using only metadata, without sending peak areas."""
+    samples = io.biological_samples(data["samples"], data.get("qcLabel"))
+    cfg = data["settings"]
+    if data["task"] == "fit":
+        from .design import diagnose
+
+        return diagnose(samples, cfg["factors"], **model_options(cfg))
+    if data["task"] == "explore" and cfg.get("method") == "adjusted":
+        from .contrast import diagnose
+
+        return diagnose(
+            samples, cfg["factor"], cfg["contrasts"],
+            adjust=cfg.get("adjust"), covariates=cfg.get("covariates"),
+        )
+    raise ValueError("Select ASCA+ or an adjusted contrast to inspect the design.")
+
+
 def perform(data, progress):
     """Compute on a private request copy. Only a successful result is published."""
     mode = data["mode"]
@@ -36,13 +59,27 @@ def perform(data, progress):
             options["permutations"],
             options["scaling"],
             progress,
+            seed=options.get("seed", 82),
+            **model_options(options),
         )
     if task == "explore":
-        from .stats import explore
-
         progress(12, "Selecting biological samples")
         features, samples = io.analysis_inputs(project, mode)
-        progress(35, "Fitting PCA and Welch tests")
+        method = options.get("method", "welch")
+        if method == "adjusted":
+            from .contrast import explore
+
+            kwargs = {k: options.get(k) for k in ("adjust", "covariates")}
+            progress(35, "Fitting adjusted contrasts and PCA")
+        elif method == "welch":
+            from .stats import explore
+
+            if options.get("adjust") or options.get("covariates"):
+                raise ValueError("Select adjusted contrasts to use covariates.")
+            kwargs = {}
+            progress(35, "Fitting PCA and Welch tests")
+        else:
+            raise ValueError("Choose Welch or adjusted contrasts.")
         return explore(
             features,
             samples,
@@ -51,6 +88,7 @@ def perform(data, progress):
             options["normalization"],
             options["missing"],
             options["scaling"],
+            **kwargs,
         )
     raise ValueError("Unknown workflow step.")
 

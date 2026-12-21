@@ -3,13 +3,19 @@
 import numpy as np
 
 
-def _code(values):
-    levels = sorted(set(values))
-    if not 2 <= len(levels) <= 24 or any(not v for v in levels):
-        raise ValueError("Each factor needs 2–24 nonempty levels.")
-    return np.array(
-        [[float(x == l) - float(x == levels[-1]) for l in levels[:-1]] for x in values]
-    )
+from .design import (
+    MAX_SAMPLES,
+    _code as _code,
+    _prepare,
+    draw_count,
+    permutation_batches,
+)
+
+# Approximate limits on input floats, output feature/term pairs and multiply-add
+# operations. Avoid dispatching a multi-gigabyte result or an unbounded job.
+MAX_RESPONSE_CELLS = 8_000_000
+MAX_OUTPUT_PAIRS = 2_000_000
+MAX_PERMUTATION_WORK = 50_000_000_000
 
 
 def _bh(ps):
@@ -21,6 +27,71 @@ def _bh(ps):
     return q.tolist()
 
 
+def _permutation_p(
+    residual, model, term_basis, partial, error, available, requested, rng, report
+):
+    """Freedman–Lane pseudo-F test using orthogonal projections in sample space.
+
+    The reduced fit belongs to the full design and is orthogonal to the unique
+    term subspace. Thus both sums of squares depend only on the permuted
+    reduced-model residual. Its Frobenius norm is invariant to row permutation.
+    """
+    count, exact = draw_count(available, requested)
+    energy = float(np.sum(residual**2))
+    basis = np.vstack([model.basis.T, term_basis.T])
+    cut = model.basis.shape[1]
+    # Bound indexed residual copies and their coefficient arrays per worker.
+    n, width = residual.shape
+    batch = max(1, min(64, 1_000_000 // ((n + len(basis)) * width)))
+    # Compare normalized cross products, avoiding division by a near-zero
+    # permuted residual SS. The tolerance only covers numerical ties.
+    fraction = partial / (partial + error)
+    tolerance = 64 * np.finfo(float).eps * n * energy
+    extreme = completed = 0
+    for indices in permutation_batches(
+        n, model.groups, available, requested, rng, batch_size=batch
+    ):
+        report(completed, count)
+        coefficients = basis @ residual[indices]
+        sums = np.einsum("ijk,ijk->ij", coefficients, coefficients)
+        full_error = np.maximum(0.0, energy - sums[:, :cut].sum(axis=1))
+        extra = sums[:, cut:].sum(axis=1)
+        extreme += int(
+            np.sum((1.0 - fraction) * extra >= fraction * full_error - tolerance)
+        )
+        completed += len(indices)
+    if exact:
+        # Identity already appears exactly once in the enumerated group.
+        return extreme / count
+    return (extreme + 1) / (count + 1)
+
+
+def _effect_summary(columns, estimates, residual, total):
+    """Compute loadings, contributions and PC1 scores without a wide effect SVD."""
+    # The left orthogonal factor of X_j preserves the effect's right singular
+    # vectors and feature energies. Decompose a df_j by features matrix.
+    small = np.linalg.qr(columns, mode="r") @ estimates
+    ss = np.einsum("ij,ij->j", small, small)
+    energy = float(ss.sum())
+    if energy > total * 1e-14:
+        _, singular, vectors = np.linalg.svd(small, full_matrices=False)
+        loading = vectors[0]
+        loading *= np.sign(loading[np.argmax(abs(loading))])
+        share = 100 * ss / energy
+        pc = float(100 * singular[0] ** 2 / energy)
+    else:
+        loading = share = np.zeros(len(ss))
+        pc = 0.0
+    # Show within-cell scatter by including the full model's residuals.
+    scores = columns @ (estimates @ loading) + residual @ loading
+    return dict(
+        pc=pc,
+        scores=scores.tolist(),
+        loadings=loading.tolist(),
+        contributions=share.tolist(),
+    )
+
+
 def fit(
     features,
     metadata,
@@ -29,31 +100,69 @@ def fit(
     seed=82,
     scaling="Unit variance",
     progress=None,
+    *,
+    covariates=None,
+    blocks=None,
+    depth=None,
 ):
-    """Fit one polarity only. Reject non-identifiable or unmatched designs."""
-    if len(factors) not in (1, 2) or len(set(factors)) != len(factors):
-        raise ValueError("Select one or two distinct categorical factors.")
-    if not 19 <= permutations <= 4999:
+    """Fit hierarchical ASCA+ using continuous nuisance terms and optional blocks."""
+    if (
+        not isinstance(permutations, (int, np.integer))
+        or not 19 <= permutations <= 4999
+    ):
         raise ValueError("Use 19–4999 permutations.")
+    if (
+        not isinstance(seed, (int, np.integer))
+        or isinstance(seed, bool)
+        or not 0 <= seed < 2**53
+    ):
+        raise ValueError("Choose a nonnegative integer random seed below 2⁵³.")
+    permutations, seed = int(permutations), int(seed)
     ids = list(metadata)
+    n, features_count = len(ids), len(features)
     if not ids or not features:
         raise ValueError("Load a peak area matrix and sample metadata first.")
-    if len(ids) > 2000:
-        raise ValueError("This desktop fit supports up to 2,000 independent samples.")
-    matrix = []
+    if n > MAX_SAMPLES:
+        raise ValueError(
+            f"This desktop fit supports up to {MAX_SAMPLES:,} independent samples."
+        )
+    if n * features_count > MAX_RESPONSE_CELLS:
+        raise ValueError(
+            "This area matrix exceeds the ASCA+ memory budget. Filter features first."
+        )
+    names = set(ids)
     for f in features:
-        if set(ids) != set(f["areas"]):
-            extra = sorted(set(f["areas"]) ^ set(ids))
+        if names != f["areas"].keys():
+            extra = sorted(names ^ f["areas"].keys())
             raise ValueError(
                 "Sample names must match exactly. Check " + ", ".join(extra[:5])
             )
-        matrix.append([f["areas"][s] for s in ids])
-    raw = np.array(matrix, float).T
-    if not np.isfinite(raw).all() or (raw < 0).any():
+
+    design, model = _prepare(
+        metadata, factors, covariates=covariates, blocks=blocks, depth=depth
+    )
+    if not design["ok"]:
+        raise ValueError(" ".join(design["errors"]))
+    terms = design["terms"]
+    available = design["permutationsAvailable"]
+    draws, exact = draw_count(available, permutations)
+    # Account for the actual number of tested terms and compressed responses.
+    projected_columns = sum(design["columns"] + t["df"] for t in terms if t["testable"])
+    work = draws * n * min(n, features_count) * projected_columns
+    if work > MAX_PERMUTATION_WORK or len(terms) * features_count > MAX_OUTPUT_PAIRS:
+        raise ValueError(
+            "This ASCA+ fit exceeds the desktop budget. Reduce interactions, features or permutations."
+        )
+    if progress:
+        progress(5, "Centering peak areas and fitting the full model")
+    y = np.empty((n, features_count))
+    for j, f in enumerate(features):
+        y[:, j] = [f["areas"][s] for s in ids]
+    if not np.isfinite(y).all() or (y < 0).any():
         raise ValueError(
             "Missing or negative areas. Resolve absent values before fitting."
         )
-    y = np.log2(1 + raw)
+    np.log2(1 + y, out=y)
     y -= y.mean(axis=0)
     sd = y.std(axis=0, ddof=1)
     if not (sd > 1e-12).any():
@@ -63,33 +172,9 @@ def fit(
         y /= np.where(sd > 1e-12, sd, 1)
     elif scaling != "Center only":
         raise ValueError("Unknown scaling method.")
-    terms = {}
-    groups = {}
-    for factor in factors:
-        groups[factor] = [metadata[i][factor] for i in ids]
-        terms[factor] = _code(groups[factor])
-    if len(terms) == 2:
-        a, b = terms.values()
-        name = " × ".join(factors)
-        terms[name] = (a[:, :, None] * b[:, None, :]).reshape(len(y), -1)
-        groups[name] = [" / ".join(pair) for pair in zip(*groups.values())]
-    X = np.column_stack([np.ones(len(y)), *terms.values()])
-    if np.linalg.matrix_rank(X) < X.shape[1]:
-        raise ValueError(
-            "Factors are confounded or design cells are missing. Check metadata."
-        )
-    df = len(y) - X.shape[1]
-    if df < 2:
-        raise ValueError(
-            "Insufficient replication. At least two residual degrees of freedom required."
-        )
-    # All projections and permutations can be evaluated in sample space.
-    # Multiplication by the right singular vectors preserves Frobenius norms.
-    # This avoids moving thousands of feature columns in every permutation.
-    u, s, _ = np.linalg.svd(y, full_matrices=False)
-    short = u * s
-    pinv = np.linalg.pinv(X)
-    beta = pinv @ y
+
+    X = model.matrix
+    beta = model.inverse @ y
     residual = y - X @ beta
     error = float(np.sum(residual**2))
     total = float(np.sum(y**2))
@@ -97,72 +182,79 @@ def fit(
         raise ValueError(
             "Residual variation is too small to estimate a test statistic."
         )
+    # For wide matrices, Y = RᵀQᵀ. The common right orthogonal factor cancels
+    # from every permuted sum of squares. A thin QR avoids storing right PCs.
+    short = np.linalg.qr(y.T, mode="r").T if features_count > n else y
+    short_error = short - model.basis @ (model.basis.T @ short)
+    df = design["residualDf"]
     rng = np.random.default_rng(seed)
-    start = 1
     fits = []
-    for index, (name, columns) in enumerate(terms.items()):
-        end = start + columns.shape[1]
-        effect = columns @ beta[start:end]
-        X0 = np.delete(X, np.s_[start:end], axis=1)
-        Q = np.linalg.qr(X)[0]
-        Q0 = np.linalg.qr(X0)[0]
-        H0 = Q0 @ (Q0.T @ short)
-        r0 = short - H0
-        partial = max(0.0, float(np.sum(r0**2) - error))
-        stat = partial / error * df / columns.shape[1]
-        count = 0
-        # Freedman–Lane keeps nuisance terms fixed and permutes reduced-model
-        # residual rows as whole sample vectors. This requires exchangeability.
-        for i in range(permutations):
-            if progress and i % 25 == 0:
+    for index, info in enumerate(terms):
+        name = info["term"]
+        section = model.slices[name]
+        # The dual columns are orthogonal to every nuisance column and span
+        # the part of the full model lost by dropping just the tested term.
+        basis = np.linalg.qr(model.inverse[section].T)[0]
+        projection = basis.T @ short
+        partial = float(np.sum(projection**2))
+        stat = partial / error * df / info["df"]
+
+        def update(done, count):
+            """Provide frequent cooperative cancellation points during resampling."""
+            if progress:
                 progress(
-                    10 + 87 * (index + i / permutations) / len(terms),
-                    f"{name} · permutation {i + 1} of {permutations}",
+                    10 + 87 * (index + done / count) / len(terms),
+                    f"{name} · permutation {done + 1} of {count}",
                 )
-            yp = H0 + rng.permutation(r0)
-            full_ss = np.sum((yp - Q @ (Q.T @ yp)) ** 2)
-            red_ss = np.sum((yp - Q0 @ (Q0.T @ yp)) ** 2)
-            count += int(
-                (red_ss - full_ss) * df >= (stat - 1e-10) * columns.shape[1] * full_ss
+
+        probability = None
+        if info["testable"]:
+            reduced = short_error + basis @ projection
+            probability = _permutation_p(
+                reduced,
+                model,
+                basis,
+                partial,
+                error,
+                available,
+                permutations,
+                rng,
+                update,
             )
-        # ASCA scores are projected with residuals to display within-cell scatter.
-        U, singular, _ = np.linalg.svd(effect, full_matrices=False)
-        energy = float(np.sum(effect**2))
-        if energy > total * 1e-14:
-            loading = (U[:, 0] @ effect) / singular[0]
-            loading *= np.sign(loading[np.argmax(abs(loading))])
-            share = 100 * np.sum(effect**2, axis=0) / energy
-            pc = float(100 * singular[0] ** 2 / energy)
-        else:
-            loading = share = np.zeros(len(features))
-            pc = 0.0
         fits.append(
             dict(
                 term=name,
                 source="fit",
+                design=design,
+                testable=info["testable"],
+                reason=info["reason"],
                 partial=100 * partial / total,
-                pc=pc,
                 F=stat,
-                df=[columns.shape[1], df],
-                p=(1 + count) / (permutations + 1),
-                scores=((effect + residual) @ loading).tolist(),
-                group=groups[name],
+                df=[info["df"], df],
+                p=probability,
+                q=None,
+                group=model.labels[name],
                 ids=ids,
-                permutations=permutations,
+                permutations=draws if info["testable"] else 0,
+                requestedPermutations=permutations,
+                exact=bool(exact and info["testable"]),
                 seed=seed,
                 scaling=scaling,
-                loadings=loading.tolist(),
-                contributions=share.tolist(),
+                **_effect_summary(X[:, section], beta[section], residual, total),
             )
         )
-        start = end
-    for result, q in zip(fits, _bh([f["p"] for f in fits])):
+    tested = [result for result in fits if result["testable"]]
+    for result, q in zip(tested, _bh([item["p"] for item in tested])):
         result["q"] = q
+    if progress:
+        progress(100, f"Tested {len(tested)} of {len(fits)} ASCA+ terms")
     return fits
 
 
-def explore(features, metadata, factor, contrasts, normalization, missing, scaling):
-    """Descriptive PCA, hierarchical heatmap, two-group Welch tests and BH."""
+def explore(
+    features, metadata, factor, contrasts, normalization, missing, scaling, *, test=None
+):
+    """Share filtering, transformation, PCA, BH and heatmap ranking across tests."""
     from scipy.stats import ttest_ind
     from scipy.cluster.hierarchy import linkage, leaves_list
 
@@ -216,16 +308,20 @@ def explore(features, metadata, factor, contrasts, normalization, missing, scali
     mat = z if scaling == "Unit variance" else y - y.mean(axis=0)
     u, s, v = np.linalg.svd(mat, full_matrices=False)
     score = u[:, :2] * s[:2]
-    base, other = [y[np.array(groups) == g] for g in contrasts]
-    delta = other.mean(axis=0) - base.mean(axis=0)
-    valid = (base.std(axis=0) + other.std(axis=0)) > 1e-11
-    # Constant groups are untestable. Include them at p=1 for conservative
-    # multiplicity correction, but leave their test cells blank on export.
-    ps = np.ones(len(keys))
-    ps[valid] = ttest_ind(
-        other[:, valid], base[:, valid], axis=0, equal_var=False
-    ).pvalue
-    ps = np.nan_to_num(ps, nan=1.0)
+    if test is not None:
+        # Adjusted contrasts use exactly the same transformed matrix as the plots.
+        delta, valid, ps = test(y)
+    else:
+        base, other = [y[np.array(groups) == g] for g in contrasts]
+        delta = other.mean(axis=0) - base.mean(axis=0)
+        valid = (base.std(axis=0) + other.std(axis=0)) > 1e-11
+        # Include untestable groups at p=1 for conservative multiplicity
+        # correction, leaving their test cells blank on export.
+        ps = np.ones(len(keys))
+        ps[valid] = ttest_ind(
+            other[:, valid], base[:, valid], axis=0, equal_var=False
+        ).pvalue
+        ps = np.nan_to_num(ps, nan=1.0)
     qs = _bh(ps)
     order = np.argsort(ps, kind="stable")[:25]
     heat = z[:, order].T

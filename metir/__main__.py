@@ -22,17 +22,25 @@ def configure_compositing(mode):
         os.environ[key] = (flags + " --disable-gpu-compositing").strip()
 
 
-def desktop(url, compositing=DEFAULT_COMPOSITING):
-    configure_compositing(compositing)
+def create_window(app, url):
+    """Create the desktop shell without changing visibility or starting a loop."""
     from PySide6.QtCore import QTimer, QUrl
     from PySide6.QtGui import QColor, QDesktopServices, QIcon
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+    from PySide6.QtWidgets import (
+        QFileDialog,
+        QLabel,
+        QMainWindow,
+        QMessageBox,
+        QPushButton,
+        QStackedWidget,
+        QVBoxLayout,
+        QWidget,
+    )
 
     from .server import STATIC
 
-    app = QApplication([])
     app.setApplicationName("METIR")
     app.setWindowIcon(QIcon(str(STATIC / "mark.svg")))
 
@@ -43,7 +51,7 @@ def desktop(url, compositing=DEFAULT_COMPOSITING):
         ready = False
 
         def closeEvent(self, event):
-            if self.ready:
+            if self.ready or stack.currentWidget() is recovery:
                 event.accept()
                 return
             event.ignore()
@@ -53,12 +61,16 @@ def desktop(url, compositing=DEFAULT_COMPOSITING):
 
         def check_save(self):
             """Use a short poll so the GUI remains responsive during disk writes."""
+            if not self.closing:
+                return
             view.page().runJavaScript(
                 "typeof desktopCloseState === 'function' ? desktopCloseState() : ''",
                 self.on_save,
             )
 
         def on_save(self, state):
+            if not self.closing:
+                return
             if state == "saving":
                 QTimer.singleShot(100, self.check_save)
                 return
@@ -76,15 +88,76 @@ def desktop(url, compositing=DEFAULT_COMPOSITING):
             self.ready = True
             QTimer.singleShot(0, self.close)
 
+        def display_failure(self, status, code):
+            """Report renderer termination without claiming pending edits were saved."""
+            if self.ready:
+                return
+            self.closing = False
+            message.setText(
+                "The METIR display stopped. Restart it, then use Projects to open "
+                "your last saved revision. Unsaved changes may have been lost.\n\n"
+                f"{status.name} (code {code})"
+            )
+            stack.setCurrentWidget(recovery)
+            restart.setEnabled(True)
+
     win = StudioWindow()
     win.setWindowTitle("METIR Studio")
     win.resize(1480, 930)
     win.setMinimumSize(980, 670)
-    view = QWebEngineView(win)
+    # Construct the stack first so Qt releases the page before its profile.
+    stack = QStackedWidget(win)
+    view = QWebEngineView(stack)
     profile = QWebEngineProfile(win)
     view.setPage(QWebEnginePage(profile, view))
     # Match the page background while the first HTML frame is loading.
     view.page().setBackgroundColor(QColor("#0b1019"))
+
+    # A terminated renderer cannot paint an error message or answer JavaScript.
+    # Keep recovery native and require a deliberate restart. Repeated failures
+    # must never cause a reload loop or silently retry an analysis.
+    stack.addWidget(view)
+    recovery = QWidget()
+    recovery.setObjectName("recovery")
+    recovery.setStyleSheet(
+        "#recovery {background:#0b1019;} QLabel {color:#dae5f4; font-size:15px;}"
+        "QPushButton {background:#54dfc2; color:#10222c; padding:10px 24px;"
+        "border-radius:6px; font-size:14px;}"
+    )
+    layout = QVBoxLayout(recovery)
+    layout.setContentsMargins(60, 60, 60, 60)
+    layout.addStretch()
+    message = QLabel()
+    message.setWordWrap(True)
+    layout.addWidget(message)
+    restart = QPushButton("Restart the display")
+    restart.setMaximumWidth(240)
+    layout.addWidget(restart)
+    layout.addStretch()
+    stack.addWidget(recovery)
+    win.setCentralWidget(stack)
+
+    def retry():
+        """Reload only the original local application after a user request."""
+        restart.setEnabled(False)
+        message.setText("Restarting the METIR display…")
+        view.load(QUrl(url))
+
+    def loaded(ok):
+        """Keep a failed restart actionable even when the local server is down."""
+        if stack.currentWidget() is not recovery or restart.isEnabled():
+            return
+        if ok:
+            stack.setCurrentWidget(view)
+        else:
+            message.setText(
+                "The local application could not be loaded. Try again or reopen METIR."
+            )
+            restart.setEnabled(True)
+
+    view.page().renderProcessTerminated.connect(win.display_failure)
+    view.loadFinished.connect(loaded)
+    restart.clicked.connect(retry)
 
     def external(request):
         # Database links open in the operating system browser, away from project data.
@@ -107,7 +180,18 @@ def desktop(url, compositing=DEFAULT_COMPOSITING):
 
     profile.downloadRequested.connect(download)
     view.load(QUrl(url))
-    win.setCentralWidget(view)
+    return win
+
+
+def desktop(url, compositing=DEFAULT_COMPOSITING):
+    """Start the application after choosing the WebEngine compositor."""
+    configure_compositing(compositing)
+    # QtWebEngineWidgets must be imported before QApplication is initialized.
+    from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: F401
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication([])
+    win = create_window(app, url)
     win.show()
     app.exec()
 

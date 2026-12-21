@@ -717,7 +717,9 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       )
     ) {
       close();
-      journal("Checked " + file.name + " · metadata unchanged");
+      journal("Checked " + file.name + " · metadata unchanged", {
+        historyOnly: true,
+      });
       if (!inSheet) {
         page = "metadata";
         await render();

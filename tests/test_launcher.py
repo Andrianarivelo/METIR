@@ -6,6 +6,8 @@ import sys
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
+import pytest
+
 # The IDE script lives outside the installed metir package. Load that exact
 # checkout even when pytest's console entry point omits it from sys.path.
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +31,22 @@ def test_desktop_compositing_preserves_other_webengine_settings(monkeypatch):
     monkeypatch.setenv(key, "--disable-gpu")
     configure_compositing("software")
     assert os.environ[key] == "--disable-gpu"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop regression")
+def test_native_renderer_recovery():
+    """Isolate Qt from the test process and the user's active project library."""
+    result = subprocess.run(
+        [sys.executable, "-u", str(ROOT / "tools" / "check_desktop_recovery.py")],
+        cwd=ROOT,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ, PYTHONUTF8="1"),
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("PASS") == 3
 
 
 def test_missing_rdkit_uses_named_conda_environment(tmp_path, monkeypatch):
