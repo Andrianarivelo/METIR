@@ -17,12 +17,23 @@
     <link rel="stylesheet" href="dual.css" />
     <link rel="stylesheet" href="motion.css" />
     <link rel="stylesheet" href="paramhelp.css" />
+    <link rel="stylesheet" href="context_help.css" />
   </head>
   <body>
     <header id="head"></header>
     <div id="body">
       <nav></nav>
       <main id="main"></main>
+      <div id="context-help">
+        <button id="help-toggle" aria-controls="help-guide" aria-expanded="false">Help</button>
+        <div id="help-guide" role="complementary" aria-labelledby="help-title" hidden>
+          <div class="help-heading">
+            <button id="help-steps" aria-pressed="true" aria-controls="help-reading">Page help</button>
+            <button id="help-terms" aria-pressed="false" aria-controls="help-reading">Key terms</button>
+          </div>
+          <div id="help-reading" tabindex="0" role="region" aria-label="Page instructions"></div>
+        </div>
+      </div>
     </div>
     <dialog id="modal"></dialog>
     <dialog id="figure-editor"></dialog>
@@ -48,6 +59,9 @@
     <script src="pathways.js"></script>
     <script src="dual.js"></script>
     <script src="motion.js"></script>
+    <script src="help_content.js"></script>
+    <script src="help_discovery.js"></script>
+    <script src="context_help.js"></script>
     <script src="studio.js"></script>
     <script src="tour.js"></script>
   </body>

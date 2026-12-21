@@ -198,6 +198,8 @@ The demos and recordings use synthetic data. To follow the next tour, click the 
 
 ## Your first five minutes
 
+**Page help** follows the current tool and result tab. Select a numbered heading with a target icon to highlight its chart or control. Choose **Key terms** for definitions, then **Page help** to return to the steps. Use **Hide** or **Esc** to collapse the panel. The vertical **Help** ribbon on the right opens it again. Narrow windows start with the ribbon.
+
 ![A 35-second recording of the feature explorer, ASCA+, PCA, volcano, heatmap, chemical classes and review export](docs/tour.gif)
 
 1. **Explore a signal.** Open the demo and select POS 1042. The bright point follows the selected row. The dots on the right represent individual samples. Look at their spread before interpreting the difference in group means. Use ↑ and ↓ to move between rows.

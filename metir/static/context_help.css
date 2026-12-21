@@ -1,0 +1,333 @@
+/* Page help uses the application's palette and has its own scroll position.
+   Keep the ribbon outside chart, table, inspector and export containers. */
+#context-help {
+  position: relative;
+  flex: 0 0 34px;
+  min-height: 0;
+  color: var(--txt);
+}
+#help-toggle {
+  position: absolute;
+  right: 0;
+  top: 14px;
+  padding: 11px 6px;
+  width: 100%;
+  flex-direction: column;
+  gap: 9px;
+  background: #123036;
+  border-color: #285154;
+  border-radius: 9px 0 0 9px;
+  color: var(--mint);
+  font-weight: 600;
+}
+#help-toggle span {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.6px;
+}
+#help-toggle:hover {
+  background: #184146;
+}
+#context-help.help-open {
+  flex-basis: clamp(322px, 22vw, 378px);
+  background: #0f1723;
+  border-left: 1px solid var(--line);
+  display: flex;
+  min-width: 0;
+}
+.help-open #help-toggle {
+  top: 11px;
+  right: 12px;
+  width: auto;
+  flex-direction: row;
+  padding: 5px 7px;
+  gap: 3px;
+  min-height: 29px;
+  border-radius: 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--sub);
+}
+.help-open #help-toggle:hover {
+  color: var(--txt);
+  background: var(--elev);
+}
+#help-guide {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.help-heading {
+  display: flex;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 66px 0 19px;
+  min-height: 51px;
+}
+.help-heading button {
+  border: none;
+  border-radius: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--sub);
+  font-weight: 600;
+  outline-offset: -2px;
+}
+.help-heading button:hover {
+  color: var(--txt);
+}
+.help-heading button[aria-pressed="true"] {
+  color: var(--mint);
+  box-shadow: inset 0 -2px var(--mint);
+}
+#help-reading {
+  flex: 1;
+  padding: 20px 19px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-color: var(--hi) transparent;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+#help-title {
+  font-size: 21px;
+}
+.help-topic {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.help-topic span {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #1b2b40;
+  color: #b6d9fc;
+}
+#help-reading dl {
+  margin: 0;
+}
+#help-reading dt {
+  font-weight: 600;
+  margin-top: 16px;
+}
+#help-reading dd {
+  font-size: 13px;
+  color: #b7c7da;
+  line-height: 1.52;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin: 5px 0 0;
+}
+#help-reading p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.52;
+  color: #b7c7da;
+}
+#help-reading .help-goal {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #d3e2f2;
+}
+
+/* Numbered anchors visually connect the reading order. Targets are buttons,
+   so the same action is available with a keyboard and a pointer. */
+#help-reading ol {
+  margin: 20px 0;
+  padding: 0;
+  counter-reset: step;
+  list-style: none;
+}
+#help-reading li {
+  position: relative;
+  padding: 0 0 16px 34px;
+  counter-increment: step;
+}
+#help-reading li:last-child {
+  padding-bottom: 0;
+}
+#help-reading li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--mint);
+  background: #133133;
+  border: 1px solid #25514f;
+  border-radius: 50%;
+}
+#help-reading li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 29px;
+  bottom: 5px;
+  border-left: 1px solid #29404a;
+}
+#help-reading li strong,
+#help-reading li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--txt);
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 600;
+  white-space: normal;
+  text-align: left;
+}
+#help-reading li button svg {
+  color: var(--sub);
+}
+#help-reading li button:is(:hover, :focus-visible),
+#help-reading li button:is(:hover, :focus-visible) svg {
+  color: var(--mint);
+}
+.help-interpret {
+  border-radius: 9px;
+  border: 1px solid #383659;
+  background: #1b2037;
+  padding: 12px 14px;
+}
+.help-interpret strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c5b7ff;
+  font-size: 13px;
+}
+#help-reading .help-interpret p {
+  color: #d7d9ee;
+  margin-top: 6px;
+}
+
+/* A temporary drawer avoids squeezing the app's two-pane tools on tablets.
+   This breakpoint matches the dock media query in context_help.js. */
+@media (max-width: 1239px) {
+  #context-help.help-open {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(355px, 94vw);
+    z-index: 8;
+    box-shadow: -8px 0 32px #0005;
+  }
+}
+@media (min-width: 851px) and (max-width: 1239px) {
+  /* Keep the same work area when the temporary drawer is dismissed. */
+  #body:has(.help-open) #main {
+    margin-right: 34px;
+  }
+}
+@media (max-width: 850px) {
+  #context-help:not(.help-open) {
+    position: fixed;
+    right: 0;
+    top: 24%;
+    width: 32px;
+    z-index: 6;
+  }
+  #main {
+    margin-right: 32px;
+  }
+}
+
+/* Reflow to the available work area, including at desktop zoom levels. */
+@media (min-width: 1240px) {
+  #main:has(+ .help-open) {
+    container: workarea / inline-size;
+  }
+}
+@container workarea (max-width: 1150px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 32cqw, 360px);
+    gap: 12px;
+  }
+  .bar,
+  .top {
+    flex-wrap: wrap;
+  }
+  .bar h3 {
+    white-space: normal;
+  }
+  .mapcard .legends {
+    display: none;
+  }
+  .listcard .bar,
+  .mapcard .bar {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .listcard .searchbox input {
+    width: 142px;
+  }
+  .listcard .bar h3 em {
+    display: none;
+  }
+  .proc-fields {
+    gap: 10px;
+  }
+  .listcard td,
+  .listcard th {
+    padding: 9px 8px;
+  }
+  .listcard td .legend {
+    max-width: 124px;
+  }
+  .listcard td .track {
+    display: none;
+  }
+  .raw-actions {
+    gap: 7px;
+  }
+  .raw-actions button {
+    padding-inline: 8px;
+  }
+  .pw-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #pw-main:has(svg[aria-label^="Mean set scores"]) svg {
+    min-width: 0;
+  }
+}
+@container workarea (min-width: 860px) and (max-width: 1000px) {
+  .raw-actions {
+    gap: 5px;
+  }
+  .raw-actions :is(select, button) {
+    padding-inline: 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+}
+@container workarea (max-width: 875px) {
+  .pca-plots,
+  .ins-grid,
+  .ref-split,
+  .blk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pca-plots > div:last-child {
+    border-left: 0;
+  }
+  .stages {
+    flex-wrap: wrap;
+  }
+  .top {
+    padding: 8px 0;
+    height: auto;
+  }
+}
