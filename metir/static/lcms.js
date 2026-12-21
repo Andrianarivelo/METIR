@@ -542,7 +542,7 @@ function rawPlot(body, title, records) {
     '<svg class="plot-export" data-title="' + esc(title) + '" ',
   );
 }
-function rawChart(data, caption, title, sticks = false) {
+function rawChart(data, caption, title, sticks = false, feature = null) {
   if (!data?.length) return empty("No data", "No assigned fragment spectrum.");
   const left = 64,
     right = 492,
@@ -603,6 +603,7 @@ function rawChart(data, caption, title, sticks = false) {
     s + label(276, 199, caption, "middle", ink),
     title,
     data.map(([x, intensity]) => ({
+      ...(feature && { feature }),
       [sticks ? "mz" : "rt_min"]: x,
       intensity,
     })),
@@ -730,8 +731,14 @@ function processedView(info) {
   const charts = f
     ? '<div class="columns">' +
       card(
-        "Peak #" + esc(f.id) + " · " + fmt(f.mz, 5) + " m/z",
-        rawChart(f.trace, "Retention time · min", "Peak-" + f.id) +
+        esc(featureLegend(f, 32)) + " · " + fmt(f.mz, 5) + " m/z",
+        rawChart(
+          f.trace,
+          "Retention time · min",
+          "Peak " + featureLegend(f),
+          false,
+          f.key,
+        ) +
           '<div class="pad small">Highest apex · ' +
           esc(f.apex) +
           " · area " +
@@ -747,8 +754,9 @@ function processedView(info) {
               ? rawChart(
                   f.fragment.peaks,
                   "Fragment m/z",
-                  "MS2-" + f.id,
+                  "MS2 " + featureLegend(f),
                   true,
+                  f.key,
                 ) +
                   '<div class="pad small">Precursor ' +
                   fmt(f.fragment.precursor, 5) +
@@ -1170,6 +1178,9 @@ function withoutPolarity(project, pol, keepNames) {
     "results",
     "saved",
     "insights",
+    "matching",
+    "matchSettings",
+    "matchFiles",
     "pathways",
     "profiles",
     "areaColumns",

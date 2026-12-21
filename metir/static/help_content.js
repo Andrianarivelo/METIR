@@ -814,6 +814,11 @@ const pageGuides = (() => {
             ".drivers",
           ],
           [
+            "Match selected features",
+            "Match significant uses an imported feature_q or workbook exploratory BH value. Rows with only a rank, contribution or profile q cannot be tested here.",
+            ".am-asca",
+          ],
+          [
             "Check direction",
             "Open a feature to inspect its measured areas by group. The sign of a component weight depends on how its axis is oriented.",
             ".drivers button",
@@ -829,6 +834,11 @@ const pageGuides = (() => {
           "Choose the effect",
           "A factor compares groups. An interaction (×) asks whether that difference changes across levels of another factor.",
           "#term",
+        ],
+        [
+          "Match significant features",
+          "Match significant tests each feature with this effect and the same permutation restrictions. BH q is adjusted across features within this effect. That q is separate from the profile q above. A question mark flags a provisional name.",
+          ".am-asca",
         ],
         [
           "Review the design",
@@ -1111,6 +1121,13 @@ const pageGuides = (() => {
             "#lookup",
           ],
         ];
+    steps.unshift(
+      ["Run Auto-match", "Search all measured ions in this polarity, or choose another scope in Settings. ChEBI is included. Install GNPS spectra and HMDB records once per desktop.", '[data-act="match-run"]'],
+      ["Read the score", "The 100-point scale is a ranking aid. Mass earns up to 22, formula 6, isotope ratios 10, ion partners 8, QC 4 and a study matrix record 2. Missing evidence earns zero. Conflicts can subtract points.", $("#am-detail") ? "#am-detail" : ".am-start"],
+      ["Adjust biological context", "HMDB human evidence adds up to 4 points by default, even for rodents. Rodent evidence adds up to 6. Set the study species and specimen, or move either bonus slider to zero.", '[data-act="match-settings"]'],
+      ["Check structure evidence", "MS² earns up to 40 points and SIRIUS up to 14, with a combined cap of 44. Retention time earns up to 25. Check the measured fragments, same-method standards and runner-up.", $("#am-detail") ? "#am-detail" : ".am-start"],
+      ["Review pins", "By default a score of 75 and a lead of 10 are required, with verified MS² or an authentic retention time plus corroboration. A ? name is provisional. Unpinning protects the feature on reruns.", '[data-act="match-settings"]'],
+    );
     steps.push(
       [
         "Search online",

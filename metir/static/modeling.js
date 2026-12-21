@@ -485,6 +485,8 @@ const modeling = (() => {
           if (v.source === "fit") f.effects[k] = v;
       }
       p.models[mode] = result.models[mode];
+      // Fitting a new design invalidates the previous feature test, never a manual pin.
+      if (p.matching?.[mode]?.screen) matching.invalidate(p, mode, true);
       term = (p.models[mode].find((m) => m.testable) || p.models[mode][0]).term;
       page = "asca";
     } else {
@@ -630,7 +632,7 @@ const modeling = (() => {
     const rows = ranked
       .map(
         (t) =>
-          `<tr><td><button class="ghost" data-key="${esc(t.key)}">${esc(t.key)}</button></td>` +
+          `<tr><td><button class="ghost" data-key="${esc(t.key)}" title="${esc(featureLegend(p.features[t.key]))}">${esc(featureLegend(p.features[t.key], 39))}</button></td>` +
           `<td>${fmt(t.delta, 5)}</td><td>${fmt(t.low, 5)}</td><td>${fmt(t.high, 5)}</td>` +
           `<td>${fmt(t.p, 5)}</td><td>${fmt(t.q, 5)}</td></tr>`,
       )

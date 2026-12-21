@@ -153,6 +153,16 @@ Expand **Samples by injection order** to see a tick for each biological injectio
 
 A term-level test concerns the whole profile. Individual loadings receive no separate test. Permutation blocks alone cannot account for repeated measurements or serial dependence.
 
+## Auto-match molecules
+
+Use **Search → Auto-match** for the active polarity or **ASCA+ → Match significant** for one effect. The latter runs feature-wise partial F tests using the model design, seed, permutation budget and restrictions. It applies BH across the features of this effect. For imported tables, supply feature_q. Whole-profile q values and contribution ranks cannot select individual features. When no feature passes, no assignments change.
+
+1. Open **Settings**. Select your species, specimen and plausible adducts. Adjust the pin threshold, lead over the runner-up and human or rodent evidence sliders. **Strict**, **Balanced** and **Exploratory** change the mass, score, lead, feature q, cosine and matched-fragment thresholds.
+2. The first real desktop run downloads missing enabled GNPS and HMDB libraries unless disabled. This can take several minutes. Install your own reference MGF or HMDB All Metabolites ZIP in Settings. HMDB 5.0, Wishart et al., is licensed CC BY-NC 4.0. Commercial users need permission. SIRIUS and spectral hits import by aligned feature ID. Add measured MGF, MSP or same-method standards under **Study evidence**.
+3. Use **Review matches** to compare candidates, structures and points. **Evidence CSV** includes all alternatives. Look up an exact feature with # followed by its ID. Missing checks add zero. Human records contribute context across species. Rat serum, rat plasma and mouse plasma have separate provenance.
+4. A score of 75 and a lead of 10 are required by default, together with eligible MS² or an authentic retention time corroborated by other evidence. The score is a heuristic. **?** flags a provisional name. A tie or unresolved stereochemistry stays in review. Manual pins and explicit unpins are protected on reruns. Check an authentic standard before claiming an identification.
+5. In **ASCA+**, switch between **All**, **Significant** and **Named**. These filters preserve the fitted model and effect percentages. Live plots and tables follow your pins. Raw IDs remain in the project and exported tables.
+
 ## Compare two groups
 
 ![PCA, volcano and heatmap with adjustable heatmap limits](../metir/static/guide-statistics.gif)

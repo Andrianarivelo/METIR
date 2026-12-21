@@ -22,12 +22,15 @@ const insights = (() => {
   const id = (k) => p.features[k]?.id || k;
   const name = (k) => {
     const f = p.features[k];
-    return f
-      ? compound(f)?.name || f.annotation || family(f) || "Unassigned"
-      : "";
+    if (!f) return "";
+    return f.reference?.name || f.matchPreview?.name
+      ? featureLabel(f)
+      : compound(f)?.name || f.annotation || family(f) || "Unassigned";
   };
+  const shortName = (k, n = 12) => featureLabel(p.features[k], n);
+  const legendFor = (k, n = 0) => featureLegend(p.features[k], n);
   const link = (k) =>
-    `<button class="soft" data-key="${esc(k)}">Explore #${esc(id(k))} ${icon("right")}</button>`;
+    `<button class="soft" data-key="${esc(k)}" title="${esc(legendFor(k))}">Explore ${esc(legendFor(k, 24))} ${icon("right")}</button>`;
   const significant = (r) => r.q != null && r.q < 0.05;
   const tag = (k, tooltip) =>
     `data-ion="${esc(k)}"><title>${esc(tooltip)}</title>`;
@@ -301,7 +304,7 @@ const insights = (() => {
     const title = score
       ? "Rank associations · " + esc(r.score.field)
       : corr
-        ? "Neighbors of #" + esc(id(r.anchor))
+        ? "Neighbors of " + esc(legendFor(r.anchor, 32))
         : det
           ? "Fraction detected"
           : tab === "MA plot"
@@ -485,7 +488,7 @@ const insights = (() => {
         c = color(r);
       body += `<g ${tag(r.key, id(r.key) + " · " + name(r.key) + " · q " + numberQ(r.q))}
         <rect x="2" width="578" y="${y - 13}" height="26" fill="${r.key === highlight ? "#234454" : "transparent"}"/>
-        ${label(102, y + 4, crop(String(id(r.key)), 12), "end", ink, 13)}
+        ${label(102, y + 4, shortName(r.key), "end", ink, 13)}
         ${r.low == null ? "" : line(X(r.low), y, X(r.high), y, c, 'stroke-width="2.5"')}
         ${circle(X(r.delta), y, 5, c)}${circle(X(r.raw), y, 7, "none", 'stroke="' + white + '" stroke-width="1"')}</g>`;
     });
@@ -506,7 +509,7 @@ const insights = (() => {
         label(112 + v * 430, 309, 100 * v + "%");
     rows.forEach((row, i) => {
       const y = 20 + 27 * i;
-      body += `<g ${tag(row.key, id(row.key) + " · q " + numberQ(row.q))}<rect x="2" width="570" y="${y - 13}" height="26" fill="${row.key === highlight ? "#234454" : "transparent"}"/>${label(102, y + 5, crop(String(id(row.key)), 12), "end", ink, 13)}`;
+      body += `<g ${tag(row.key, legendFor(row.key) + " · q " + numberQ(row.q))}<rect x="2" width="570" y="${y - 13}" height="26" fill="${row.key === highlight ? "#234454" : "transparent"}"/>${label(102, y + 5, shortName(row.key), "end", ink, 13)}`;
       [row.a, row.b].forEach((value, g) => {
         body += `<rect x="112" y="${y - 8 + g * 9}" width="${(430 * value) / r.counts[g]}" height="7" rx="2" fill="${colors[g]}"/>`;
       });
@@ -548,13 +551,13 @@ const insights = (() => {
           c,
           `stroke-width="${1 + 5 * Math.abs(row.rho)}" opacity=".6"`,
         ) +
-        `<g ${tag(row.key, name(row.key) + " · ρ " + fmt(row.rho, 3))}
+        `<g ${tag(row.key, legendFor(row.key) + " · ρ " + fmt(row.rho, 3))}
       ${circle(x, y, row.key === highlight ? 11 : 7, c, row.key === highlight ? 'stroke="white" stroke-width="2"' : "")}
-      ${label(x, y + (y >= 160 ? 24 : -14), crop(String(id(row.key)), 12), "middle", ink, 13)}</g>`;
+      ${label(x, y + (y >= 160 ? 24 : -14), shortName(row.key), "middle", ink, 13)}</g>`;
     });
     body +=
       circle(285, 160, 29, "#18283b", 'stroke="' + muted + '"') +
-      label(285, 165, crop(String(id(r.anchor)), 7), "middle", white, 12);
+      label(285, 165, shortName(r.anchor, 7), "middle", white, 12);
     return (
       plot(
         570,
@@ -668,9 +671,9 @@ const insights = (() => {
     first(data).forEach((row, i) => {
       const y = 21 + 27 * i,
         dx = 206 * row.rho;
-      body += `<g ${tag(row.key, name(row.key) + " · ρ " + fmt(row.rho, 3) + " · q " + numberQ(row.q))}
+      body += `<g ${tag(row.key, legendFor(row.key) + " · ρ " + fmt(row.rho, 3) + " · q " + numberQ(row.q))}
       <rect x="2" width="577" y="${y - 13}" height="26" fill="${row.key === highlight ? "#234454" : "transparent"}"/>
-      ${label(103, y + 4, crop(String(id(row.key)), 12), "end", ink, 13)}
+      ${label(103, y + 4, shortName(row.key), "end", ink, 13)}
       <rect x="${318 + Math.min(0, dx)}" width="${Math.abs(dx)}" y="${y - 5}" height="10" rx="3" fill="${dx > 0 ? colors[0] : colors[1]}"/></g>`;
     });
     return plot(
@@ -699,7 +702,7 @@ const insights = (() => {
             ],
       ),
       r.score.field,
-      "#" + id(row.key),
+      shortName(row.key, 25),
       "Score versus log area",
     );
   }
@@ -714,8 +717,8 @@ const insights = (() => {
         color: colors[r.groups[i]],
         title: r.ids[i] + " · " + fmt(x[i]) + " / " + fmt(y),
       })),
-      "#" + id(r.anchor),
-      "#" + id(row.key),
+      shortName(r.anchor, 25),
+      shortName(row.key, 25),
       "Paired ion observations",
     );
   }
@@ -772,7 +775,7 @@ const insights = (() => {
       w,
       257,
       body,
-      "Log area profile " + id(row.key),
+      "Log area profile " + legendFor(row.key),
       values.flatMap((v, i) =>
         v === null
           ? []
@@ -840,7 +843,7 @@ const insights = (() => {
             .filter((t) => t.family === v.family && t.q != null)
             .map(
               (t) =>
-                `<button data-key="${esc(t.key)}">#${esc(id(t.key))} · q ${numberQ(t.q)}</button>`,
+                `<button data-key="${esc(t.key)}" title="${esc(legendFor(t.key))}">${esc(legendFor(t.key, 28))} · q ${numberQ(t.q)}</button>`,
             )
             .join("")}</div>`,
         );
@@ -979,6 +982,7 @@ const insights = (() => {
         "axis_2",
         "mse",
         "largest_residuals",
+        "largest_residual_names",
         "seed",
         "input_width",
       ];
@@ -988,6 +992,7 @@ const insights = (() => {
         ...enc.xy[i],
         enc.errors[i],
         enc.drivers[i].join("|"),
+        enc.drivers[i].map((k) => featureLabel(p.features[k])).join("|"),
         net.seed,
         enc.width,
       ]);
@@ -1090,6 +1095,16 @@ const insights = (() => {
       ]);
     }
     if (!rows?.length) return notify("Nothing to export for this view.");
+    const feature = cols.indexOf("feature");
+    if (feature >= 0) {
+      const anchor = cols.indexOf("anchor");
+      cols.push(...Object.keys(featureAssignment()));
+      if (anchor >= 0) cols.push("anchor_name");
+      for (const row of rows) {
+        row.push(...Object.values(featureAssignment(p.features[row[feature]])));
+        if (anchor >= 0) row.push(featureLabel(p.features[row[anchor]]));
+      }
+    }
     const adjusted = [
       "Co-variation",
       "Scores",
@@ -1157,25 +1172,39 @@ const insights = (() => {
       if (cv)
         html += `<p>Unadjusted exploratory classifier · four folds · balanced accuracy ${val(100 * cv.balanced)} · ROC AUC ${fmt(cv.auc, 3)} · ${cv.null.length} label shuffles · p ${fmt(cv.p, 3)}. No external validation. Check for confounding.</p>`;
     }
-    if (pinned.length)
-      html += `<h2>Pinned ChEBI hypotheses</h2><p>All pinned ions in ${mode}. Check adducts, MS² and retention against standards before assigning an identity. Source data from EMBL-EBI ChEBI, filtered by METIR under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-      <table><tr><th>Ion</th><th>ChEBI</th><th>Name</th><th>Formula</th><th>Adduct</th><th>ppm</th><th>Release</th></tr>
+    if (pinned.length) {
+      const chebi = pinned.filter(
+        (f) => (f.reference.source || "ChEBI") === "ChEBI",
+      );
+      const title =
+        chebi.length === pinned.length
+          ? "Pinned ChEBI hypotheses"
+          : "Pinned hypotheses";
+      const attribution = chebi.length
+        ? ' ChEBI data from EMBL-EBI, filtered by METIR under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.'
+        : "";
+      html += `<h2>${title}</h2><p>All pinned ions in ${mode}. Scores summarize evidence. Check adducts, MS² and retention against standards before assigning an identity.${attribution}</p>
+      <table><tr><th>Ion</th><th>Source</th><th>Accession</th><th>Name</th><th>Formula</th><th>Adduct</th><th>ppm</th><th>Method</th><th>Score</th><th>Release</th></tr>
       ${pinned
         .map((f) => {
           const h = f.reference;
           return rrow(
             [
               f.id,
+              h.source || "ChEBI",
               h.id,
               h.name,
               h.formula,
               h.adduct,
               fmt(h.ppm, 3),
+              h.method || "manual",
+              h.score ?? "",
               h.release,
             ].map(esc),
           );
         })
         .join("")}</table>`;
+    }
     return html;
   }
   return { page: pageView, bind, reset, report };

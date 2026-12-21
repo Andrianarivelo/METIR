@@ -285,8 +285,17 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
                     raise ValueError(
                         "Duplicate effect and feature pair " + k + " · " + term
                     )
+                # Only explicitly feature-level BH values qualify for screening.
+                # Many ASCA exports repeat the multivariate q on every row.
+                raw_q = pick(row, "feature_q", "feature_bh_q", "feature_qvalue")
+                q = number(raw_q)
+                if raw_q and (q is None or not 0 <= q <= 1):
+                    raise ValueError(
+                        f"Expected feature_q between zero and one for {k}."
+                    )
                 f["effects"][term] = dict(
                     source="table",
+                    **({"q": q} if q is not None else {}),
                     loading=number(pick(row, "loading", "loading1", "pc1")),
                     share=number(
                         pick(row, "contribution", "contributionpercent", "share")
@@ -324,6 +333,23 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
                 )
             elif kind == "spectral":
                 match = dict(
+                    database=pick(
+                        row, "database", "library", "libraryname", "spectrumsource"
+                    )
+                    or filename,
+                    accession=pick(row, "spectrumid", "libraryid", "accession"),
+                    matchedPeaks=number(
+                        pick(
+                            row,
+                            "matchedPeaks",
+                            "sharedPeaks",
+                            "MQScoreMatchedPeaks",
+                            "numMatchedPeaks",
+                        )
+                    ),
+                    formula=pick(row, "molecularFormula", "formula"),
+                    smiles=pick(row, "smiles", "canonicalSmiles"),
+                    adduct=pick(row, "adduct", "ionType", "precursorType"),
                     name=pick(
                         row, "name", "compoundName", "libraryName", "referenceName"
                     ),
@@ -334,6 +360,7 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
                             "similarity",
                             "cosineSimilarity",
                             "spectralSimilarity",
+                            "MQScore",
                         )
                     ),
                     analog=pick(row, "analogHit", "isAnalog").lower()
@@ -450,6 +477,7 @@ def analyse(
             name = original + (" (fit)" if number == 1 else f" (fit {number})")
             number += 1
         names.add(name)
+        result["designTerm"] = original
         result["term"] = name
         for f, loading, share in zip(
             feats, result.pop("loadings"), result.pop("contributions")

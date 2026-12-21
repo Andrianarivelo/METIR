@@ -304,9 +304,14 @@ const references = (() => {
       ${ion ? `<div class="row wrap"><button class="soft" id="ref-pin">${pinned ? "Unpin" : "Pin hypothesis"}</button><button data-key="${esc(ion.key)}">Explore #${esc(ion.id)}</button></div><p class="small">One pin per ion. Pinning replaces its previous hypothesis and leaves SIRIUS candidates intact.</p>` : ""}`;
     if (ion)
       $("#ref-pin").onclick = () => {
-        if (pinned) delete ion.reference;
-        else
+        if (pinned) matching.unpin(ion);
+        else {
+          delete ion.matchPreview;
+          delete ion.matchLocked;
           ion.reference = {
+            method: "manual",
+            source: "ChEBI",
+            smiles: f.smiles,
             id: f.id,
             name: f.name,
             formula: f.formula,
@@ -315,9 +320,11 @@ const references = (() => {
             ppm: r.ppm,
             release: scan.release,
           };
+        }
         journal(
           (pinned ? "Removed" : "Pinned") + " ChEBI hypothesis · #" + ion.id,
         );
+        matching.refresh();
         detail(r).catch(fail);
       };
     const img = $("#ref-drawing"),

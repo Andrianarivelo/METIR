@@ -42,6 +42,18 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
+    if task == "match":
+        from .automatch import match
+
+        return match(project, mode, options, progress, data.get("_catalog"))
+    if task == "formulas":
+        from .automatch import predict
+
+        return predict(project, mode, options, progress)
+    if task == "index-library":
+        if not data.get("_catalog"):
+            raise ValueError("Reference libraries are managed on the desktop.")
+        return data["_catalog"].install(options, progress)
     if task == "dual":
         from .dual import run
 

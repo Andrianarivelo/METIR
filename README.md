@@ -180,6 +180,12 @@ Search the [ChEBI](https://www.ebi.ac.uk/chebi/) subset by name, chemical class,
 
 The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). METIR filters curated neutral records, shortens annotations and checks and normalizes structures using RDKit. See [coverage and changes](docs/DISCOVERY.md#source-and-coverage) and the [attribution](metir/data/NOTICE.txt).
 
+## Identify features
+
+Run **Search → Auto-match** or **ASCA+ → Match significant**. Review ranked structures and evidence, adjust thresholds and pin a hypothesis. Confirmed review choices follow the feature across live plots and exports. A question mark flags an unconfirmed lead. [Read the scoring and installation guide](docs/AUTO_MATCH.md).
+
+On the first real desktop run, enabled missing GNPS and HMDB libraries download and index locally. Disable automatic downloads in **Settings** to work offline. [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission. Bundled [rat and mouse study annotations](metir/data/RODENT_NOTICE.txt) provide species and specimen context.
+
 ## Run a study
 
 1. In **Pipeline**, enter a project name and select the polarity. Choose **Import MZmine table** to keep an existing alignment, or **Process injections** for [supported scan formats](docs/MANUAL.md#scan-formats). A new alignment creates new IDs. Check the [RAW setup and limits](docs/MZMINE.md), inspect the chromatograms and review the presence threshold. For a table, open **MZmine → Feature map** to inspect aligned areas.

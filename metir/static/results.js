@@ -27,12 +27,10 @@ const rrow = (values, attrs = "") =>
   ">" +
   values.map((v) => "<td>" + v + "</td>").join("") +
   "</tr>";
-const featureButton = (id) =>
-  '<button class="ghost mint" data-key="' +
-  esc(mode + "/" + id) +
-  '">#' +
-  esc(id) +
-  "</button>";
+function featureButton(id) {
+  const f = featureAt(id);
+  return `<button class="ghost mint" data-key="${esc(f.key)}" title="${esc(featureLegend(f))}">${esc(featureLegend(f, 26))}</button>`;
+}
 const smallBar = (x, end, color) =>
   '<span class="meter"><i style="background:' +
   color +
@@ -336,7 +334,13 @@ function orderPlot(rows) {
       esc(a.id) +
       '"><title>' +
       esc(
-        "#" + a.id + " · " + a.status + " · " + fmt(a.fc) + " → " + fmt(a.adj),
+        featureLegend(featureAt(a.id)) +
+          " · " +
+          a.status +
+          " · " +
+          fmt(a.fc) +
+          " → " +
+          fmt(a.adj),
       ) +
       "</title>" +
       circle(
@@ -355,6 +359,7 @@ function orderPlot(rows) {
     "Order sensitivity by feature. Click a point for its other contrasts.",
     data.map((a) => ({
       id: a.id,
+      feature: featureAt(a.id).key,
       status: a.status,
       base_log2FC: a.fc,
       adjusted_log2FC: a.adj,
@@ -398,12 +403,12 @@ function contrastPage() {
     esc(g.aliases.join(", ")) +
     "</p>";
   const table = rtable(
-    ["ID", "log₂FC", "BH", "With order", "BH (order)", "Review"],
+    ["Feature", "log₂FC", "BH", "With order", "BH (order)", "Review"],
     list
       .map((a) =>
         rrow(
           [
-            esc(a.id),
+            esc(featureLegend(featureAt(a.id), 32)),
             fmt(a.fc, 3),
             numberQ(a.q),
             fmt(a.adj, 3),
@@ -488,6 +493,7 @@ function downloadContrast() {
       "SE_log2",
       "Check",
       "Detection_fraction",
+      ...Object.keys(featureAssignment()),
     ],
     ...filteredRows(g).map((r) => {
       const f = p.features[mode + "/" + r.id];
@@ -505,6 +511,7 @@ function downloadContrast() {
         r.se,
         r.status,
         f.detection,
+        ...Object.values(featureAssignment(f)),
       ];
     }),
   ]);
@@ -658,7 +665,7 @@ function profilePage() {
     card(
       "Individual contrasts · rounded values from figure titles",
       rtable(
-        ["ID", "Interaction", "Comparison", "p", "BH", "Source"],
+        ["Feature", "Interaction", "Comparison", "p", "BH", "Source"],
         profiles
           .map((x) =>
             rrow([
@@ -678,7 +685,7 @@ function profilePage() {
       .filter((f) => f.notes)
       .map((f) =>
         card(
-          "#" + esc(f.id) + " · " + fmt(f.mz, 4) + " m/z",
+          esc(featureLegend(f, 32)) + " · " + fmt(f.mz, 4) + " m/z",
           '<div class="pad">' + esc(f.notes) + "</div>",
           featureButton(f.id),
         ),
@@ -713,5 +720,9 @@ function downloadLabelIndex() {
         r.status,
       ]);
   }
+  // The original figure and its verified ID list remain the source of truth.
+  out[0].push(...Object.keys(featureAssignment()));
+  for (const row of out.slice(1))
+    row.push(...Object.values(featureAssignment(featureAt(row[4]))));
   csv("figure-IDs", out);
 }

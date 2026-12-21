@@ -450,11 +450,12 @@ def report(r, title, demo=False, figures=()):
             )
         ):
             continue
-        title = _e(fig.get("title") or ion["id"])
+        alt = _e(fig.get("title") or ion["id"])
+        name = (_e(str(ion["name"])[:65]) + " · ") if ion.get("name") else ""
         note = _e(str(fig.get("notes") or "")[:360])
         caption = _e(str(fig.get("caption") or fig.get("term") or "")[:190])
         gallery.append(
-            f'<figure><img alt="{title}" src="{image}"><figcaption><b>R{_e(ion["id"])}</b><p>m/z {_n(ion["mz"], 4)} · {_n(ion["rt"])} min</p><p>{note}</p><small>{caption}</small></figcaption></figure>'
+            f'<figure><img alt="{alt}" src="{image}"><figcaption><b>{name}R{_e(ion["id"])}</b><p>m/z {_n(ion["mz"], 4)} · {_n(ion["rt"])} min</p><p>{note}</p><small>{caption}</small></figcaption></figure>'
         )
     for i in range(0, len(gallery), 2):
         page(

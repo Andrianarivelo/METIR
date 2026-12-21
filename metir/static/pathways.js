@@ -76,7 +76,7 @@ const pathways = (() => {
      <div class="pw-controls">${select(["Average of", "scale"], ["Standardized", "Log area"], o.scale)}
      ${field("Min. members", `<input type="number" id="pw-min" min="2" max="100" required value="${+o.min || 2}">`, "min")}
      ${field("BH q below", `<input type="number" id="pw-alpha" step="any" min=".000001" max="1" required value="${+o.alpha || 0.05}">`, "alpha")}</div>
-     <label id="pw-pins-label"><input type="checkbox" id="pw-pins" ${o.pins ? "checked" : ""}> Include pinned ChEBI hypotheses when the candidate lacks a key</label>
+     <label id="pw-pins-label"><input type="checkbox" id="pw-pins" ${o.pins ? "checked" : ""}> Use a pinned full InChIKey when the candidate lacks a key</label>
      <p>Use complete, varying log₂(1 + area) profiles. Standardizing gives members equal variance. Zeros stay in the matrix. Excluded features, blanks and QC are omitted.</p>
     </details></div>
     <div id="pw-custom"><textarea id="pw-gmt" spellcheck="false" aria-label="Custom sets">${esc(o.gmt || "")}</textarea>

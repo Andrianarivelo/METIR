@@ -230,14 +230,7 @@ const blockCharts = (() => {
       body +=
         `<g data-key="${esc(r.key)}"><title>${esc(r.name)} · #${esc(r.id)} · ${value} · ${r.review}</title>` +
         rect(2, y - 18, 546, 28, "transparent") +
-        label(
-          10,
-          y,
-          trim("#" + r.id + (r.name ? "  " + r.name : ""), 22),
-          "start",
-          ink,
-          13,
-        ) +
+        label(10, y, trim(r.name || "#" + r.id, 22), "start", ink, 13) +
         rect(v < 0 ? axis - w : axis, y - 11, w, 13, col, 'rx="2"') +
         label(
           v < 0 ? axis - w - 5 : axis + w + 5,
@@ -423,8 +416,16 @@ const blockCharts = (() => {
     rows.forEach((r, j) => {
       const center = 70 + (j + 0.5) * width;
       marks.push(
-        label(center, 280, "#" + trim(r.id, 15), "middle", ink, 13, bold),
-        label(center, 299, trim(r.name, 18)),
+        label(
+          center,
+          280,
+          trim(r.name || "#" + r.id, 16),
+          "middle",
+          ink,
+          13,
+          bold,
+        ),
+        label(center, 299, r.name ? "#" + trim(r.id, 15) : ""),
       );
       groups.forEach((group, i) => {
         const pts = data.filter(

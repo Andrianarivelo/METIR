@@ -52,6 +52,8 @@ function snapshot(project) {
         "statistics",
         "insights",
         "pathways",
+        "matching",
+        "matchFiles",
       ].includes(k)
     ) {
       const old = activeBook.cache.get(k);
@@ -77,7 +79,7 @@ function journal(label, { historyOnly = false } = {}) {
   // Mark the frozen comparison if assignments or evidence change. Reopening
   // a previously saved snapshot alone must never change its provenance.
   if (
-    /^(Updated molecular blocks|Review |Changed candidate|Removed ChEBI|Pinned|Classified structure|Updated structure|Imported )/.test(
+    /^(Updated molecular blocks|Review |Changed candidate|Removed |Auto-match |Pinned|Classified structure|Updated structure|Imported )/.test(
       label,
     ) &&
     p.pathways?.[mode]

@@ -69,7 +69,7 @@ const btn = (a, ic, text, cls = "") => action(a, icon(ic) + text, cls);
 const compound = (f) => f?.candidates?.[f.choice ?? 0];
 // Only promote a prediction when the structure agrees with its basic chemistry.
 function family(f) {
-  const c = compound(f),
+  const c = f.reference && f.reference.inchikey !== compound(f)?.inchikey ? f.reference : compound(f),
     cp = f.canopus;
   const compatible = !(c?.formula && cp?.formula && cp.formula !== c.formula);
   return (
@@ -80,9 +80,11 @@ function family(f) {
   );
 }
 const display = (f) =>
+  f?.reference?.name ||
   compound(f)?.name ||
   compound(f)?.iupac ||
   compound(f)?.formula ||
+  (f?.matchPreview?.name && "? " + f.matchPreview.name) ||
   "Unassigned";
 const all = () => Object.values(p.features).filter((f) => f.mode === mode);
 const importance = (f) =>
@@ -130,6 +132,9 @@ function sorted() {
             compound(f)?.inchikey,
             family(f),
             f.notes,
+            f.matchPreview?.name,
+            f.reference?.inchikey,
+            f.reference?.formula,
             f.reference?.name,
             f.reference?.id,
           ]
@@ -140,8 +145,8 @@ function sorted() {
           retained?.has(f.id) ||
           (filter === "Selected" && f.target) ||
           (filter === "Pinned hypotheses" && f.reference) ||
-          (filter === "With structure" && compound(f)) ||
-          (filter === "No structure" && !compound(f)) ||
+          (filter === "With structure" && (f.reference || compound(f))) ||
+          (filter === "No structure" && !f.reference && !compound(f)) ||
           filter === f.status ||
           filter === "family:" + family(f)),
     )
@@ -271,7 +276,7 @@ function table(data) {
             : e?.rank
               ? "Rank " + esc(e.rank)
               : fmt(e?.loading, 3);
-      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot(compound(f) ? colors[0] : family(f) ? colors[1] : "#7290b7", compound(f) ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%), inverse rank bar, or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}</td></tr>`;
+      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot((f.reference || compound(f)) ? colors[0] : family(f) ? colors[1] : "#7290b7", display(f) !== "Unassigned" ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%), inverse rank bar, or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}</td></tr>`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -305,7 +310,7 @@ function group(f) {
   };
 }
 function detail(f) {
-  let c = compound(f),
+  let c = f.reference || compound(f) || f.matchPreview,
     e = f.effects[term],
     { ids, values, g, processed, metric: screen } = group(f);
   let sections = ["Overview", "Evidence", "Review"];
@@ -339,7 +344,7 @@ function detail(f) {
    )}</p>${btn("save", "save", "Save project")}`;
   }
   if (f.reference)
-    info += `<div class="ins-note"><strong>Pinned hypothesis · ChEBI ${esc(f.reference.id)}</strong><span>${esc(f.reference.name)} · ${esc(f.reference.adduct)} · ${fmt(f.reference.ppm, 3)} ppm. Confirm against a standard.</span>${action("unpin", "Remove pin", "ghost")}</div>`;
+    info += `<div class="ins-note"><strong>Pinned hypothesis · ${esc(f.reference.source || "ChEBI")} ${esc(f.reference.id)}</strong><span>${esc(f.reference.name)} · ${f.reference.method === "auto" ? "Auto · " : "Manual · "}${esc(f.reference.adduct)} · ${fmt(f.reference.ppm, 3)} ppm. Confirm against a standard.</span>${action("unpin", "Remove pin", "ghost")}</div>`;
   return `<div class="inspect">${info}</div><div class="foot row">${action("target", icon(f.target ? "check" : "plus") + (f.target ? "Selected" : "Select for MS²"), f.target ? "soft" : "")}<b class="space"></b>${btn("lookup", "search", "Research")}</div>`;
 }
 const metric = (t, v) =>
@@ -415,7 +420,10 @@ async function render(keep = false) {
   if (page === "blocks") blocks.bind();
   if (page === "pathways") pathways.bind();
   if (page === "dual") dual.bind();
-  if (page === "search") references.bind();
+  if (page === "search") {
+    references.bind();
+    matching.bind();
+  }
   if (page === "insights") insights.bind();
   if (page === "metadata") bindGrid();
   if (page === "processing") bindProcessing();
@@ -433,7 +441,7 @@ async function render(keep = false) {
     const el = $("#structure");
     if (el) {
       let r = await api("draw", {
-        smiles: compound(p.features[selected]).smiles,
+        smiles: (p.features[selected].reference || compound(p.features[selected]) || p.features[selected].matchPreview).smiles,
       });
       if (r.svg)
         el.src =
@@ -451,7 +459,7 @@ function asca() {
         "ASCA+ · saved tests",
         btn("resulttab-0", "results", "Evidence"),
         true,
-      ) + wrap(overviewPage())
+      ) + wrap(matching.asca(null,all().filter(f=>f.effects[term]))+overviewPage())
     );
   const m = model(),
     data = all()
@@ -476,11 +484,12 @@ function asca() {
       )
     );
   const largest = Math.max(importance(data[0]), 1e-10);
-  const drivers = data
+  const contributors=matching.contributors(data);
+  const drivers = contributors.rows
     .slice(0, 20)
     .map((f) => {
       const e = f.effects[term];
-      return `<button data-key="${esc(f.key)}" class="driver"><span>${esc(compound(f) ? display(f) : "#" + f.id)}</span><div class="track"><div style="width:${(100 * importance(f)) / largest}%"></div></div><b>${e.share == null ? fmt(e.loading, 3) : val(e.share, 2)}</b></button>`;
+      return `<button data-key="${esc(f.key)}" class="driver" title="${esc(featureLegend(f))}"><span>${esc(featureLabel(f))}${matching.qLabel(f)}</span><div class="track"><div style="width:${(100 * importance(f)) / largest}%"></div></div><b>${e.share == null ? fmt(e.loading, 3) : val(e.share, 2)}</b></button>`;
     })
     .join("");
   const title2 = m
@@ -496,8 +505,9 @@ function asca() {
     title +
     wrap(
       title2 +
+      matching.asca(m,data) +
       (m ? `<details class="model-output"><summary>Experimental design and all effects</summary>${modeling.summaryTable(p.models[mode])}${btn("asca-csv","download","Effects CSV")}</details>` : "") +
-        `<div class="columns"><div>${card("Effect scores", m ? `<div class="pad">${strips(m.scores, m.group, 615, 292, "ASCA PC1 scores with residuals", m.ids)}<p>Projected residuals show individual samples. Lines and bands show mean ± SD.</p></div>` : text, m ? tools() : "")}${m ? card("Interpretation", text) : ""}${m ? `<p>Log₂(1 + area) · ${esc(m.scaling)} · ${esc(modeling.inference(m))} · BH over testable terms. Partial shares can overlap.</p>` : ""}</div>${card("Features by contribution or |loading|", '<div class="drivers">' + drivers + "</div>")}</div>`,
+        `<div class="columns"><div>${card("Effect scores", m ? `<div class="pad">${strips(m.scores, m.group, 615, 292, "ASCA PC1 scores with residuals", m.ids)}<p>Projected residuals show individual samples. Lines and bands show mean ± SD.</p></div>` : text, m ? tools() : "")}${m ? card("Interpretation", text) : ""}${m ? `<p>Log₂(1 + area) · ${esc(m.scaling)} · ${esc(modeling.inference(m))} · BH over testable terms. Partial shares can overlap.</p>` : ""}</div>${card("Features by contribution or |loading|", contributors.tools + '<div class="drivers">' + drivers + "</div>")}</div>`,
     )
   );
 }
@@ -580,10 +590,10 @@ function classes() {
  ${card(
    "Rat plasma review",
    `<div class="pad"><p>Class display uses CANOPUS first, then NPClassifier, then an imported or reference family. Context comes from a small review list. Confirm occurrence in rat plasma using independent evidence.</p></div>${data
-     .filter(compound)
+     .filter((f) => f.reference || compound(f))
      .map(
        (f) =>
-         `<button class="familyrow" data-key="${esc(f.key)}"><div>${esc(display(f))}<div class="small">${esc(compound(f).plasma || "Unassessed")} · ${esc(family(f))}</div></div><b class="space"></b>${icon("right")}</button>`,
+         `<button class="familyrow" data-key="${esc(f.key)}"><div>${esc(display(f))}<div class="small">${esc((f.reference || compound(f))?.plasma || "Unassessed")} · ${esc(family(f))}</div></div><b class="space"></b>${icon("right")}</button>`,
      )
      .join("")}`,
  )}</div>`)
@@ -695,12 +705,12 @@ function links(q) {
 let lastSearch = "";
 function searchPage() {
   const f = p.features[selected],
-    c = compound(f),
+    c = f?.reference || compound(f),
     q = lastSearch || c?.inchikey || c?.name || "";
   return (
-    pageTop("Database search") +
+    pageTop("Auto-match", matching.buttons()) +
     wrap(
-      references.layout() +
+      matching.layout() + references.layout() +
         card(
           "Online lookup · PubChem and KEGG",
           `<div class="pad"><div class="row"><input id="lookup" class="space" value="${esc(q)}" placeholder="Name, formula, PubChem CID, InChIKey or KEGG C number">${btn("find", "search", "Search online", "soft")}</div>
@@ -732,7 +742,7 @@ const formats = {
   asca: "ASCA+ selection or loadings",
   sirius: "SIRIUS structures",
   canopus: "CANOPUS classes",
-  spectral: "SIRIUS spectral matches",
+  spectral: "Spectral matches · GNPS or SIRIUS",
 };
 const hints = {
   mapped:
@@ -749,13 +759,13 @@ const hints = {
     "XLSX, ODS, JSON, JSONL, CSV or TSV. Link each row to a sample ID or acquisition filename.",
   injection:
     "XLSX, ODS, JSON, JSONL, CSV or TSV with a unique sample ID and the original injection number. Sequence gaps are retained.",
-  asca: "Table with feature_id, effect and optional loading, contribution (%) and section. These rows become selections.",
+  asca: "Table with feature_id, effect and optional loading, contribution (%), section and feature_q. Use only a feature-level BH q for Match significant.",
   sirius:
     "structure_identifications.tsv with mappingFeatureId. For multiple hits, include rank or CSI:FingerIDScore.",
   canopus:
     "canopus_structure_summary.tsv with mappingFeatureId and most specific class. Use a single top result per feature.",
   spectral:
-    "spectral_matches.tsv with mappingFeatureId, name, cosine and optional analogHit.",
+    "GNPS or SIRIUS table with feature_id or mappingFeatureId, name, full InChIKey or SMILES, cosine or MQScore, matchedPeaks, adduct, SpectrumID and optional analogHit. Map feature IDs explicitly, never by scan number alone.",
 };
 function importDialog() {
   overlay(
@@ -823,6 +833,7 @@ async function resetStudy(newp, book = null, destination = "") {
     selectBook(book?.id, book?.revision);
   }
   p = newp;
+  matching.reset();
   rawOffset = 0;
   rawFocus = "";
   rawMode = "All ions";
@@ -912,6 +923,7 @@ function exportTable(only = false) {
       "pinned_ppm",
       "pinned_release",
       "demo",
+      ...Object.keys(featureAssignment()),
     ],
   ];
   for (const f of all().filter((f) => !only || f.target)) {
@@ -947,12 +959,13 @@ function exportTable(only = false) {
         f.status,
         f.notes,
         f.target,
-        f.reference?.id,
+        (!f.reference?.source || f.reference.source === "ChEBI") ? f.reference?.id : "",
         f.reference?.name,
         f.reference?.adduct,
         f.reference?.ppm,
         f.reference?.release,
         p.demo,
+        ...Object.values(featureAssignment(f)),
       ]);
     }
   }
@@ -1005,6 +1018,7 @@ async function act(a) {
     page = "results";
     return render();
   }
+  if(a.startsWith("match-list-"))return matching.setDriverFilter(a.slice(11));
   if (a.startsWith("effectrow-")) {
     term = p.saved[mode].effects[Number(a.split("-")[1])].Effect;
     clearFilters();
@@ -1279,6 +1293,8 @@ async function act(a) {
           mode = nextMode;
           if (["sirius", "canopus"].includes(kind))
             delete result.insights?.[pol];
+          if (["sirius", "canopus", "spectral", "results"].includes(kind))
+            matching.invalidate(result, pol);
           await resetStudy(result, p.demo ? null : activeBook);
           journal("Imported " + file.name);
           page =
@@ -1308,6 +1324,12 @@ async function act(a) {
       journal("Confirmed feature selection");
       notify("Selection added");
       break;
+    case "match-run":
+      return matching.run();
+    case "match-asca":
+      return matching.run(term);
+    case "match-settings":
+      return matching.settings();
     case "fit":
       return modeling.setup(true);
     case "stats":
@@ -1334,12 +1356,13 @@ async function act(a) {
       return;
     }
     case "unpin":
-      delete f.reference;
-      journal("Removed ChEBI pin · " + f.id);
+      matching.unpin(f);
+      journal("Removed hypothesis · " + f.id);
       return render(true);
     case "lookup":
+      matching.focus(f);
       references.focus(f);
-      lastSearch = c?.inchikey || c?.name || "";
+      lastSearch = f.reference?.inchikey || c?.inchikey || c?.name || "";
       page = "search";
       break;
     case "batch": {
@@ -1492,6 +1515,7 @@ async function act(a) {
           "scaling",
           "method", "factor", "adjusted_for", "numeric_covariates", "residual_df",
           "CI_95_low", "CI_95_high", "warnings",
+          ...Object.keys(featureAssignment()),
         ],
         ...r.tests.map((t) => [
           t.key,
@@ -1507,6 +1531,7 @@ async function act(a) {
           r.scaling,
           r.method || "Welch", r.factor, r.adjust?.join(" | "), r.covariates?.join(" | "),
           r.df, t.low, t.high, (r.warnings || []).join(" | "),
+          ...Object.values(featureAssignment(p.features[t.key])),
         ]),
       ]);
     }
@@ -1605,9 +1630,11 @@ document.addEventListener("change", (e) => {
       break;
     case "decision":
       p.features[selected].status = value;
+      if (["Exclude","Hold"].includes(value)) matching.clearAuto(p.features[selected]);
       journal("Review " + selected + " · " + value);
       break;
     case "candidate":
+      matching.clearAuto(p.features[selected]);
       p.features[selected].choice = +value;
       delete p.insights?.[mode];
       references.reset();

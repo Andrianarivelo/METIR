@@ -1,0 +1,613 @@
+"""Rank structure hypotheses from independent observations and keep an audit trail.
+
+The point scale is a transparent review policy. A perfect score is neither a
+posterior probability nor a claim of confirmed identity. The caller decides
+whether to apply eligible pins and always retains the original feature key.
+"""
+
+from bisect import bisect_left, bisect_right
+from contextlib import nullcontext
+from functools import lru_cache
+from hashlib import sha256
+import math
+
+import numpy as np
+from rdkit import Chem
+
+from . import gnps, hmdb, match_screen, reference, rodent
+from .ion_evidence import IonEvidence
+from .match_library import MatchLibrary, _identity
+
+VERSION = "1.0"
+MAX_PAIRS = 120000
+WEIGHTS = dict(
+    mass=22,
+    formula=6,
+    isotope=10,
+    adduct=8,
+    quality=4,
+    sirius=14,
+    ms2=40,
+    retention=25,
+    biology=2,
+    human=4,
+    rodent=6,
+)
+PENALTIES = dict(
+    formula=18, isotope=12, adduct=6, quality=12, sirius=8, ms2=15, retention=18
+)
+LIMITS = dict(
+    minScore=(75, 50, 100),
+    margin=(10, 1, 50),
+    alpha=(0.05, 1e-10, 1),
+    hmdbWeight=(4, 0, 10),
+    rodentWeight=(6, 0, 10),
+)
+TEXT_INPUTS = ("msp", "mgf", "standards")
+OPTIONAL = ("isotope", "adduct", "sirius", "ms2", "retention", "biology")
+ELEMENTS = ("C", "H", "N", "O", "P", "S")
+
+
+def _options(settings):
+    """Validate decision thresholds and keep only reproducible settings."""
+    opts = dict(settings)
+    for name, (default, lo, hi) in LIMITS.items():
+        value = float(opts.get(name, default))
+        if not lo <= value <= hi:
+            raise ValueError(f"{name} must be between {lo:g} and {hi:g}.")
+        opts[name] = value
+    for name in (
+        *OPTIONAL,
+        "gnps",
+        "hmdb",
+        "rodents",
+        "chebi",
+        "autoPin",
+        "preview",
+        "requireQC",
+    ):
+        value = opts.setdefault(name, name != "requireQC")
+        if type(value) is not bool:
+            raise ValueError(f"Check the {name} switch.")
+    if not opts["ms2"]:
+        opts.pop("mgf", None)
+        opts.pop("msp", None)
+    if not (opts["biology"] or opts["retention"]):
+        opts.pop("standards", None)
+    if "adducts" in opts and not (
+        isinstance(opts["adducts"], list) and opts["adducts"]
+    ):
+        raise ValueError("Select at least one ion form.")
+    return opts
+
+
+def _sirius(feature):
+    """Only add a new structure when SMILES and identifiers are consistent."""
+    for hit in feature.get("candidates", []):
+        if hit.get("warning") or not hit.get("smiles"):
+            continue
+        row = dict(hit)
+        if len(row.get("inchikey") or "") == 14:
+            row.pop("inchikey")
+        try:
+            _, record = _identity(row, "SIRIUS")
+        except ValueError:
+            continue
+        if record:
+            yield record
+
+
+def _agreement(feature, record, form):
+    """Score one best agreement. Correlated hits cannot vote repeatedly."""
+    key = record["key"]
+    best = 0
+    detail = "No SIRIUS candidates for this feature."
+    basis = "Mass"
+    for i, hit in enumerate(feature.get("candidates", [])):
+        observed = str(hit.get("inchikey") or "").upper()
+        adduct = (hit.get("adduct") or "").replace(" ", "")
+        if hit.get("warning") or (adduct and adduct != form):
+            continue
+        if observed == key:
+            leading = (
+                i == 0
+                and feature.get("ranking") not in {"Tied leaders", "Unresolved order"}
+                and hit.get("rank") in (None, 1)
+            )
+            conf = hit.get("confidence")
+            bonus = conf if type(conf) in (float, int) and 0 <= conf <= 1 else 0
+            strength = (0.65 + 0.35 * bonus) if leading else 0.38
+            kind = "Full key"
+            note = (
+                "First" if leading else "Alternative"
+            ) + " SIRIUS structure agrees on the full InChIKey."
+            if bonus:
+                note += f" Reported confidence {bonus:.3f}."
+        elif observed[:14] == key[:14]:
+            strength, kind, note = (
+                0.22,
+                "Connectivity",
+                "Only connectivity agrees. Stereochemistry is unresolved.",
+            )
+        elif hit.get("formula") and hit["formula"] == record["formula"]:
+            strength, kind, note = (
+                0.12,
+                "Formula",
+                "SIRIUS formula agrees. Isomers remain possible.",
+            )
+        else:
+            continue
+        if strength > best:
+            best, basis, detail = strength, kind, note
+    if not best and feature.get("candidates"):
+        detail = "No compatible, independently checkable SIRIUS agreement."
+    if feature.get("canopus", {}):
+        detail += " CANOPUS classes do not identify structures."
+    return dict(
+        status="support"
+        if best
+        else "neutral"
+        if feature.get("candidates")
+        else "missing",
+        strength=best,
+        detail=detail,
+        basis=basis,
+    )
+
+
+def _records(feature, forms, ppm, library, index, dbs, opts):
+    """Merge a structure per ion form, retaining every database attribution."""
+    mz = feature["mz"]
+    extra = library.suggest(feature)
+    if opts["sirius"]:
+        extra.extend(_sirius(feature))
+    records, masses = index
+    for form, shift in forms.items():
+        multiplier = 2 if form.startswith("[2M") else 1
+        lo = (mz / (1 + ppm / 1e6) - shift) / multiplier
+        hi = (mz / (1 - ppm / 1e6) - shift) / multiplier
+        window = []
+        if opts["chebi"]:
+            window.extend(records[bisect_left(masses, lo) : bisect_right(masses, hi)])
+        if "hmdb" in dbs:
+            window.extend(hmdb.matches(dbs["hmdb"][0], lo, hi))
+        if "gnps" in dbs:
+            window.extend(gnps.matches(dbs["gnps"][0], lo, hi, feature["mode"], form))
+        window.extend(x for x in extra if lo <= x["mass"] <= hi)
+        merged = {}
+        for rec in window:
+            key = rec["key"]
+            source = rec.get("source", "ChEBI")
+            row = merged.setdefault(key, dict(rec, source=source, sources={}))
+            row["sources"].setdefault(source, rec["id"])
+            if source == "ChEBI" and opts["hmdb"]:
+                # The same neutral full key can have multiple ChEBI IDs. Union
+                # their links, then apply at most one human evidence bonus.
+                row["hmdb"] = sorted(
+                    set(row.get("hmdb", ())).union(hmdb.crossrefs(rec["id"]))
+                )
+            if source == "HMDB":
+                row["hmdb"] = sorted(set(row.get("hmdb", [])) | {rec["id"]})
+                row.update(
+                    locations=sorted(
+                        set(row.get("locations", [])) | set(rec.get("locations", []))
+                    ),
+                    occurrence=rec.get("evidence", ""),
+                )
+            if not row.get("smiles") and rec.get("smiles"):
+                row["smiles"] = rec["smiles"]
+        for row in merged.values():
+            theory = row["mass"] * multiplier + shift
+            yield row, form, theory, (mz - theory) * 1e6 / theory
+
+
+def _context(record, opts):
+    """Bound each database bonus. Repeated accessions cannot stack votes."""
+    missing = dict(status="missing", detail="No linked record.")
+    disabled = dict(status="disabled", detail="Off in Settings.")
+    human = missing if opts["hmdb"] else disabled
+    animal = missing if opts["rodents"] else disabled
+    if opts["hmdb"] and record.get("hmdb"):
+        locations = record.get("locations", [])
+        verified = "HMDB" in record["sources"]
+        fraction = 1 if locations else 0.75 if verified else 0.5
+        why = "full structure key" if verified else "ChEBI cross-reference only"
+        detail = "HMDB · " + why + "."
+        if record.get("occurrence"):
+            detail += " Status: " + record["occurrence"] + "."
+        if locations:
+            detail += " Human specimens: " + ", ".join(locations[:10]) + "."
+        human = dict(
+            status="support",
+            strength=fraction,
+            detail=detail
+            + " Human context only. No inference of occurrence in this study.",
+        )
+    if opts["rodents"]:
+        found = record.get("rodent", [])
+        if found:
+            species = str(opts.get("species", "")).lower()
+            matrix = str(opts.get("matrix", "")).strip().lower()
+
+            def credit(hit):
+                """Use only the strongest single prior, favoring a direct key on ties."""
+                same = hit["species"].lower() == species
+                exact = same and hit["matrix"].lower() in (
+                    matrix,
+                    matrix.removeprefix(species + " "),
+                )
+                weight = 1 if exact else 0.75 if same else 0.5
+                direct = hit["mapping"] == "reported_key"
+                return weight if direct else weight * 0.5, direct
+
+            best = max(found, key=credit)
+            proxy = best["mapping"] != "reported_key"
+            animal = dict(
+                status="support",
+                strength=credit(best)[0],
+                detail=f"{best['species'].capitalize()} {best['matrix']} · {best['source']} {best['accession']}. {best['basis']} "
+                + ("Indirect match earns half credit. " if proxy else "")
+                + "Only one rodent bonus is counted.",
+            )
+    return human, animal
+
+
+def _score(feature, record, form, theory, ppm, ions, library, opts, compositions):
+    """Credit measured evidence only once. Blanks and failures remain explicit."""
+    # Isomers share the same exact elemental/isotopic evidence. Structure,
+    # spectral and standard evidence still have to be evaluated individually.
+    composition = record["formula"], form, record["mass"]
+    if composition not in compositions:
+        compositions[composition] = ions.evaluate(feature, *composition)
+    observations = compositions[composition].copy()
+    child = observations.pop("isotopeChild")
+    observations.update(library.evaluate(feature, record, form))
+    observations["mass"] = dict(
+        status="support",
+        strength=max(0, 1 - 0.4 * abs(ppm) / ions.ppm),
+        detail=f"{form} · expected m/z {theory:.6f} · {ppm:+.2f} ppm (±{ions.ppm:g}).",
+    )
+    if opts["sirius"]:
+        observations["sirius"] = _agreement(feature, record, form)
+    observations["human"], observations["rodent"] = _context(record, opts)
+    evidence = {}
+    for name, weight in WEIGHTS.items():
+        if name == "human":
+            weight = opts["hmdbWeight"]
+        elif name == "rodent":
+            weight = opts["rodentWeight"]
+        section = dict(observations.get(name, {}))
+        if name in OPTIONAL and not opts[name]:
+            section = dict(status="disabled", detail="Off in Settings.")
+        points = (
+            weight * section.get("strength", 0) if section["status"] == "support" else 0
+        )
+        if section["status"] == "conflict":
+            points = -PENALTIES.get(name, 0)
+        evidence[name] = dict(section, points=round(points, 2))
+    # A user table can also cite HMDB. Prevent an identical source receiving
+    # a second biological vote when it already supported this full key.
+    if evidence["human"]["points"] and "hmdb" in evidence["biology"]["detail"].lower():
+        evidence["biology"]["points"] = 0
+        evidence["biology"]["detail"] += " HMDB already counted."
+    # Fragment support and a SIRIUS ranking may use the very same spectrum.
+    csi = evidence["sirius"]
+    if csi["points"] + evidence["ms2"]["points"] > 44:
+        csi["points"] = round(44 - evidence["ms2"]["points"], 2)
+        csi["detail"] += " Combined MS² and SIRIUS credit capped at 44."
+    score = round(max(0, min(100, sum(s["points"] for s in evidence.values()))), 1)
+    return dict(
+        key=feature["key"],
+        ref=record["key"],
+        adduct=form,
+        mz=feature["mz"],
+        theory=theory,
+        ppm=round(ppm, 5),
+        basis=csi.get("basis", "Mass"),
+        score=score,
+        isotopeChild=child,
+        evidence=evidence,
+        sources=record["sources"],
+    )
+
+
+def _decide(feature, ranked, opts):
+    """A distinct, supported winner is required even if several scores are high."""
+    lead = ranked[0]
+    ev = lead["evidence"]
+    gap = round(lead["score"] - ranked[1]["score"], 1) if len(ranked) > 1 else None
+    blocked = []
+    if feature.get("status") in {"Exclude", "Hold"}:
+        blocked.append("Feature held or excluded")
+    if lead["isotopeChild"]:
+        blocked.append("Possible isotope of another ion")
+    failed = [k for k, v in ev.items() if v["status"] == "conflict"]
+    if failed:
+        blocked.append("Conflict in " + ", ".join(failed))
+    if gap is not None and gap < opts["margin"]:
+        blocked.append(f"Lead {gap:g} below margin {opts['margin']:g}")
+    if any(
+        other["ref"] != lead["ref"] and other["ref"][:14] == lead["ref"][:14]
+        for other in ranked[1:]
+    ):
+        blocked.append("Unresolved structures share connectivity")
+    preview = not blocked and ev["formula"]["status"] == "support"
+    if ev["formula"]["status"] != "support":
+        blocked.append("Formula needs review")
+    if opts["requireQC"] and any(
+        ev["quality"].get(k) is None for k in ("qcRsd", "blankRatio")
+    ):
+        blocked.append("Both blank and QC checks required")
+    verified = ev["ms2"].get("verified")
+    standard = (
+        ev["retention"].get("authentic") and ev["retention"]["status"] == "support"
+    )
+    independent = any(ev[k]["status"] == "support" for k in ("isotope", "adduct")) or (
+        lead["basis"] == "Full key" and ev["sirius"].get("strength", 0) >= 0.65
+    )
+    if not (verified or standard and independent):
+        blocked.append(
+            "Need verified MS² or an authentic RT with supporting ion or structure evidence"
+        )
+    if lead["score"] < opts["minScore"]:
+        blocked.append(f"Score below {opts['minScore']:g}")
+    for i, row in enumerate(ranked):
+        row.update(
+            rank=i + 1,
+            count=len(ranked),
+            gap=gap,
+            eligible=i == 0 and not blocked,
+            preview=i == 0 and preview,
+            reason=(
+                "Lower ranked alternative"
+                if i
+                else ". ".join(blocked)
+                if blocked
+                else "Strong, separated hypothesis. Review before reporting."
+            ),
+        )
+        row["band"] = (
+            "Strong"
+            if row["eligible"]
+            else "Review"
+            if row["score"] >= 45
+            else "Tentative"
+        )
+
+
+def match(project, mode, settings, progress=None, catalog=None):
+    """One indexed pass. Keep all ion partners, even for an ASCA+ subset."""
+    opts = _options(settings)
+    if mode not in reference.ADDUCTS:
+        raise ValueError("Choose POS or NEG.")
+    screen = None
+    if opts.get("term"):
+        screen = match_screen.screen(
+            project, mode, opts["term"], opts["alpha"], progress
+        )
+    start = 35 if screen else 3
+    if progress:
+        progress(start, "Preparing structure, ion and spectrum indexes")
+    ions = IonEvidence(project, mode, opts)
+    library = MatchLibrary(project, mode, opts)
+    forms = {k: v for k, v in ions.forms.items() if k in library.selected}
+    targets = (
+        set(screen["keys"])
+        if screen
+        else set(project.get("targets", project["features"]))
+    )
+    selected = [
+        f for k, f in project["features"].items() if f["mode"] == mode and k in targets
+    ]
+    if not selected and not screen:
+        raise ValueError("No features in this scope. Change the scope in Settings.")
+    warnings = []
+    if selected and catalog and opts.get("autoDownload") is True:
+
+        def loading(percent, message):
+            if progress:
+                progress(start + (78 - start) * percent / 100, message)
+
+        warnings = catalog.ensure(opts, loading)
+        start = 78
+    data, masses, _, release = reference._index()
+    rows, refs, unmatched = [], {}, []
+    with catalog.open(opts) if catalog else nullcontext({}) as active:
+        if "gnps" in active:
+            library.add_gnps(active["gnps"][0])
+        for i, feature in enumerate(selected):
+            if progress and i % max(1, len(selected) // 200) == 0:
+                progress(
+                    start + 2 + (96 - start) * i / len(selected),
+                    f"Matching {i + 1:,} of {len(selected):,} ions · {len(rows):,} candidates",
+                )
+            mz = feature.get("mz")
+            ranked = []
+            compositions = {}
+            reusable = {}
+            # Only reuse a score for a series of isomers when no
+            # structure-specific experimental data could distinguish them.
+            shareable = not any(
+                feature.get(k) for k in ("fragment", "spectra", "candidates")
+            ) and not any(opts.get(k) for k in TEXT_INPUTS)
+            if type(mz) in (float, int) and math.isfinite(mz) and mz > 0:
+                for rec, form, theory, ppm in _records(
+                    feature, forms, ions.ppm, library, (data, masses), active, opts
+                ):
+                    if len(rows) + len(ranked) >= MAX_PAIRS:
+                        raise ValueError(
+                            "Over 120,000 structure and ion pairs. Narrow scope, adducts or ppm. No pins changed."
+                        )
+                    key = rec["key"]
+                    if opts["rodents"]:
+                        found = rodent.lookup(key)
+                        if found:
+                            rec["rodent"] = found
+                    if key not in refs:
+                        refs[key] = {
+                            k: v
+                            for k, v in rec.items()
+                            if k
+                            in (
+                                "key",
+                                "id",
+                                "source",
+                                "name",
+                                "formula",
+                                "mass",
+                                "smiles",
+                                "hmdb",
+                                "rodent",
+                                "kegg",
+                                "locations",
+                                "occurrence",
+                            )
+                        }
+                    token = None
+                    if shareable and not rec.get("rodent"):
+                        token = (
+                            rec["formula"],
+                            rec["mass"],
+                            form,
+                            bool(rec.get("hmdb")),
+                            "HMDB" in rec["sources"],
+                            rec.get("occurrence"),
+                            tuple(rec.get("locations", ())),
+                        )
+                        if token in reusable:
+                            ranked.append(
+                                dict(reusable[token], ref=key, sources=rec["sources"])
+                            )
+                            continue
+                    candidate = _score(
+                        feature,
+                        rec,
+                        form,
+                        theory,
+                        ppm,
+                        ions,
+                        library,
+                        opts,
+                        compositions,
+                    )
+                    if token is not None:
+                        reusable[token] = candidate
+                    ranked.append(candidate)
+            if ranked:
+                ranked.sort(
+                    key=lambda r: (-r["score"], abs(r["ppm"]), r["ref"], r["adduct"])
+                )
+                _decide(feature, ranked, opts)
+                # Large lipid families can have >1,000 indistinguishable
+                # annotations. Keep every alternative, pooling only identical
+                # evidence in the same feature. The equality check includes
+                # spectra, RT, occurrence, scores, provenance and conflicts.
+                examples = {}
+                for row in ranked:
+                    token = (row["theory"], row["adduct"], row["score"])
+                    example = examples.setdefault(token, row["evidence"])
+                    if example == row["evidence"]:
+                        row["evidence"] = example
+                rows.extend(ranked)
+            else:
+                unmatched.append(feature["key"])
+        sources = {k: info for k, (_, info) in active.items()}
+    if opts["chebi"]:
+        sources["chebi"] = dict(release=release, count=len(data))
+    if opts["rodents"]:
+        sources["rodents"] = dict(
+            studies=["MTBLS13869", "MTBLS12949", "ST001154"], structures=899
+        )
+    summary = library.summary()
+    summary["files"] = {
+        name: sha256(opts.pop(name).encode()).hexdigest()
+        for name in TEXT_INPUTS
+        if opts.get(name)
+    }
+    rows.sort(key=lambda r: (r["rank"], -r["score"], abs(r["ppm"])))
+    # Index identical evidence only in large reports, after the final sort.
+    # Leaders always carry their own evidence. References never form chains.
+    if len(rows) > 2000:
+        seen = {}
+        for i, row in enumerate(rows):
+            first = seen.setdefault(id(row["evidence"]), i)
+            if first != i:
+                row["evidenceOf"] = first
+                del row["evidence"]
+    if progress:
+        progress(99, "Preparing decisions and evidence")
+    return dict(
+        version=VERSION,
+        mode=mode,
+        settings=opts,
+        screen=screen,
+        release=release,
+        sources=sources,
+        warnings=warnings,
+        library=summary,
+        matched=len(selected) - len(unmatched),
+        scanned=len(selected),
+        unmatched=unmatched,
+        refs=refs,
+        rows=rows,
+    )
+
+
+@lru_cache(maxsize=1)
+def _mass_grid():
+    """Cache heavy-atom compositions. Derive H directly for each queried mass."""
+    table = Chem.GetPeriodicTable()
+    unit = np.array([table.GetMostCommonIsotopeMass(k) for k in ELEMENTS])
+    atoms = np.indices((60, 1, 11, 21, 4, 4), dtype=np.int16).reshape(6, -1).T
+    atoms[:, 0] += 1
+    return atoms, atoms @ unit, unit[1]
+
+
+def predict(project, mode, settings, progress=None):
+    """Enumerate limited neutral CHNOPS formulas on demand, never assign a name."""
+    feature = project["features"].get(settings.get("key"))
+    if not feature or feature["mode"] != mode or not (feature.get("mz") or 0) > 0:
+        raise ValueError("Choose a measured feature with m/z.")
+    ions = IonEvidence(project, mode, settings)
+    atoms, heavy, h_mass = _mass_grid()
+    mz = feature["mz"]
+    out = []
+    forms = settings.get("adducts", list(ions.forms))
+    if not forms or not set(forms) <= ions.forms.keys():
+        raise ValueError("Choose ion forms for this polarity.")
+    for i, form in enumerate(forms):
+        if progress:
+            progress(5 + 90 * i / len(forms), f"Enumerating formulas for {form}")
+        mult = 2 if form.startswith("[2M") else 1
+        neutral = (mz - ions.forms[form]) / mult
+        h = np.rint((neutral - heavy) / h_mass)
+        delta = (heavy + h * h_mass - neutral) * mult
+        mask = (
+            (h >= 1)
+            & (h <= 2 * atoms[:, 0] + atoms[:, 2] + atoms[:, 4] + 2)
+            & (abs(delta) <= ions.ppm * mz / 1e6)
+        )
+        for j in np.flatnonzero(mask):
+            counts = atoms[j].copy()
+            counts[1] = int(h[j])
+            formula = "".join(
+                k + (str(n) if n > 1 else "") for k, n in zip(ELEMENTS, counts) if n
+            )
+            obs = ions.evaluate(feature, formula, form, heavy[j] + h[j] * h_mass)
+            if obs["formula"]["status"] != "support":
+                continue
+            ppm = float(-1e6 * delta[j] / (mz + delta[j]))
+            fit = obs["isotope"]
+            out.append(
+                dict(
+                    formula=formula,
+                    adduct=form,
+                    ppm=ppm,
+                    dbe=obs["formula"]["dbe"],
+                    isotope=fit["status"],
+                    detail=fit["detail"],
+                    strength=fit["strength"],
+                )
+            )
+    out.sort(key=lambda x: (x["isotope"] == "conflict", -x["strength"], abs(x["ppm"])))
+    return dict(count=len(out), rows=out[:20])

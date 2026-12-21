@@ -1,14 +1,15 @@
 """Reproduce the offline ChEBI index using the pinned EMBL-EBI OBO release.
 
-Run with the path to chebi.obo.gz. No web access is needed during a scan.
-The compressed JSON contains only the fields used for search and review.
+Run with the path to chebi.obo.gz. Add --crossrefs-only to rebuild the
+accession links against the shipped index without regenerating structures.
+No web access is needed during a scan.
 """
 
+import argparse
 import gzip
 import hashlib
 import json
 import re
-import sys
 from pathlib import Path
 
 from rdkit import Chem, rdBase
@@ -16,6 +17,10 @@ from rdkit.Chem import rdMolDescriptors as desc
 
 DIGEST = "6724a218f7d39ecfaa5f40619f886fd63766f05cd671835f607c5b7ac56bc91f"
 OUT = Path(__file__).resolve().parents[1] / "metir/data/chebi.json.gz"
+LINKS = OUT.with_name("chebi_hmdb.json.gz")
+RELEASE = 258
+CHEBI_ID = re.compile(r"^id: CHEBI:(\d+)", re.M)
+HMDB_ID = re.compile(r"^xref: hmdb:(HMDB[0-9]{5,9})\b", re.M)
 
 
 def record(block):
@@ -60,7 +65,7 @@ def record(block):
                 break
         else:
             return
-    code = re.search(r"^id: CHEBI:(\d+)", block, re.M)[1]
+    code = CHEBI_ID.search(block)[1]
     name = re.search(r"^name: (.*)", block, re.M)[1]
     kegg = re.search(r"^xref: kegg.compound:(C\d+)", block, re.M)
     synonyms = re.findall(r'^synonym: "([^"]{2,48})" (?:EXACT|RELATED) \[', block, re.M)
@@ -85,29 +90,68 @@ def record(block):
     )
 
 
-def build(path):
+def _blocks(path):
+    """Verify the exact public release before using any structure or link."""
     if hashlib.sha256(path.read_bytes()).hexdigest() != DIGEST:
         raise ValueError(
             "Expected chebi.obo.gz from release 258. Review changes before updating."
         )
-    records = []
     with gzip.open(path, "rt", encoding="utf-8") as file:
         block = []
         for line in file:
             if line.startswith("["):
-                if item := record("".join(block)):
-                    records.append(item)
+                yield "".join(block)
                 block = []
             block.append(line)
-        if item := record("".join(block)):
+        yield "".join(block)
+
+
+def build(path, crossrefs_only=False):
+    """Preserve all explicit accession links for just the indexed ChEBI terms.
+
+    An HMDB accession can be linked to different ChEBI records. Never use an
+    accession, synonym or biological label as a proxy for structure identity.
+    """
+    records, links = [], {}
+    if crossrefs_only:
+        with gzip.open(OUT, "rt", encoding="utf-8") as file:
+            data = json.load(file)
+        if data["release"] != RELEASE:
+            raise ValueError("ChEBI structure index and OBO releases must match.")
+        selected = {row["id"] for row in data["records"]}
+    for block in _blocks(path):
+        if crossrefs_only:
+            term = CHEBI_ID.search(block)
+            if not term or term[1] not in selected:
+                continue
+            code = term[1]
+        else:
+            item = record(block)
+            if not item:
+                continue
             records.append(item)
-    records.sort(key=lambda t: (t["mass"], t["id"]))
+            code = item["id"]
+        if accessions := sorted(set(HMDB_ID.findall(block))):
+            links[code] = accessions
+    if not crossrefs_only:
+        records.sort(key=lambda t: (t["mass"], t["id"]))
+        content = json.dumps(
+            dict(release=RELEASE, records=records),
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        OUT.write_bytes(gzip.compress(content.encode(), compresslevel=9, mtime=0))
+        print(len(records), "curated records", OUT.stat().st_size, "bytes")
     content = json.dumps(
-        dict(release=258, records=records), ensure_ascii=False, separators=(",", ":")
+        dict(release=RELEASE, crossrefs=links), sort_keys=True, separators=(",", ":")
     )
-    OUT.write_bytes(gzip.compress(content.encode(), compresslevel=9, mtime=0))
-    print(len(records), "curated records", OUT.stat().st_size, "bytes")
+    LINKS.write_bytes(gzip.compress(content.encode(), compresslevel=9, mtime=0))
+    print(len(links), "ChEBI terms with HMDB links", LINKS.stat().st_size, "bytes")
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--crossrefs-only", action="store_true")
+    args = parser.parse_args()
+    build(args.path, args.crossrefs_only)

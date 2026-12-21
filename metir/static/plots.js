@@ -123,12 +123,25 @@ const figuresLab = (() => {
         ];
     const polarity = page === "dual" ? "RPOS-RNEG" : mode;
     const key = JSON.stringify([polarity, page, title, ...context]);
+    // Freeze the labels with this particular panel. A subsequent pin or
+    // removal updates new plots, without silently relabeling saved figures.
+    const snapshot = structuredClone(rows);
+    if (!standalone && page !== "dual") {
+      for (const row of snapshot) {
+        const key = row.feature || row.key;
+        const feature = key && p.features[key];
+        if (feature && feature.key === key)
+          Object.assign(row, featureAssignment(feature));
+        if (row.anchor && p.features[row.anchor])
+          row.anchor_name = featureLabel(p.features[row.anchor]);
+      }
+    }
     return {
       title,
       key,
       pol: standalone ? "Spectra" : polarity,
       origin: standalone ? "Spectra" : page,
-      rows: structuredClone(rows),
+      rows: snapshot,
       el: el.cloneNode(true),
       style: structuredClone(styles.get(key) || defaultStyle()),
     };

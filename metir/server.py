@@ -13,6 +13,7 @@ from .demo import demo
 from .batches import Batches
 from .workflow import Jobs, perform, preview
 from .workspace import Library
+from .catalogs import Catalog
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
@@ -159,7 +160,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            binary = self.path == "/api/lcms-file"
+            binary = self.path in ("/api/lcms-file", "/api/match-upload")
             mime = "application/octet-stream" if binary else "application/json"
             if (
                 self.headers.get("X-Metir") != "studio"
@@ -173,7 +174,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Cross-origin requests are disabled.")
             length = int(self.headers.get("Content-Length", 0))
             jobs = self.server.batches
-            if binary:
+            if self.path == "/api/match-upload":
+                if not self.local():
+                    raise ValueError("Reference index installation is desktop only.")
+                result = self.server.catalog.upload(self.rfile, length)
+            elif binary:
                 if not 0 < length <= 8 * 1024**3:
                     raise ValueError(
                         "Each injection must be nonempty and at most 8 GiB."
@@ -204,7 +209,13 @@ class Handler(BaseHTTPRequestHandler):
                     result = jobs.install(req)
                 elif self.path.startswith("/api/library/") and self.local():
                     result = self.server.library.request(self.path.split("/")[-1], req)
+                elif self.path == "/api/match-sources":
+                    result = self.server.catalog.status() if self.local() else {}
                 elif self.path == "/api/job-start":
+                    # The client cannot choose a local path or impersonate the catalog.
+                    req.pop("_catalog", None)
+                    if req["task"] in ("match", "index-library") and self.local():
+                        req["_catalog"] = self.server.catalog
                     result = self.server.jobs.begin(req)
                 elif self.path == "/api/job-status":
                     result = self.server.jobs.poll(req["token"])
@@ -235,5 +246,6 @@ def serve(host="127.0.0.1", port=0, archive=None, library_path=None):
     service.batches = Batches()
     service.jobs = Jobs()
     service.library = Library(library_path)
+    service.catalog = Catalog(Path(service.library.path).parent)
     service.archive = archive
     return service

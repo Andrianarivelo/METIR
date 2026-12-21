@@ -157,7 +157,8 @@ def demo(dual=False):
         finalize(**state)
         p.setdefault("sheets", {})[mode] = state["sheet"]
         p["samples"][mode] = state["samples"]
-        analyse(p, mode, ["Diet", "Sex"], 199, "Unit variance")
+        # Enough resolution for a per-feature BH screen in the demo.
+        analyse(p, mode, ["Diet", "Sex"], 999, "Unit variance")
         # Include a real two-group comparison so the simulated block overview
         # can distinguish test results from detection at first launch.
         features = [f for f in p["features"].values() if f["mode"] == mode]

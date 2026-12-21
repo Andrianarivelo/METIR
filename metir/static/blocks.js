@@ -134,7 +134,10 @@ const blocks = (() => {
       const r = {
         key: f.key,
         id: f.id,
-        name: compound(f)?.name || f.annotation || compound(f)?.formula || "",
+        name:
+          f.reference?.name || f.matchPreview?.name
+            ? featureLabel(f)
+            : compound(f)?.name || f.annotation || compound(f)?.formula || "",
         mz: f.mz,
         rt_min: f.rt,
         family: base,
@@ -395,7 +398,7 @@ const blocks = (() => {
       .map((r) =>
         rrow(
           [
-            `<button class="ghost" data-key="${esc(r.key)}">#${esc(r.id)} ${esc(r.name)}</button>`,
+            `<button class="ghost" data-key="${esc(r.key)}" title="${esc(r.name)}">${esc(r.name ? crop(r.name, 36) + " · " : "")}#${esc(r.id)}</button>`,
             esc(r.block),
             `<span title="${esc(r.detection_source)}">${r.detection_pct === null ? "Unknown" : val(r.detection_pct) + (r.samples ? " · " + r.positive + "/" + r.samples : "")}${r.detected === false ? " · below" : ""}</span>`,
             fmt(r.change),
@@ -458,8 +461,12 @@ const blocks = (() => {
   }
   function download(rows) {
     if (!rows.length) return;
-    const columns = Object.keys(rows[0]);
-    csv("blocks", [columns, ...rows.map((r) => columns.map((c) => r[c]))]);
+    const records = rows.map((r) => ({
+      ...r,
+      ...featureProvenance(p.features[r.key]),
+    }));
+    const columns = Object.keys(records[0]);
+    csv("blocks", [columns, ...records.map((r) => columns.map((c) => r[c]))]);
   }
   function refresh(keep = false) {
     const y = keep ? $(".page").scrollTop : 0;
@@ -487,7 +494,7 @@ const blocks = (() => {
       ? `<p>${fixed.length} selected · ${esc(
           fixed
             .slice(0, 6)
-            .map((r) => "#" + r.id)
+            .map((r) => featureLegend(p.features[r.key], 28))
             .join(", "),
         )}${fixed.length > 6 ? "…" : ""}</p>`
       : `<p>Choose whole families, paste feature IDs, or combine both. Assignments apply to the current ${mode} study rows.</p>

@@ -57,6 +57,7 @@ function analysisFields() {
   return a.filter((k) => candidates.includes(k));
 }
 function invalidate(pol, includeProcessing = true) {
+  matching.invalidate(p, pol);
   // Clear only local fits for this polarity. Imported evidence, original peak
   // areas, notes and the other polarity are unchanged by metadata edits.
   if (includeProcessing) delete p.processing?.[pol];
@@ -243,7 +244,7 @@ function pipelinePage() {
         recent +
         card(
           "Continue in METIR",
-          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("go-insights", "insights", "Insights")}${btn("go-search", "search", "Scan ChEBI")}${btn("export", "export", "Export")}</div>`,
+          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("go-insights", "insights", "Insights")}${btn("go-search", "search", "Auto-match")}${btn("export", "export", "Export")}</div>`,
         ) +
         "</div></div>",
     )

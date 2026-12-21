@@ -36,6 +36,37 @@ def _candidate(f):
     return hits[i] if isinstance(i, int) and 0 <= i < len(hits) else {}
 
 
+def _label(f):
+    """Mirror display() in the UI without using names to establish identity."""
+    pin = f.get("reference") or {}
+    if pin.get("name"):
+        return {
+            "name": pin["name"],
+            "pin_method": pin.get("method") or "manual",
+            "pin_source": pin.get("source") or "ChEBI",
+            "pin_accession": pin.get("id"),
+            "pin_score": pin.get("score"),
+        }
+    hit = _candidate(f)
+    name = hit.get("name") or hit.get("iupac") or hit.get("formula")
+    preview = f.get("matchPreview") or {}
+    if not name and preview.get("name"):
+        return {"name": "? " + preview["name"], "preview_score": preview.get("score")}
+    return {"name": name or f.get("annotation") or ""}
+
+
+def _preferred_name(rows):
+    """Choose one label for shared units, keeping individual labels in the audit."""
+    names = [r for r in rows if r.get("name")]
+    for r in names:
+        if r.get("pin_method"):
+            return r["name"]
+    for r in names:
+        if "preview_score" not in r:
+            return r["name"]
+    return names[0]["name"] if names else ""
+
+
 def _identity(f, allow_pins):
     c = _candidate(f)
     if c.get("warning") or (
@@ -313,7 +344,7 @@ def run(project, mode, opts, progress=lambda *_: None):
             {
                 "id": f["id"],
                 "key": f["key"],
-                "name": _candidate(f).get("name") or f.get("annotation") or "",
+                **_label(f),
                 "unit": code,
                 "reason": reason,
             }
@@ -386,7 +417,7 @@ def run(project, mode, opts, progress=lambda *_: None):
         r.update(
             unit=u,
             ids=[f["id"] for f in src],
-            name=next((f["name"] for f in src if f["name"]), u),
+            name=_preferred_name(src) or u,
             keys=[f["key"] for f in src],
             evidence=", ".join(sorted({f["reason"] for f in src})),
         )

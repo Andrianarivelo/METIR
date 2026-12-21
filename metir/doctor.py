@@ -63,11 +63,22 @@ def check():
 
     def resources():
         from .server import STATIC, serve
+        from . import hmdb, rodent
+
+        if not hmdb.crossrefs("16828") or not rodent.lookup(
+            "ATHGHQPFGPMSJY-UHFFFAOYSA-N"
+        ):
+            raise ValueError(
+                "Check the installed HMDB links and rodent reference index."
+            )
 
         for name in (
             "index.html",
             "style.css",
             "studio.js",
+            "feature_labels.js",
+            "matching.js",
+            "matching.css",
             "charts.js",
             "results.js",
             "lcms.js",

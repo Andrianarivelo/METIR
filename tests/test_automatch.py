@@ -1,0 +1,251 @@
+"""Exercise ranking, source provenance and decision boundaries on synthetic ions."""
+
+from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
+import json
+
+import pytest
+
+from metir import automatch, catalogs, io, reference
+
+CAFFEINE = "RYYVLZVUVIJVGH-UHFFFAOYSA-N"
+TRP = "QIVBCDIJIAJPQS-VIFPVBQESA-N"
+MASS = 194.08037556
+MZ = MASS + reference.ADDUCTS["POS"]["[M+H]+"]
+HMDB = f"""<hmdb xmlns="http://www.hmdb.ca">
+  <metabolite><accession>HMDB0001847</accession><name>Test entry</name>
+  <chemical_formula>C8H10N4O2</chemical_formula>
+  <monisotopic_molecular_weight>{MASS}</monisotopic_molecular_weight>
+  <inchikey>{CAFFEINE}</inchikey>
+  <biological_properties><biospecimen_locations><biospecimen>Blood</biospecimen>
+  </biospecimen_locations></biological_properties></metabolite>
+</hmdb>""".encode()
+STANDARD = "chebi_id,rt_min,authentic,method\n27732,4.2,yes,LC1\n"
+
+
+def study():
+    """One caffeine ion with synthetic intensities and one negative ion."""
+    data = io.project()
+    io.feature(data, "POS", "A").update(mz=MZ, rt=4.2)
+    io.feature(data, "NEG", "A").update(mz=MASS - 1.007276467, rt=4.2)
+    return data
+
+
+def scan(project, catalog=None, **options):
+    """Pin the polarity and ion form to isolate database/score differences."""
+    opts = dict(adducts=["[M+H]+"], rodents=False)
+    opts.update(options)
+    return automatch.match(project, "POS", opts, catalog=catalog)
+
+
+def leader(result, key=CAFFEINE):
+    """Locate the specific structure even when it is an alternative."""
+    return next(row for row in result["rows"] if row["ref"] == key)
+
+
+def test_combined_structure_score_and_immutable_study():
+    project = study()
+    io.add(
+        project,
+        "POS",
+        "spectral",
+        "gnps.tsv",
+        (
+            "feature_id\tSpectrumID\tMQScore\tMatchedPeaks\tCompound_Name\tInChIKey\tadduct\n"
+            f"A\tCCMSLIB00000000001\t0.97\t7\tcaffeine\t{CAFFEINE}\t[M+H]+\n"
+        ).encode(),
+    )
+    before = deepcopy(project)
+    result = scan(project, standards=STANDARD)
+    assert project == before
+    assert result["scanned"] == result["matched"] == 1
+    assert result["rows"][0]["ref"] == CAFFEINE
+    best = leader(result)
+    assert best["eligible"] and best["score"] >= 90
+    assert best["evidence"]["ms2"]["accession"] == "CCMSLIB00000000001"
+    assert best["evidence"]["ms2"]["matchedPeaks"] == 7
+    assert (
+        result["library"]["files"]["standards"] == sha256(STANDARD.encode()).hexdigest()
+    )
+    assert "standards" not in result["settings"]
+    json.dumps(result, allow_nan=False)
+    assert not leader(scan(project, standards=STANDARD, requireQC=True))["eligible"]
+    assert not leader(scan(project, standards=STANDARD, ms2=False))["eligible"]
+    assert not leader(scan(project, standards=STANDARD.replace("4.2", "8.2")))[
+        "eligible"
+    ]
+    project["features"]["POS/A"]["status"] = "Hold"
+    assert not leader(scan(project, standards=STANDARD))["eligible"]
+
+
+def test_crossrefs_do_not_break_stereo_ties_or_establish_identity():
+    project = study()
+    project["features"]["POS/A"].update(
+        mz=205.09715409,
+        candidates=[dict(inchikey=TRP, confidence=1, rank=1)],
+        spectra=[dict(key=TRP, cosine=1, matchedPeaks=8)],
+    )
+    result = scan(project, minScore=50, margin=1)
+    best = leader(result, TRP)
+    assert best["rank"] == 1 and not best["eligible"] and not best["preview"]
+    assert "connectivity" in best["reason"]
+    assert (
+        best["evidence"]["sirius"]["points"] + best["evidence"]["ms2"]["points"] == 44
+    )
+    assert best["evidence"]["human"]["points"] == 2
+    assert "HMDB0000929" in result["refs"][TRP]["hmdb"]
+    assert leader(scan(project, hmdb=False), TRP)["evidence"]["human"]["points"] == 0
+
+
+def test_human_evidence_weight_in_a_rat_study(tmp_path):
+    catalog = catalogs.Catalog(tmp_path)
+    info = catalog.install(
+        dict(
+            source="hmdb",
+            filename="test.xml",
+            **catalog.upload(BytesIO(HMDB), len(HMDB)),
+        )
+    )
+    assert info["locations"] == 1
+    project = study()
+    result = scan(project, catalog, species="Rat", matrix="plasma", hmdbWeight=8)
+    best = leader(result)
+    assert sum(r["ref"] == CAFFEINE for r in result["rows"]) == 1
+    assert (
+        best["sources"]["HMDB"] == "HMDB0001847" and best["sources"]["ChEBI"] == "27732"
+    )
+    assert "Blood" in best["evidence"]["human"]["detail"]
+    assert best["evidence"]["human"]["points"] == 8 and not best["eligible"]
+    off = leader(scan(project, catalog, hmdbWeight=0))
+    assert off["score"] == pytest.approx(best["score"] - 8)
+    only = scan(project, catalog, chebi=False)
+    assert only["refs"][CAFFEINE]["source"] == "HMDB" and only["matched"] == 1
+
+
+def test_asca_restricts_search_without_losing_partners_or_leaking_polarities():
+    data = study()
+    other = io.feature(data, "POS", "B")
+    other.update(mz=MASS + 22.989218, rt=4.2)
+    for f, q in zip((data["features"]["POS/A"], other), (0.01, 0.3)):
+        f.update(
+            effects={"diet": dict(source="table", q=q)},
+            areas={str(i): i for i in range(1, 10)},
+        )
+    result = scan(data, term="diet", alpha=0.05)
+    assert result["screen"]["keys"] == ["POS/A"]
+    assert {r["key"] for r in result["rows"]} == {"POS/A"}
+    assert leader(result)["evidence"]["adduct"]["status"] == "support"
+    none = scan(data, term="diet", alpha=0.001)
+    assert none["scanned"] == 0 and none["rows"] == []
+    with pytest.raises(ValueError, match="feature q"):
+        scan(data, term="unknown")
+
+
+def test_dimer_negative_and_formula_prediction():
+    data = study()
+    data["features"]["POS/A"]["mz"] = 2 * MASS + 1.007276467
+    assert abs(leader(scan(data, adducts=["[2M+H]+"]))["ppm"]) < 1e-4
+    neg = automatch.match(data, "NEG", dict(adducts=["[M-H]-"], rodents=False))
+    assert leader(neg)["key"] == "NEG/A"
+    out = automatch.predict(data, "NEG", dict(key="NEG/A", adducts=["[M-H]-"]))
+    assert any(r["formula"] == "C8H10N4O2" and r["dbe"] == 6 for r in out["rows"])
+    json.dumps(out, allow_nan=False)
+
+
+def test_rodent_weight_counts_one_source_and_downweights_proxies():
+    """Direct evidence in the stated matrix gets the full configured weight."""
+    from metir import rodent
+
+    record = dict(rodent=rodent.lookup("ATHGHQPFGPMSJY-UHFFFAOYSA-N"))
+    assert len(record["rodent"]) == 3
+
+    def credit(species, matrix):
+        opts = automatch._options(dict(species=species, matrix=matrix))
+        return automatch._context(record, opts)[1]["strength"]
+
+    assert credit("Mouse", "plasma") == 1
+    assert credit("Rat", "serum") == 1
+    assert credit("Human", "plasma") == 0.5
+    # In rat plasma the direct serum hit outweighs an indirect plasma proxy.
+    assert credit("Rat", "plasma") == 0.75
+    record["rodent"] = [
+        hit for hit in record["rodent"] if hit["mapping"] == "accession_mass"
+    ]
+    assert credit("Rat", "rat plasma") == 0.5
+
+
+def test_accelerated_scoring_and_pooled_evidence_preserve_alternatives():
+    """An empty independent input must not change any ranking or evidence."""
+    data = study()
+    for i in range(215):
+        io.feature(data, "POS", "big" + str(i)).update(mz=205.09715409, rt=2.1)
+    pooled = scan(data, rodents=True)
+    assert any("evidenceOf" in r for r in pooled["rows"])
+    # A linked but unrelated standard turns off fast-path reuse.
+    check = scan(data, rodents=True, standards=STANDARD)
+
+    def records(result):
+        return [r for r in result["rows"] if r["key"].startswith("POS/big")]
+
+    for left, right in zip(records(pooled), records(check), strict=True):
+        for field in ("key", "ref", "adduct", "rank", "score", "reason", "eligible"):
+            assert left[field] == right[field]
+        a = left if "evidence" in left else pooled["rows"][left["evidenceOf"]]
+        b = right if "evidence" in right else check["rows"][right["evidenceOf"]]
+        assert a["key"] == b["key"] == left["key"]
+        assert a["evidence"] == b["evidence"]
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        dict(minScore=10),
+        dict(margin=0),
+        dict(alpha=0),
+        dict(ppm=100),
+        dict(adducts=[]),
+        dict(hmdbWeight=12),
+        dict(ms2="false"),
+    ],
+)
+def test_bad_options_cannot_disable_decision_safeguards(settings):
+    with pytest.raises(ValueError):
+        scan(study(), **settings)
+
+
+def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_path):
+    """Emulate a private Drive file followed by the public publisher stream."""
+    catalog = catalogs.Catalog(tmp_path)
+    monkeypatch.setattr(catalogs, "HMDB_SIZE", len(HMDB))
+    monkeypatch.setattr(catalogs, "HMDB_SHA256", sha256(HMDB).hexdigest())
+    calls = []
+
+    def download(req, timeout):
+        calls.append(req.full_url)
+        if len(calls) == 1:
+            body = BytesIO(b"<html>sign in</html>")
+            body.headers = {"Content-Type": "text/html"}
+        else:
+            body = BytesIO(HMDB)
+            body.headers = {}
+        return body
+
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", download)
+    for _ in range(2):
+        result = scan(study(), catalog, autoDownload=True, gnps=False)
+        assert not result["warnings"] and "hmdb" in result["sources"]
+    assert calls == list(catalogs.HMDB_URLS)
+    old = catalog.status()
+    monkeypatch.setattr(catalogs, "HMDB_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="verify"):
+        catalog.install(dict(source="hmdb", download=True))
+    assert catalog.status() == old
+    failed = scan(
+        study(), catalogs.Catalog(tmp_path / "new"), autoDownload=True, gnps=False
+    )
+    assert (
+        failed["warnings"]
+        and failed["matched"] == 1
+        and "hmdb" not in failed["sources"]
+    )

@@ -257,6 +257,9 @@ def check(page, folder, output, screenshots=None):
     cell = page.query_selector(".sheet-scroll input")
     page.eval_on_selector(".sheet-scroll", "el => el.scrollTop = 500")
     upload('[data-grid="samples"]', "Metadata*.xlsx")
+    # This check intentionally reapplies the same file. The default protects
+    # earlier matches, which is covered independently by check_metadata_keep.
+    page.uncheck("#keep-linked")
     page.wait_for_selector("#join-sheet:enabled")
     modal = page.locator("#modal")
     assert modal.evaluate(

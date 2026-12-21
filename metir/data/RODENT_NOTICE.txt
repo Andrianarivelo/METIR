@@ -1,0 +1,56 @@
+METIR rodent study index
+
+The index contains 899 distinct full InChIKeys with study links. These are
+published or deposited annotations. They cannot establish identity,
+concentration, endogenous origin or detection in the current experiment.
+An absent entry says nothing about a compound's occurrence. Sample-level
+measurements, names and spectra are omitted.
+
+Rat serum, 371 reported keys
+Xiaotian Yang et al., MetaboLights MTBLS13869 (2026).
+https://www.ebi.ac.uk/metabolights/MTBLS13869
+https://ftp.ebi.ac.uk/pub/databases/metabolights/studies/public/MTBLS13869/
+Ten experimental serum samples from a recurrent pelvic pain study, excluding
+three pooled controls. The deposited MSI level 2 annotations are putative.
+The reported full key must agree with the neutral SMILES and formula. The
+reported protonated or deprotonated ion must agree with m/z within 5 ppm.
+
+Rat plasma, 88 indirect links
+Wanchun Wang et al., MetaboLights MTBLS12949 (2025).
+https://www.ebi.ac.uk/metabolights/MTBLS12949
+https://ftp.ebi.ac.uk/pub/databases/metabolights/studies/public/MTBLS12949/
+The 24 plasma samples come from a diet and tea intervention study. The
+authors provided HMDB accessions and m/z. We required one distinct full
+key for that accession in METIR's curated ChEBI 258 subset and no possible
+stereochemistry as assessed by RDKit. The measured m/z had to agree with
+the implied [M+H]+ or [M-H]- within 5 ppm. The assumed ion form and
+structure are indirect. No assignment was made from a compound name.
+
+Mouse plasma, 505 reported keys
+Dinesh K. Barupal et al., Metabolites 9, 101 (2019), Metabolomics Workbench
+ST001154, International Mouse Phenotyping Consortium.
+https://doi.org/10.3390/metabo9050101
+https://pmc-oa-opendata.s3.amazonaws.com/PMC6571919.1/metabolites-09-00101-s001.zip
+We joined the supplement's data dictionary, assay matrix and 220 mouse
+sample identifiers (S13, S14 and S15). We retained target compounds whose
+reported full key agreed with a single neutral SMILES. The assays used
+different annotation methods. A supplied key alone does not resolve the
+isomer in a new study.
+
+Every retained record required positive finite signals in at least three
+biological samples. This is a screen on the submitted values, which may
+include processing or imputation by the original authors.
+
+Both MetaboLights study investigation files specify CC0 1.0 Universal.
+The mouse publication specifies CC0 under Data Set License.
+https://creativecommons.org/publicdomain/zero/1.0/
+The rat plasma cross-references derive from ChEBI release 258, EMBL-EBI,
+ChEBI curation team and contributors, licensed under CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+See NOTICE.txt for the ChEBI source and transformations. No endorsement
+by any study or database is implied.
+
+Reproduce the index with python tools/build_rodent.py using RDKit 2026.09.3.
+The builder pins source checksums and only downloads public tables and the
+mouse supplement. For an offline build, use --from-dir with a directory
+containing the two MTBLS folders (s_ and m_ files) and the original ZIP.

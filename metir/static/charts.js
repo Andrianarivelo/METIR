@@ -151,20 +151,27 @@ function cloud(data, selected, type, w, h) {
     `transform="rotate(-90 16 ${(T + B) / 2})"`,
   );
   let sel = "";
+  const pinned = [],
+    reserved = [];
   const max = Math.max(...points.map(importance), 1e-12);
   for (const f of points) {
     const u = x(xx(f)),
       v = y(yy(f)),
       is = f.key === selected;
-    const c = compound(f) ? colors[0] : family(f) ? colors[1] : "#7290b7";
+    const named = f.reference || compound(f);
+    const c = named ? colors[0] : family(f) ? colors[1] : "#7290b7";
     const r = 3 + 5 * Math.sqrt(importance(f) / max);
-    const desc = `#${f.id} · ${display(f)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt)} min`;
-    let mark = `<g data-key="${esc(f.key)}"><title>${esc(desc)}</title>${circle(u, v, r, c, `fill-opacity="${is ? 1 : compound(f) ? 0.92 : 0.76}" stroke="${c}" stroke-width="0.8"`)}</g>`;
+    const desc = `${featureLegend(f)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt)} min`;
+    let mark = `<g data-key="${esc(f.key)}"><title>${esc(desc)}</title>${circle(u, v, r, c, `fill-opacity="${is ? 1 : named ? 0.92 : 0.76}" stroke="${c}" stroke-width="0.8"`)}</g>`;
     if (is) {
-      let dx = u > R - 162 ? -1 : 1,
+      const fit = fitFeatureText(f, 23, 12, Math.max(R - u, u - L) - 42);
+      const t = fit.text,
+        tw = fit.width + 24;
+      const dx = u > R - tw - 18 ? -1 : 1,
         dy = v < T + 46 ? 1 : -1;
-      const t = crop(display(f) === "Unassigned" ? "#" + f.id : display(f), 23);
-      let tw = t.length * 7 + 24;
+      const start = u + 18 * dx - (dx < 0 ? tw : 0);
+      reserved.push([start, v + 24 * dy - 13, start + tw, v + 24 * dy + 13]);
+      reserved.push([u - r - 7, v - r - 7, u + r + 7, v + r + 7]);
       sel =
         line(u, v, u, B, c, 'stroke-dasharray="3 4" opacity=".55"') +
         line(L, v, u, v, c, 'stroke-dasharray="3 4" opacity=".55"') +
@@ -172,16 +179,20 @@ function cloud(data, selected, type, w, h) {
         circle(u, v, r + 4, "none", `stroke="${white}" stroke-width="1.5"`) +
         mark +
         `<g pointer-events="none">${line(u + 8 * dx, v + 8 * dy, u + 20 * dx, v + 20 * dy, c)}<rect x="${u + 18 * dx - (dx < 0 ? tw : 0)}" y="${v + 24 * dy - 13}" width="${tw}" height="26" rx="6" fill="#16293a" stroke="${c}"/>${label(u + (18 + tw / 2) * dx, v + 24 * dy + 4, t, "middle", white, 12)}</g>`;
-    } else body += mark;
+    } else {
+      body += mark;
+      if (f.reference?.name || f.matchPreview?.name)
+        pinned.push({ f, x: u, y: v, priority: importance(f) });
+    }
   }
   return svg(
     w,
     h,
-    body + sel,
+    body + featureCallouts(pinned, L, T, R, B, reserved) + sel,
     load ? "ASCA loading versus m/z" : "Feature map by retention time and m/z",
     points.map((f) => ({
       feature: f.key,
-      name: display(f),
+      name: featureLabel(f),
       family: family(f),
       mz: f.mz,
       rt_min: f.rt,
@@ -249,7 +260,7 @@ function strips(vals, groups, width, height, desc, ids, feature) {
     width,
     height,
     body,
-    desc,
+    feature ? featureLegend(p.features[feature]) + " · " + desc : desc,
     vals.map((value, i) => ({
       sample: ids?.[i],
       group: groups[i],
@@ -330,7 +341,9 @@ function scatterStats(result, volcano) {
     (L + R) / 2,
     H - 12,
     volcano
-        ? (result.method ? "Adjusted Δ log₂(1 + area)  ·  " : "Δ mean log₂(1 + area)  ·  ") +
+      ? (result.method
+          ? "Adjusted Δ log₂(1 + area)  ·  "
+          : "Δ mean log₂(1 + area)  ·  ") +
           result.contrasts[1] +
           " − " +
           result.contrasts[0]
@@ -352,8 +365,17 @@ function scatterStats(result, volcano) {
     body +=
       line(L, y(1.30103), R, y(1.30103), colors[3], 'stroke-dasharray="5 6"') +
       label(R, y(1.30103) - 7, "q = 0.05", "end", colors[3]);
-  for (const [a, b, id, c] of data)
-    body += `<g ${volcano ? 'data-key="' + esc(id) + '"' : ""}><title>${esc(id)} · ${fmt(a, 3)} / ${fmt(b, 3)}</title>${circle(x(a), y(b), volcano ? 4.8 : 6.4, c, 'opacity=".87" stroke="#111a24" stroke-width="1"')}</g>`;
+  const pinned = [];
+  for (const [a, b, id, c] of data) {
+    const f = volcano && p.features[id];
+    if (f?.reference?.name || f?.matchPreview?.name)
+      pinned.push({ f, x: x(a), y: y(b), priority: b });
+    body += `<g ${volcano ? 'data-key="' + esc(id) + '"' : ""}><title>${esc(f ? featureLegend(f) : id)} · ${fmt(a, 3)} / ${fmt(b, 3)}</title>${circle(x(a), y(b), volcano ? 4.8 : 6.4, c, 'opacity=".87" stroke="#111a24" stroke-width="1"')}</g>`;
+  }
+  if (volcano)
+    body += featureCallouts(pinned, L, T, R, B, [
+      [R - 70, y(1.30103) - 22, R, y(1.30103)],
+    ]);
   return svg(
     W,
     H,
@@ -414,10 +436,12 @@ function heatmap(result) {
   });
   result.heat.forEach(({ key, values }, i) => {
     const f = p.features[key],
+      legend = esc(featureLegend(f)),
       y = T + i * 21;
-    body += `<g data-key="${esc(key)}">${label(L - 10, y + 14, crop((compound(f) ? display(f) + "  " : "") + "#" + f.id, 25), "end", ink, 12)}`;
+    const fit = fitFeatureText(f, 25, 12, L - 15, true);
+    body += `<g data-key="${esc(key)}"><title>${legend}</title>${label(L - 10, y + 14, fit.text, "end", ink, 12)}`;
     ids.forEach((j, k) => {
-      body += `<rect data-z="${values[j]}" x="${L + step * k}" y="${y}" width="${step * 0.97}" height="20" fill="${values[j] < 0 ? colors[1] : colors[0]}" opacity="${Math.min(0.98, 0.08 + Math.abs(values[j]) * 0.4)}"><title>${esc(result.ids[j])} · z ${fmt(values[j])}</title></rect>`;
+      body += `<rect data-z="${values[j]}" x="${L + step * k}" y="${y}" width="${step * 0.97}" height="20" fill="${values[j] < 0 ? colors[1] : colors[0]}" opacity="${Math.min(0.98, 0.08 + Math.abs(values[j]) * 0.4)}"><title>${legend} · ${esc(result.ids[j])} · z ${fmt(values[j])}</title></rect>`;
     });
     body += "</g>";
   });

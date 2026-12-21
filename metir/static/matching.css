@@ -1,0 +1,330 @@
+/* Local identification. Keep review and acquisition controls usable with
+   the help dock visible, independent of how wide the desktop is. */
+.am-asca,
+.am-status,
+.am-start {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 15px 18px;
+  margin: 0 0 16px;
+}
+.am-status {
+  font-size: 13px;
+  color: var(--sub);
+  gap: 10px 20px;
+}
+.am-status strong,
+.am-steps strong,
+#am-sources,
+.am-verdict strong {
+  color: var(--mint);
+}
+.am-asca .space {
+  flex-basis: 210px;
+}
+.am-asca .small {
+  margin-top: 4px;
+}
+.am-q {
+  display: block;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 400;
+}
+.am-q.mint {
+  color: var(--mint);
+}
+.am-driver-filters {
+  padding: 10px 12px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.am-driver-filters button {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.am-driver-filters [aria-pressed="true"] {
+  color: var(--mint);
+  background: #17383b;
+  border-color: #235b58;
+}
+.am-start {
+  padding: 24px;
+  background: linear-gradient(115deg, #11252e, var(--panel) 46%);
+}
+.am-start h2 {
+  margin: 8px 0;
+}
+.am-start p {
+  max-width: 76ch;
+  color: var(--sub);
+}
+.am-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+.am-steps > div {
+  border-top: 1px solid var(--hi);
+  padding-top: 14px;
+}
+.am-steps p {
+  font-size: 13px;
+  margin: 8px 0;
+}
+.am-attached {
+  padding: 0 6px 12px;
+  overflow-wrap: anywhere;
+}
+.am-results {
+  container-type: inline-size;
+}
+.am-filter,
+.am-foot {
+  padding: 12px 16px;
+}
+.am-filter input {
+  flex-basis: 180px;
+}
+.am-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.3fr);
+  border-block: 1px solid var(--line);
+}
+#am-list,
+#am-detail {
+  max-height: clamp(440px, 65vh, 840px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #30415a transparent;
+  overscroll-behavior: contain;
+}
+#am-list {
+  border-right: 1px solid var(--line);
+  background: #0e1724;
+}
+#am-list button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 13px 15px;
+  background: none;
+  color: var(--txt);
+}
+#am-list button[aria-pressed="true"] {
+  background: #18333d;
+  box-shadow: inset 3px 0 var(--mint);
+}
+#am-list button:hover {
+  background: #1b3042;
+}
+#am-list span {
+  min-width: 0;
+  flex: 1;
+}
+#am-list strong,
+#am-list small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#am-list small {
+  color: var(--sub);
+  font-size: 12px;
+  margin-top: 3px;
+}
+#am-list b {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+#am-detail {
+  padding: 18px 22px;
+  overflow-wrap: anywhere;
+}
+.am-choice {
+  margin: 12px 0;
+}
+#am-alt {
+  width: 100%;
+  max-width: 100%;
+}
+.am-molecule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.am-molecule > div {
+  flex: 1 1 152px;
+  min-width: 0;
+}
+.am-molecule h2 {
+  font-size: 19px;
+  margin: 0 0 6px;
+}
+.am-molecule .links {
+  border: none;
+  margin-top: 6px;
+  gap: 6px 12px;
+  padding: 0;
+}
+#am-draw {
+  width: clamp(140px, 34%, 230px);
+  height: 142px;
+  object-fit: contain;
+}
+.am-actions {
+  margin-top: 14px;
+}
+.am-verdict {
+  background: #1a293c;
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+.am-verdict strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.am-check {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 12px;
+}
+.am-check .row {
+  margin-bottom: 3px;
+}
+.am-check strong,
+.am-check b {
+  color: var(--txt);
+  font-size: 13px;
+}
+.am-check[data-state="support"] b {
+  color: var(--mint);
+}
+.am-check[data-state="conflict"] b,
+.am-check[data-state="conflict"] span {
+  color: #ffbca8;
+}
+.am-info {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--sub);
+}
+#modal:has(#am-config) {
+  max-width: min(94vw, 940px);
+  width: 940px;
+}
+#am-config fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+#am-config h3 {
+  margin: 20px 0 8px;
+}
+.am-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 12px;
+}
+.am-fields label {
+  min-width: 0;
+  margin: 0;
+}
+.am-fields :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+#am-config .am-tick {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--txt);
+  font-size: 13px;
+}
+.am-tick input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--mint);
+}
+.am-options {
+  margin: 12px 0;
+  gap: 10px 20px;
+}
+.am-fields [type="range"] {
+  display: block;
+  accent-color: var(--mint);
+  margin: 3px 0 0;
+  height: 18px;
+  padding: 0;
+  cursor: pointer;
+}
+.am-source {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.am-source .space {
+  flex-basis: 220px;
+}
+.am-source input[type="file"] {
+  max-width: 100%;
+}
+.am-source [hidden] {
+  display: none;
+}
+.am-group {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+.am-group summary {
+  cursor: pointer;
+  color: #79bcff;
+  font-weight: 600;
+}
+#am-config .small {
+  margin: 5px 0;
+  line-height: 1.55;
+}
+.am-save {
+  margin-top: 12px;
+  padding: 12px 0 2px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: -1px;
+}
+@container (max-width:640px) {
+  .am-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #am-list {
+    max-height: 190px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #am-detail {
+    max-height: none;
+    padding: 14px;
+  }
+}

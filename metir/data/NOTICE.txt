@@ -10,5 +10,8 @@ https://creativecommons.org/licenses/by/4.0/
 METIR filters the OBO file to selected 3-star neutral records. It shortens
 alias, parent and role lists, verifies structures with RDKit, regenerates
 SMILES and monoisotopic masses, and indexes the results by mass.
+The accompanying chebi_hmdb.json.gz retains the explicit HMDB accession
+cross-references from those ChEBI records. It contains no HMDB downloads
+or biofluid measurements. A link alone does not establish a structure match.
 Source digest, selection criteria and transformation code are published
 in tools/build_chebi.py. No endorsement by ChEBI or EMBL-EBI is implied.

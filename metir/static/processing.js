@@ -110,8 +110,8 @@ function procStatus() {
   let msg = [
     cfg.standard
       ? standard?.aligned
-        ? "Standard #" +
-          cfg.standard +
+        ? "Standard " +
+          featureLegend(standard, 36) +
           " · m/z " +
           fmt(standard.mz, 5) +
           " · " +
@@ -365,7 +365,7 @@ function procOverview(r) {
     ${card("QC PCA", `<div class="pad"><p>${s.referenceQCs} reference QCs · ${s.dilutionQCs} injections in complete dilution series.</p><p>Compare raw, normalized, corrected and filtered QC scores side by side.</p>${btn("go-pca", "pca", "Inspect QC PCA")}</div>`)}
   </div>`;
 }
-function tracePlot(r, values, title, curve = [], domain = null) {
+function tracePlot(r, values, title, feature, curve = [], domain = null) {
   const v = values.filter(Number.isFinite);
   if (!v.length)
     return empty("No observations", "This feature has no measured area.");
@@ -410,6 +410,7 @@ function tracePlot(r, values, title, curve = [], domain = null) {
       Number.isFinite(value)
         ? [
             {
+              feature,
               sample: r.samples[i],
               series: r.reference[i]
                 ? "Reference QC"
@@ -422,7 +423,7 @@ function tracePlot(r, values, title, curve = [], domain = null) {
           ]
         : [],
     ),
-    ...curve.map(([x, value]) => ({ series: "Curve", x, value })),
+    ...curve.map(([x, value]) => ({ feature, series: "Curve", x, value })),
   ]);
 }
 function procStandard(r) {
@@ -431,8 +432,9 @@ function procStandard(r) {
       "No internal standard selected",
       "Enter a verified row ID to evaluate its stability and divide each injection by its own standard area.",
     );
+  const standard = featureAt(r.settings.standard);
   return `<div class="proc-plots">
-    ${card("Standard signal", `<div class="plot-pad">${tracePlot(r, r.scale, "Peak area · standard #" + r.settings.standard)}</div>`)}
+    ${card("Standard signal", `<div class="plot-pad">${tracePlot(r, r.scale, "Peak area · standard " + featureLegend(standard, 35), standard.key)}</div>`)}
     ${card("By sample group", rtable(["Group", "N", "Mean", "Median", "RSD (%)"], r.standard.map((m) => rrow([esc(m.group), m.n, fmt(m.mean), fmt(m.median), fmt(m.rsd)])).join("")))}
     </div>`;
 }
@@ -458,7 +460,7 @@ function dilutionPlot(r, m) {
     label(
       20,
       25,
-      "#" + m.id + " · raw area vs concentration",
+      featureLabel(featureAt(m.id), 13) + " · raw area vs concentration",
       "start",
       ink,
       14,
@@ -487,9 +489,9 @@ function dilutionPlot(r, m) {
         540,
         277,
         plot,
-        "Dilution " + m.id,
+        "Dilution " + featureLegend(featureAt(m.id)),
         points.map(([concentration, area, sample]) => ({
-          feature: m.id,
+          feature: featureAt(m.id).key,
           sample,
           concentration,
           area,
@@ -507,20 +509,21 @@ function procDrift(r) {
     after = r.matrix[m.id],
     knots = r.curves[m.id] || [];
   const top = Math.max(...before, ...after, ...knots.map((v) => v[1]));
+  const target = featureAt(m.id);
   return `<div class="row wrap proc-outline"><span>Feature ID</span><input id="drift-id" list="drift-list" value="${esc(m.id)}">
-    <datalist id="drift-list">${r.metrics.map((row) => `<option value="${esc(row.id)}">`).join("")}</datalist>
+    <datalist id="drift-list">${r.metrics.map((row) => `<option value="${esc(row.id)}">${esc(featureLabel(featureAt(row.id), 40))}</option>`).join("")}</datalist>
     <span class="tag ${m.retained ? "" : "warn"}">${esc(m.retained ? "Retained" : m.reasons.join(", "))}</span>
     <span>${esc(m.correction)} · RSD ${val(m.rsdBefore)} → ${val(m.rsd)} · r ${fmt(m.pearson, 3)}</span>
     <b class="space"></b>${featureButton(m.id)}</div>
     <div class="proc-plots">
-    ${card("Before correction", `<div class="plot-pad">${tracePlot(r, before, "#" + m.id + " · " + (r.settings.standard ? "area / standard" : "area") + " · LOWESS knots in gold", knots, top)}</div>`)}
-    ${card("After correction", `<div class="plot-pad">${tracePlot(r, after, "#" + m.id + " · corrected signal", [], top)}</div>`)}
+    ${card("Before correction", `<div class="plot-pad">${tracePlot(r, before, featureLabel(target, 18) + " · " + (r.settings.standard ? "area / standard" : "area") + " · LOWESS knots in gold", target.key, knots, top)}</div>`)}
+    ${card("After correction", `<div class="plot-pad">${tracePlot(r, after, featureLegend(target, 35) + " · corrected signal", target.key, [], top)}</div>`)}
     ${dilutionPlot(r, m)}
     </div>
     <p>Correction factors ${fmt(m.minFactor, 3)} to ${fmt(m.maxFactor, 3)} · positive reference QCs ${m.detected} · RSD* ${val(m.rsdStar)}. ${m.poorEdge ? "Review weak coverage at the edges." : ""}</p>`;
 }
 function procAudit() {
-  return `<div class="row wrap proc-outline"><input id="audit-search" placeholder="ID or reason" value="${esc(procView.query)}">${sel("audit-scope", ["All", "Retained", "Excluded", "Weak edges"], procView.filter)}
+  return `<div class="row wrap proc-outline"><input id="audit-search" placeholder="ID, name or reason" value="${esc(procView.query)}">${sel("audit-scope", ["All", "Retained", "Excluded", "Weak edges"], procView.filter)}
     <span class="small" id="audit-count"></span><b class="space"></b>
     <button id="audit-prev">Previous</button><button id="audit-next">Next</button><button data-matrix="audit">Audit CSV</button></div><div id="audit-table"></div>`;
 }
@@ -534,7 +537,7 @@ function setupAudit(r) {
             : procView.filter === "Excluded"
               ? !m.retained
               : m.poorEdge)) &&
-        [m.id, m.correction, ...m.reasons]
+        [m.id, featureLabel(featureAt(m.id)), m.correction, ...m.reasons]
           .join(" ")
           .toLowerCase()
           .includes(procView.query.toLowerCase()),
@@ -620,13 +623,20 @@ function procExport(r, key) {
       ),
     ]);
   };
-  if (key === "audit") return records("feature-audit", r.metrics);
+  if (key === "audit")
+    return records(
+      "feature-audit",
+      r.metrics.map((m) => ({
+        ...m,
+        ...featureAssignment(featureAt(m.id)),
+      })),
+    );
   if (key === "standard") return records("standard", r.standard);
   if (key === "curves")
     return csv("LOWESS", [
-      ["ID", "injection_order", "predicted"],
+      ["ID", "injection_order", "predicted", "feature_name"],
       ...Object.entries(r.curves).flatMap(([id, knots]) =>
-        knots.map((a) => [id, ...a]),
+        knots.map((a) => [id, ...a, featureLabel(featureAt(id))]),
       ),
     ]);
   if (key === "settings")

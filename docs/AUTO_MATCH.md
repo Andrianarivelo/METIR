@@ -1,0 +1,71 @@
+# Auto-match in METIR
+
+Use **Search → Auto-match** for the measured ions in the active polarity. For a fitted study use **ASCA+ → Match significant** to search only the discoveries for the selected effect. The app preserves row IDs, measurements, imported rankings and fitted models. Each run replaces the current review table for that polarity. Desktop project history keeps earlier revisions. A portable project holds the latest review table and the per-feature assignments.
+
+## First use
+
+On the first run in a real desktop project, METIR downloads missing enabled libraries. Open **Settings** to turn this off before running, or select only the sources you want. The demo and hosted preview skip automatic downloads. Matching and indexing in the desktop app send no study data to database providers. Online lookups and external links are separate, explicit actions.
+
+| Source | What METIR uses |
+| --- | --- |
+| [ChEBI](https://www.ebi.ac.uk/chebi/) | Bundled release 258, 33,352 curated neutral records. The [attribution](../metir/data/NOTICE.txt) covers the structure subset and 4,505 accession links to HMDB. |
+| [GNPS](https://library.gnps2.org/libraries) | A local index of GNPS-LIBRARY, about 320 MiB to download. You can also import an annotated reference MGF. METIR only scores a spectrum when the measured ion is explicitly linked and the precursor and ion form are compatible. |
+| [HMDB 5.0](https://hmdb.ca/downloads) | All Metabolites ZIP, about 910 MiB, from a Drive mirror with the publisher as fallback. The installer checks the exact file length and SHA-256 before indexing. Commercial use requires permission under [HMDB terms](https://hmdb.ca/about). Credit Wishart et al., [HMDB 5.0](https://doi.org/10.1093/nar/gkab1062), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The local index retains selected fields and checks structure consistency. |
+| [Rat serum](https://www.ebi.ac.uk/metabolights/MTBLS13869) and [rat plasma](https://www.ebi.ac.uk/metabolights/MTBLS12949) | 371 serum annotations with a reported full structure key. The 88 plasma links are indirect, using a unique ChEBI cross-reference, compatible ion mass and stereochemistry filter. |
+| [Mouse plasma](https://doi.org/10.3390/metabo9050101) | 505 annotations with a reported full key from Metabolomics Workbench ST001154. The three rodent datasets together cover 899 distinct keys. See [methods and attribution](../metir/data/RODENT_NOTICE.txt) for exclusions and reproduction. |
+
+The full GNPS and HMDB libraries are installed once per desktop under `~/.metir/match-libraries`. Allow several minutes for the first index. A successful replacement updates every study on that desktop for future runs. Cancelling an index preserves its previous version. **Run details** shows library counts, skipped records, checksums and the settings used for the last run. If a mirror requires sign-in, a file changes or the computer is offline, a warning names unavailable sources and matching proceeds with installed evidence. To use a different release, index a local file explicitly. For HMDB choose XML, a ZIP containing one XML, or a CSV/TSV with accession, name, formula, monoisotopic_mass, inchikey, and optional neutral smiles, status and biospecimen_locations. A full key or a verifiable neutral structure is required.
+
+## Set up the experiment
+
+Choose **Settings**, the study species and specimen, for example **Rat** and **plasma**. Select the adducts you expect, then adjust the thresholds or use a preset.
+
+| Preset | Pin score | Minimum lead | Feature BH q | ppm | MS² cosine | Fragments |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Strict | 90 | 15 | 0.01 | 3 | 0.90 | 6 |
+| Balanced (default) | 75 | 10 | 0.05 | 5 | 0.80 | 3 |
+| Exploratory | 65 | 5 | 0.10 | 10 | 0.70 | 3 |
+
+Choose thresholds before examining biological differences. Presets change only the six values above. **Save settings** stores them by polarity. Run again to apply changes. Settings include the blank and QC limits, minimum ion correlation, coelution window, fragment mass tolerance, LC method, standard RT tolerance and independent weights for human and rodent evidence.
+
+1. **Import** SIRIUS candidates and CANOPUS or compatible spectral results by feature ID. For GNPS results map the alignment ID to `feature_id` or `mappingFeatureId` explicitly. Include full InChIKey or neutral SMILES, adduct, cosine or MQScore, matchedPeaks or sharedPeaks, SpectrumID and analogHit when applicable. A scan number can refer to an acquisition rather than the aligned feature.
+2. **Study evidence** accepts measured MGF with FEATURE_ID and PEPMASS, an annotated MSP library, and standards or matrix records in CSV/TSV. A standard needs a full InChIKey, chebi_id or neutral SMILES, rt_min, and authentic=yes for authentic credit. Add method to distinguish gradients. Use database, matrix and evidence for documented detections. Save these files with the project only if appropriate. Limits are 4 MiB for standards and 16 MiB per spectra attachment.
+3. **Run** and filter by name, formula, database accession, full InChIKey or exact `#ID`. Select an alternative to inspect the structure, ion form and per-criterion points. **Evidence CSV** includes all candidates, decisions, original IDs, feature tests and unmatched rows. The desktop uses an overall 128 MiB JSON request budget. Use a smaller scope for very large studies.
+4. **Pin manually**, replace a pin or remove it. Manual decisions survive reruns. After removing a pin, **Allow auto-pin** releases the lock for subsequent runs. Review-only mode preserves existing assignments. Review flags Hold and Exclude block automatic assignment. Changing processing or metadata clears affected automatic results. Matching one scope leaves assignments outside it alone.
+
+## How to read confidence
+
+Scores are review heuristics. They have no calibrated probability or false identification rate. Different structures can share mass, formula, retention time and fragments. Use standards before reporting an identification. See the [Metabolomics Standards Initiative recommendations](https://pmc.ncbi.nlm.nih.gov/articles/PMC3772505/).
+
+| Evidence | Maximum points | Interpretation |
+| --- | ---: | --- |
+| Mass | 22 | Within the allowed window, credit decreases linearly from 22 at zero error to 13.2 at its boundary. |
+| Formula | 6 | Check neutral monoisotopic mass, unsaturation and broad elemental ratios. **Predict formula** is a limited CHNOPS search, independent of naming. |
+| Isotopes and ion partners | 10 + 8 | Compare correlated M+1/M+2 signals with a theoretical envelope. Look for coeluting adducts using peak shape or area profiles. A suspected isotope child blocks auto-pinning. |
+| Sample quality | 4 | Two points per available passing criterion. Default mean sample/blank ≥ 3 and reference QC RSD ≤ 30%. Missing values earn zero. You can require both checks. |
+| SIRIUS and MS² | 14 + 40, capped at 44 together | Use compatible reported ranks and identity agreement. Exact spectral credit requires sufficient cosine and matched fragments. Local scoring uses square-root intensities, one-to-one fragment matching and excludes the precursor. Analog hits do not verify a candidate. |
+| Retention | 25 | Same-method authentic standards get the strongest credit. Unverified RT and a validated local logP trend get at most one quarter of this weight. |
+| Human and rodent references | 4 + 6 by default | A ChEBI-to-HMDB link receives half the HMDB weight, a matching HMDB key three quarters, and an entry with specimen information the full weight. A rodent record receives half across species, three quarters within species, or full weight in the same species and specimen. Indirect rodent links earn half of that amount. Each database family contributes at most once. |
+| Study matrix record | 2 | Requires a documented detection and matching matrix. HMDB credit is counted once. A human record cannot establish a rat measurement. |
+
+Missing or disabled evidence contributes zero. Conflicting formulas, isotope patterns, quality failures and authentic RT conflicts subtract 18, 12, 12 and 18 points respectively and block auto-pinning. The total is clipped to 0–100. METIR compares distinct full-key and ion-form candidates. Automatic assignment requires the score and lead thresholds, plausible formula, no blocking conflicts and either an eligible MS² match or an authentic RT match corroborated by ions, isotopes or a leading full-key SIRIUS result. Unresolved stereoisomers remain in review.
+
+A **?** before a molecule means a provisional leading hypothesis. You can turn these labels off. They never establish a pathway identity. Pins take precedence over imported candidate names, followed by provisional labels and then the original ID. Existing figures captured from notebooks or saved to a figure board are snapshots.
+
+## ASCA+ selection
+
+The whole-profile q value and the contribution bars answer different questions from the feature test. **Match significant** computes a separate partial F for each retained response using the fitted design, covariates, permutation blocks, request count and seed. Reduced-model residuals are permuted using Freedman-Lane. Features with no estimable residual variance are never selected and enter multiplicity correction as p = 1. Benjamini-Hochberg adjustment is within the selected effect. Testing multiple effects adds multiplicity beyond this screen. Permutation tests require exchangeability under the permitted shuffles. Verify the randomization and fit more permutations if p-value resolution is limiting.
+
+For imported results, use explicitly feature-wise `feature_q`, `feature_bh_q`, `feature_qvalue` or a workbook exploratory feature BH column. Verify the source model, scope and correction first. No eligible rows means no database search. The **All**, **Significant** and **Named** filters change the visible contributors without refitting. Feature names update in live views and exports while the identifiers and measurements remain intact.
+
+## Reproduce the checks
+
+```powershell
+python -m pytest tests -q
+python tools/check_automatch.py
+python tools/check_feature_labels.py
+python tools/benchmark_matching.py --project path/to/your.metir --factors group sex --term group
+python tools/benchmark_matching.py --plot-only
+```
+
+The timing script uses local indexes, never downloads sources and reads a copy of the input. The plot step needs Matplotlib. The previous ChEBI-only mass scan provides a retrieval baseline. Its workload differs from ranking all structures or screening an effect.

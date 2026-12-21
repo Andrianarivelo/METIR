@@ -53,7 +53,7 @@ def _ion(f):
     return {
         "id": f["key"],
         "mode": mode,
-        "name": hit.get("name") or f.get("annotation") or "",
+        **pathways._label(f),
         "key": key,
         "code": pathways._crosswalk().get(key) if key and not note else None,
         "mz": mz,
@@ -319,7 +319,7 @@ def _cross(roots, areas, pairs, ppm, rt, shift, wide, minimum, progress):
                     "status": status,
                     "reason": reason,
                     "key": a["key"] if same else "",
-                    "name": a["name"] or b["name"],
+                    "name": pathways._preferred_name((a, b)),
                     "posForm": u,
                     "negForm": v,
                     "mass": mass,
