@@ -1,6 +1,6 @@
 /* Keep inputs stationary while a live metadata check changes height. */
 #modal:has(#model-options) {
-  width: min(940px, 96vw);
+  width: min(1000px, 96vw);
   max-height: 95vh;
   padding: 20px 22px;
 }
@@ -11,7 +11,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 20px;
-  height: min(556px, calc(95vh - 166px));
+  height: min(686px, calc(95vh - 166px));
   min-height: 290px;
 }
 .model-check,
@@ -124,6 +124,49 @@
 }
 .model-numbers strong {
   font-size: 18px;
+}
+.cell-view {
+  margin: 10px 0;
+  font-size: 12px;
+  max-width: 700px;
+}
+.cell-view summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mint);
+  padding: 5px 0;
+}
+.cell-view-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.15fr) 32px minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cell-view-row b {
+  text-align: right;
+}
+.cell-view-row svg {
+  width: 100%;
+  height: 13px;
+  background: var(--elev);
+  fill: var(--mint);
+}
+.cell-view-row line {
+  stroke: var(--mint);
+  stroke-width: 1.15;
+  vector-effect: non-scaling-stroke;
+}
+.cell-view-row.sparse b {
+  color: #ffcb85;
+}
+.cell-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--sub);
 }
 .model-terms,
 .model-footer {

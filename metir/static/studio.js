@@ -969,7 +969,14 @@ function report() {
   const plot = cloud(data, selected, "map", 940, 370);
   save(
     "METIR-" + mode + ".html",
-    `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{font:15px/1.5 system-ui;color:#162338;max-width:980px;margin:40px auto}svg{background:#121c2c;border-radius:12px;margin:8px 0}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}table{width:100%;font-size:13px;border-collapse:collapse}tr{break-inside:avoid}h2{break-after:avoid}</style>
+    `<!doctype html><meta charset="utf-8"><title>${title}</title><style>body{font:15px/1.5 system-ui;color:#162338;max-width:980px;margin:40px auto}svg{background:#121c2c;border-radius:12px;margin:8px 0}td,th{padding:7px;border-bottom:1px solid #ddd;text-align:left}table{width:100%;font-size:13px;border-collapse:collapse}tr{break-inside:avoid}h2{break-after:avoid}
+ .cell-view summary{cursor:pointer;font-weight:600}
+ .cell-view-row{display:grid;grid-template-columns:30% 3em 1fr;gap:12px;align-items:center;font-size:13px;padding:3px 0;border-bottom:1px solid #dae3ec;overflow-wrap:anywhere;break-inside:avoid}
+ .cell-view-row b{text-align:right}.cell-view-row.sparse b{color:#a3481c}
+ .cell-axis{display:flex;justify-content:space-between}
+ .cell-view-row svg{height:14px;width:100%;background:#eef3f6;fill:#146b77;border-radius:0;margin:0}
+ .cell-view-row line{stroke:#146b77;stroke-width:2;vector-effect:non-scaling-stroke}
+ </style>
  <h1>METIR · ${title}</h1><p>${data.length} features · ${esc(term || "All rows")} · Candidate identities require verification.</p>${plot}
  ${pipelineReport()}${insights.report()}
  <h2>ASCA+</h2>${modeling.summaryTable(p.models[mode]) || "No local fit. Imported feature selections alone do not establish significance."}

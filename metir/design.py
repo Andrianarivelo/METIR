@@ -18,6 +18,7 @@ MAX_COVARIATES = 8
 MAX_COLUMNS = 256
 MAX_SAMPLES = 2000
 MAX_LEVELS = 24
+MAX_CELL_ROWS = 48
 WARN_CONDITION = 30.0
 REJECT_CONDITION = 1e8
 WARN_VIF = 10.0
@@ -177,6 +178,39 @@ def _order_check(rows, labels, report):
         report["warnings"].append(
             "A linear order covariate assumes a common slope. Check residual drift."
         )
+    return order.astype(np.int64).tolist()
+
+
+def _cell_view(labels, counts, order):
+    """Keep a bounded, anonymous summary of support for each design cell.
+
+    The inference uses every row. The visual preview prioritizes missing
+    combinations, then small groups. It never expands a large Cartesian
+    product just to find absent combinations.
+    """
+    columns = [sorted(set(values)) for values in labels.values()]
+    missing = []
+    for cell in product(*columns):
+        if cell not in counts:
+            missing.append(cell)
+            if len(missing) == 8:
+                break
+    positions = defaultdict(list)
+    if order:
+        for cell, value in zip(zip(*labels.values()), order):
+            positions[cell].append(value)
+    kept = sorted(counts, key=lambda cell: (counts[cell], cell))[
+        : MAX_CELL_ROWS - len(missing)
+    ]
+    if order:
+        kept.sort(key=lambda cell: min(positions[cell]))
+    return dict(
+        span=[min(order), max(order)] if order else [],
+        rows=[
+            dict(levels=list(cell), n=counts[cell], orders=sorted(positions[cell]))
+            for cell in missing + kept
+        ],
+    )
 
 
 def _strata(rows, report):
@@ -363,7 +397,8 @@ def _construct(metadata, factors, covariates, blocks, depth, report):
     for name, count in sizes.items():
         if not 2 <= count <= MAX_LEVELS:
             raise ValueError(f"Factor {name} needs 2–{MAX_LEVELS} nonempty levels.")
-    _order_check(rows, labels, report)
+    order = _order_check(rows, labels, report)
+    report["cellView"] = _cell_view(labels, counts, order)
     # Enumerate hierarchical terms without allocating interaction products
     # until both the degrees of freedom and the memory ceiling are known.
     definitions = {}

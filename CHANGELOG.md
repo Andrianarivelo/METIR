@@ -1,5 +1,6 @@
 # Unreleased
 
+- Show the samples per factor combination and their injection positions in the ASCA+ design preview and standalone report. Use an opaque backdrop while linking a workbook to avoid painting the grid behind it.
 - Check model rank, cell counts and acquisition order before fitting up to five ASCA+ factors with numeric covariates. Restrict residual permutations by design and export the testable and descriptive terms.
 - Add adjusted two-group estimates with HC3 intervals and optional within-block PCA order diagnostics.
 - Keep the desktop header still while idle, prepare metadata matches before showing the dialog, reuse saved history blocks for unchanged checks and offer a deliberate display restart after a renderer failure.

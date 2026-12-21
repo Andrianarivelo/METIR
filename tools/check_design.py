@@ -69,6 +69,12 @@ def check(page, study, screenshots=None):
     assert page.locator(".model-term .warn").count() == 3
     assert "13 / 13" in page.inner_text("#design-preview")
     capture("design")
+    page.locator("#design-preview .cell-view summary").click()
+    assert page.inner_text("#design-state") == "Review warnings"
+    assert page.locator("#design-preview .cell-view-row svg").count() == 12
+    assert page.locator("#design-preview .cell-view-row line").count() == 99
+    capture("sequence")
+    page.locator("#design-preview .cell-view summary").click()
     # Blocking every treatment cell removes all supported factorial comparisons.
     bounds = page.locator("#modal").bounding_box()
     option("block", "group").check()
@@ -89,7 +95,8 @@ def check(page, study, screenshots=None):
     assert page.evaluate("p.models.POS.filter(m=>m.p===null && m.q===null).length") == 3
     page.select_option("#term", "sex")
     assert "Descriptive only" in page.inner_text("main")
-    page.locator("details.model-output summary").click()
+    page.locator("details.model-output > summary").click()
+    assert page.locator("details.model-output .cell-view-row line").count() == 99
     rows = save_csv(page.locator('[data-act="asca-csv"]'))
     assert len(rows) == 7 and sum(r["p"] == "" for r in rows) == 3
     assert all(r["covariates"] == "injection_order" and r["warnings"] for r in rows)
@@ -119,7 +126,7 @@ def check(page, study, screenshots=None):
     rows = save_csv(page.locator('[data-act="statscsv"]'))
     assert len(rows) == 1333 and rows[0]["method"] == "OLS HC3"
     assert any(r["CI_95_low"] and r["CI_95_high"] for r in rows)
-    page.locator("details.model-output summary").click()
+    page.locator("details.model-output > summary").click()
     capture("confidence")
     click("go-pca")
     page.locator("#pca-form summary").click()
@@ -138,6 +145,19 @@ def check(page, study, screenshots=None):
         click("report")
     html = report.value.path().read_text(encoding="utf-8")
     assert "OLS HC3" in html and "permute within" in html and "Within rho" in html
+    # The standalone export must render its ticks without Studio's CSS bundle.
+    exported = page.context.browser.new_page()
+    try:
+        exported.set_content(html)
+        exported.locator(".cell-view summary").click()
+        ticks = exported.locator(".cell-view-row line")
+        assert ticks.count() == 99
+        assert ticks.first.evaluate("(e) => getComputedStyle(e).stroke !== 'none'")
+        assert (
+            exported.locator(".cell-view-row svg").first.bounding_box()["height"] == 14
+        )
+    finally:
+        exported.close()
     page.reload()
     click("project")
     page.locator("[data-book]").first.click()

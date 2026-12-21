@@ -277,6 +277,12 @@ dialog:has(> .job) {
 dialog:has(#join-sheet) {
   scrollbar-gutter: stable;
 }
+/* The join dialog can cover thousands of sticky, editable cells. An opaque
+   backdrop lets the compositor skip the covered sheet and prevents a stale
+   grid from showing through. The real table keeps its focus and scroll state. */
+dialog:has(#join-sheet)::backdrop {
+  background-color: #0b111c;
+}
 #match-count {
   min-height: 36px;
   overflow-wrap: anywhere;

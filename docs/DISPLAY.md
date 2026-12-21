@@ -11,6 +11,12 @@ python run_metir.py --compositing auto
 python run_metir.py --browser
 ```
 
+The idle header is static. Progress indicators still move during work. The
+metadata link dialog uses an opaque backdrop so that thousands of editable
+cells do not need to be painted beneath it. The match count is ready when the
+dialog opens. Rechecking an unchanged workbook keeps the grid, scroll position
+and saved results in place.
+
 If the WebEngine renderer terminates, the desktop window shows a native
 recovery screen. Choose **Restart the display**, then open the last saved
 revision from **Projects**. Unsaved changes may have been lost. METIR waits

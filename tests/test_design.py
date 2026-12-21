@@ -237,10 +237,27 @@ def test_empty_cells_depend_on_interaction_depth_and_replication():
     assert main["ok"] and main["emptyCells"] == 1 and main["minCell"] == 0
     full = diagnose(subset, ["sex", "group"], depth=2)
     assert not full["ok"] and full["rank"] < full["columns"]
+    # The invalid full model must still identify the actual missing combination.
+    chart = full["cellView"]
+    assert chart["rows"][0] == dict(levels=["M", "B"], n=0, orders=[])
+    observed = [value for row in chart["rows"] for value in row["orders"]]
+    assert sorted(observed) == [int(x["injection_order"]) for x in subset.values()]
+    assert chart["span"] == [min(observed), max(observed)]
     assert "confounded" in full["errors"][0]
     tiny = {str(i): dict(A=str(i % 2)) for i in range(3)}
     report = diagnose(tiny, ["A"])
+    assert report["cellView"]["span"] == []
     assert not report["ok"] and report["residualDf"] == report["singletonCells"] == 1
+
+
+def test_preview_is_bounded_for_large_sparse_factor_crosses():
+    """A rank failure must not try to render millions of empty rows."""
+    names = list("ABCDE")
+    rows = {str(i): dict.fromkeys(names, str(i)) for i in range(24)}
+    report = diagnose(rows, names, depth="full")
+    assert not report["ok"] and report["cells"] == 24**5
+    preview = report["cellView"]["rows"]
+    assert len(preview) == 32 and sum(row["n"] for row in preview) == len(rows)
 
 
 def test_seeded_monte_carlo_and_legacy_signature():

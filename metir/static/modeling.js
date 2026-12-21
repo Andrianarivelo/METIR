@@ -209,7 +209,10 @@ const modeling = (() => {
       const finish = (ok, html, message) => {
         if (!live()) return;
         panel.removeAttribute("aria-busy");
+        const expanded = panel.querySelector(".cell-view")?.open;
         panel.innerHTML = html;
+        if (expanded)
+          panel.querySelector(".cell-view")?.setAttribute("open", "");
         const caution = panel.querySelector(".warn") !== null;
         state.textContent = !ok
           ? "Check settings"
@@ -273,7 +276,11 @@ const modeling = (() => {
         }
       }, 110);
     }
-    root.addEventListener("change", refresh);
+    // The seed already validates on input. Its blur event can otherwise
+    // replace a preview just as the user opens a chart or presses Run.
+    root.addEventListener("change", (e) => {
+      if (e.target.id !== "seed") refresh(e);
+    });
     root.querySelector("#seed")?.addEventListener("input", refresh);
     refresh();
   }
@@ -331,6 +338,48 @@ const modeling = (() => {
     return [...new Set([...(d?.warnings || []), ...(d?.orderWarnings || [])])];
   }
 
+  // Use the server's actual fitted rows, after excluding controls.
+  // A point represents one biological injection. A count bar is used if
+  // injection order is absent or invalid, with no manufactured positions.
+  function cellView(d) {
+    const view = d?.cellView;
+    if (!view?.rows?.length) return "";
+    const [first, last] = view.span;
+    const timeline = last > first;
+    const x = (n) => (1 + (98 * (n - first)) / (last - first)).toFixed(3);
+    const truncated = d.cells > view.rows.length;
+    const detail = (row) => {
+      const { levels, n, orders } = row;
+      const label = levels.map(esc).join(" / ");
+      const graphic = !n
+        ? ""
+        : timeline
+          ? orders
+              .map(
+                (value) =>
+                  `<line x1="${x(value)}" x2="${x(value)}" y1="1" y2="11" />`,
+              )
+              .join("")
+          : `<rect y="3" height="6" width="${(100 * n) / d.maxCell}" rx="1"/>`;
+      const description = !n
+        ? "Empty cell"
+        : timeline
+          ? "Injection numbers " + orders.join(", ")
+          : n + " biological samples";
+      return `<div class="cell-view-row${n < 2 ? " sparse" : ""}">
+        <span>${label}</span><b>${n}</b>
+        <svg viewBox="0 0 100 12" preserveAspectRatio="none" role="img" aria-label="${esc(description)}">
+          <title>${esc(description)}</title>${graphic}
+        </svg></div>`;
+    };
+    return `<details class="cell-view"><summary>${timeline ? "Samples by injection order" : "Sample counts by combination"}</summary>
+      <p>${timeline ? "Each tick marks an injection. Gaps can include quality controls or excluded samples." : "Bar length shows the number of biological samples."}</p>
+      ${truncated ? `<p>Showing ${view.rows.length} of ${d.cells.toLocaleString()} combinations, prioritizing up to eight empty cells and the smallest groups.</p>` : ""}
+      <div class="cell-view-row"><span>${d.factors.map(esc).join(" / ")}</span><b>n</b>
+      <span class="cell-axis"><span>${timeline ? first : 0}</span><span>${timeline ? last : d.maxCell}</span></span></div>
+      ${view.rows.map(detail).join("")}</details>`;
+  }
+
   function diagnostics(d, run) {
     const rank = d.columns ? `${d.rank} / ${d.columns}` : "N/A";
     const metrics = [
@@ -355,6 +404,7 @@ const modeling = (() => {
       caution +
       `<div class="model-numbers">${metrics.map(([key, value]) => `<div><span>${key}</span><strong>${esc(value)}</strong></div>`).join("")}</div>` +
       detail +
+      cellView(d) +
       (d.condition == null
         ? ""
         : `<p>Condition number ${fmt(d.condition, 2)} · highest variance inflation factor ${fmt(d.maxVif, 2)}</p>`) +
@@ -497,7 +547,7 @@ const modeling = (() => {
           `<td>${fmt(m.p, 4)}</td><td>${fmt(m.q, 4)}</td><td>${esc(m.q == null ? m.reason || "Descriptive only" : inference(m))}</td></tr>`,
       )
       .join("");
-    return `${designSummary(first)}<p>Log₂(1 + area) · ${esc(first.scaling)} · BH over testable terms only. Partial shares can overlap.</p>
+    return `${designSummary(first)}${cellView(first.design)}<p>Log₂(1 + area) · ${esc(first.scaling)} · BH over testable terms only. Partial shares can overlap.</p>
       <div class="model-table"><table><thead><tr><th>Effect</th><th>df</th><th>Partial SS / total</th><th>Pseudo-F</th>
       <th>p</th><th>BH q</th><th>Permutation test</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }

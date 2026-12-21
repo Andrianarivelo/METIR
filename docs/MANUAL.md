@@ -147,6 +147,8 @@ ASCA+ separates effects in a multivariate experiment. In a diet-by-sex study, th
 
 **Design check** updates as you edit. Inspect sample counts, rank, residual degrees of freedom, missing combinations and warnings. For example, selecting treatment, sex and phase with all interactions includes the three-way interaction. Adding injection order adjusts for a linear trend. Strong overlap between predictors makes the adjusted effects uncertain. A blocked acquisition can remain confounded even after correction.
 
+Expand **Samples by injection order** to see a tick for each biological injection by factor combination. Separated groups can indicate that time and treatment are difficult to distinguish. Without a usable sequence, **Sample counts by combination** shows counts instead. For large designs the preview displays up to 48 combinations, including up to eight empty cells and the smallest groups. Every eligible sample enters the model.
+
 **Permute within** keeps residuals within each combination of selected fields. Choose these fields from the actual randomization scheme. If labels were randomized within sex and phase, selecting both can test a treatment difference within those combinations. Sex and phase themselves have no variation there. METIR marks unsupported effects as descriptive, leaves their p and q values blank and excludes them from multiple-testing correction. Open **Experimental design and all effects** to download the table.
 
 A term-level test concerns the whole profile. Individual loadings receive no separate test. Permutation blocks alone cannot account for repeated measurements or serial dependence.
