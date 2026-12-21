@@ -1112,3 +1112,46 @@ dialog:has(#injections) .raw-form {
 .sample-state.need {
   color: #f3c969;
 }
+
+/* In-page drop-down list (picker.js) replacing the native <select> popup. */
+.picker-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 10000;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: var(--elev);
+  color: var(--txt);
+  border: 1px solid var(--hi);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  outline: none;
+}
+.picker-item {
+  padding: 6px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.picker-item.selected {
+  color: var(--mint);
+}
+.picker-item.active {
+  background: #24354a;
+}
+.picker-item.disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.picker-group {
+  padding: 7px 10px 3px;
+  color: var(--sub);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

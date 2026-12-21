@@ -76,6 +76,7 @@ def check():
             "index.html",
             "style.css",
             "studio.js",
+            "picker.js",
             "feature_labels.js",
             "matching.js",
             "match_review.js",
