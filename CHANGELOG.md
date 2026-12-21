@@ -4,6 +4,7 @@
 - Add adjusted two-group estimates with HC3 intervals and optional within-block PCA order diagnostics.
 - Keep the desktop header still while idle, prepare metadata matches before showing the dialog, reuse saved history blocks for unchanged checks and offer a deliberate display restart after a renderer failure.
 
+- The sample metadata dialog states what it matches: it lists the study's injection names, shows how many injections each column names, and preselects the column that matches. When nothing matches, it compares both lists and says what to do next, including a study that holds only QC runs or the wrong polarity. `tools/check_metadata_link.py` covers these cases in a browser.
 - Explain every LC-MS processing setting with a **?** bubble: what it does, what raising or lowering it changes and how to choose a starting value. A side panel describes the processing in seven steps and highlights the steps a setting affects. **Reset to defaults** restores every setting and keeps the chosen files. `tools/check_params.py` checks each explanation, the reset and a simulated run in a browser.
 
 # METIR 0.5.0

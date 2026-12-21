@@ -69,6 +69,24 @@ def _code(values):
     return codes[index]
 
 
+def _check_subjects(rows):
+    """Reject known repeated subjects, even in a direct ASCA+ API call.
+
+    An entirely blank optional ID field carries no information. When the
+    investigator has supplied IDs, a partially filled field or duplicate
+    cannot safely be treated as evidence of independent biological units.
+    """
+    for field in ("rat_id", "subject_id", "participant_id"):
+        ids = [row.get(field) for row in rows]
+        if not any(value is not None and str(value).strip() for value in ids):
+            continue
+        if len(set(_values(rows, field))) != len(rows):
+            raise ValueError(
+                f"Repeated {field} values require a repeated-measures model. "
+                "Restricting permutations alone cannot make samples independent."
+            )
+
+
 def _numeric(rows, field):
     """Z-score a continuous nuisance variable, preserving the original units in metadata."""
     values = _values(rows, field)
@@ -299,6 +317,7 @@ def _construct(metadata, factors, covariates, blocks, depth, report):
     report.update(factors=factors, covariates=covariates, blocks=blocks)
     if not n or n > MAX_SAMPLES:
         raise ValueError(f"Use between 1 and {MAX_SAMPLES:,} biological samples.")
+    _check_subjects(rows)
     if not 1 <= len(factors) <= MAX_FACTORS:
         raise ValueError(f"Select one to {MAX_FACTORS} distinct categorical factors.")
     if len(covariates) > MAX_COVARIATES:

@@ -184,6 +184,28 @@ const paramHelp = {
   },
 };
 
+// Sample metadata link dialog (sheet.js). Explanations only, no up/down.
+Object.assign(paramHelp, {
+  joinTab: {
+    title: "Worksheet",
+    what: "The sheet of the workbook that has one row per sample. Other sheets, such as counts, exclusions or a field guide, are not used.",
+    start:
+      "Pick the sheet whose first row holds column names such as Sample_ID, Group or Sex.",
+  },
+  joinKey: {
+    title: "Sample ID or filename",
+    what: "The column whose values name the injections of this study, as listed above. A value matches when it equals the injection name, its file name, or the file name without extension and polarity label (F01_RPPOS.mzML matches F01).",
+    start:
+      "Each option shows how many injections that column names. Choose the column with the most matches. Zero means none of its values appear in this study.",
+  },
+  joinOrder: {
+    title: "Injection order",
+    what: "Optional. A column with the position of each injection in the acquisition sequence (1, 2, 3…). Drift correction and order diagnostics need it.",
+    start:
+      "Leave it empty when the order is in a separate sequence file, and link that file later with Injection order on the Metadata page.",
+  },
+});
+
 // The whole LC-MS processing in seven plain steps, with the settings each uses.
 const lcmsSteps = [
   [
@@ -291,12 +313,14 @@ const paramTip = (() => {
       ? h.opts
           .map(([o, t]) => `<div><b>${esc(o)}</b><span>${esc(t)}</span></div>`)
           .join("")
-      : `<div><b class="up">↑ Higher</b><span>${esc(h.up)}</span></div><div><b class="down">↓ Lower</b><span>${esc(h.down)}</span></div>`;
+      : h.up
+        ? `<div><b class="up">↑ Higher</b><span>${esc(h.up)}</span></div><div><b class="down">↓ Lower</b><span>${esc(h.down)}</span></div>`
+        : "";
     const pop = document.createElement("div");
     pop.className = "tip-pop";
     pop.setAttribute("role", "note");
     pop.innerHTML = `<div class="row"><strong>${esc(h.title)}</strong><b class="space"></b><button type="button" class="ghost tip-close" aria-label="Close">${icon("close", 14)}</button></div>
-      <p>${esc(h.what)}</p><div class="tip-effects">${effects}</div>${h.start ? `<p class="tip-start">${esc(h.start)}</p>` : ""}`;
+      <p>${esc(h.what)}</p>${effects ? `<div class="tip-effects">${effects}</div>` : ""}${h.start ? `<p class="tip-start">${esc(h.start)}</p>` : ""}`;
     (button.closest("dialog") || document.body).append(pop);
     place(pop, button);
     highlight(key);

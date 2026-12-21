@@ -319,6 +319,9 @@ dialog:has(#join-sheet) {
   max-width: 55%;
 }
 .sheet-scroll {
+  /* showModal already makes this region inert. Keep the table's paint
+     boundary stable instead of restyling every cell on each open/close. */
+  contain: paint;
   flex: 1;
   min-height: 160px;
   background: var(--panel);

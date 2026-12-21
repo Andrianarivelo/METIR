@@ -705,12 +705,13 @@ textarea {
 dialog {
   background: var(--panel);
   color: var(--txt);
-  border: 1px solid var(--hi);
+  /* A crisp edge avoids rasterizing a blurred, full-dialog shadow each
+     time a large sheet is covered in the software compositor. */
+  border: 1px solid #425875;
   padding: 24px;
   border-radius: 15px;
   width: 480px;
   max-width: 95vw;
-  box-shadow: 0 15px 80px #0009;
 }
 dialog::backdrop {
   /* Dim the sheet without resampling the entire window for a hover repaint. */
@@ -722,9 +723,6 @@ dialog button {
 /* Avoid continuous background repaints while interacting with a modal. */
 dialog select, dialog input, dialog textarea {
   transition: none;
-}
-body:has(#modal[open]) .sheet-scroll {
-  pointer-events: none;
 }
 dialog .row:first-child {
   margin-bottom: 17px;

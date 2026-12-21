@@ -809,30 +809,75 @@ async function importMetadata(file, kind, quick = false, tab = "") {
   // first would shift the controls as the match counts arrive. Keep bad
   // mappings editable even when an automatically chosen key fails.
   const original = JSON.stringify(p.samples[mode]);
-  const first = await submit(table.key, table.order).catch((error) => ({ error }));
+  const shortTable = table.rows.slice(0, 4);
+  // Ask the server which injections each column names, with the same rule
+  // the join uses. Do the same for the other polarity, to point at a wrong
+  // POS/NEG switch. Both calls are read-only.
+  const other = mode === "POS" ? "NEG" : "POS";
+  const [hint, otherHint] = await Promise.all([
+    api("sheet", { action: "suggest", samples: p.samples[mode], table }),
+    Object.keys(p.samples[other] || {}).length
+      ? api("sheet", { action: "suggest", samples: p.samples[other], table })
+      : null,
+  ]);
+  if (!currentRead()) return;
+  const matches = Object.fromEntries(
+    hint.columns.map((c) => [c.column, c.matched]),
+  );
+  // Start from the column that names the most injections when the usual
+  // header guess (Sample_ID, filename...) names none.
+  const autoKey =
+    !injection && !matches[table.key] && hint.best && hint.best !== table.order
+      ? hint.best
+      : "";
+  const key0 = autoKey || table.key;
+  const first = await submit(key0, table.order).catch((error) => ({ error }));
   if (!currentRead()) return;
   if (original !== JSON.stringify(p.samples[mode]))
     throw Error("The sample sheet changed during import. Select the file again.");
-  // Preserve the single-click legacy CSV import for exact, complete joins.
+  // Only the original header can qualify for legacy one-click CSV import.
+  // A suggested replacement always gets a visible preview first.
   if (
     quick &&
+    !autoKey &&
     !table.tabs.length &&
     !injection &&
-    table.columns.includes("sample")
-  ) {
-    if (!first.error && !first.conflicts.length &&
-        !first.info.extra.length && !first.info.missing.length)
-      return apply(first);
-  }
-  const shortTable = table.rows.slice(0, 4);
+    table.columns.includes("sample") &&
+    !first.error &&
+    !first.conflicts.length &&
+    !first.info.extra.length &&
+    !first.info.missing.length
+  )
+    return apply(first);
+  const studyRows = Object.values(p.samples[mode]);
+  const names = studyRows.map((s) => s.sample_id);
+  const chips = (list, n = 8) =>
+    list
+      .slice(0, n)
+      .map((x) => `<code>${esc(x)}</code>`)
+      .join("") + (list.length > n ? `<span>+${list.length - n} more</span>` : "");
+  const keyOptions = table.columns
+    .map(
+      (k) =>
+        `<option value="${esc(k)}" ${k === key0 ? "selected" : ""}>${esc(k)} · ${matches[k] || 0} of ${names.length} matched</option>`,
+    )
+    .join("");
+  // Labels sit beside the "?" buttons, never around them (see paramhelp.js).
+  const field = (key, id, label, control) =>
+    `<div class="raw-field join-field"><div class="raw-label"><label for="${id}">${label}</label>${tipButton(key)}</div>${control}</div>`;
   overlay(
     injection ? "Link injection order" : "Link sample metadata",
-    `<p>${esc(file.name)} · ${table.rows.length} rows. Match by ID, preserving original injection numbers and source files.</p>
-    <div class="row wrap">
-      ${table.tabs.length ? `<label>Worksheet${sel("worksheet", table.tabs, table.tab)}</label>` : ""}
-      <label>Sample ID or filename${sel("join-key", table.columns, table.key)}</label>
-      <label>Injection order${sel("join-order", ["", ...table.columns], table.order)}</label>
+    `<p>${esc(file.name)} · ${table.rows.length} rows.</p>
+    <div class="join-help">
+      <p><b>What METIR expects.</b> Each row of your table should describe one injection of this study. METIR looks for the values of <b>Sample ID or filename</b> among the injection names below. File extensions and a trailing polarity label such as <i>_RPPOS</i> are ignored. Rows without an injection, and injections without a row (QCs, blanks), are allowed and listed after the check.</p>
+      <div class="join-names"><span>This study · ${esc(mode)} · ${names.length} injection${names.length === 1 ? "" : "s"}</span>${chips(names)}</div>
     </div>
+    <div class="row wrap join-fields">
+      ${table.tabs.length ? field("joinTab", "worksheet", "Worksheet", sel("worksheet", table.tabs, table.tab)) : ""}
+      ${field("joinKey", "join-key", "Sample ID or filename", `<select id="join-key">${keyOptions}</select>`)}
+      ${field("joinOrder", "join-order", "Injection order (optional)", sel("join-order", ["", ...table.columns], table.order))}
+    </div>
+    ${autoKey ? `<p class="small mint" id="auto-key">Selected ${esc(autoKey)} because it names ${matches[autoKey]} of the ${names.length} injections. ${esc(table.key)} names none.</p>` : ""}
     <div class="scroll compact">${rtable(table.columns.map(esc), shortTable.map((r) => rrow(table.columns.map((k) => esc(r[k])))).join(""))}</div>
     <details class="mapping"><summary>Map technical fields or skip columns</summary><div class="field-checks">
     ${table.columns.map((k, i) => `<label>${esc(k)}${sel("map-" + i, ["Automatic", "Skip", "sample_type", "dilution", "dilution_factor", "replicate", "sex", "group", "phase", "rat_id"], "Automatic")}</label>`).join("")}</div></details>
@@ -854,6 +899,8 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       if (!input.disabled && input.value !== "Automatic")
         mapping[k] = input.value === "Skip" ? "" : input.value;
     });
+    // The automatic choice note only applies while that column is selected.
+    $("#auto-key")?.toggleAttribute("hidden", key !== autoKey);
     button.disabled = true;
     if (!initial) note.innerHTML = "<p>Checking sample IDs…</p>";
     $("#err").textContent = "";
@@ -886,11 +933,41 @@ async function importMetadata(file, kind, quick = false, tab = "") {
         $("#replace-cells").onchange = (e) =>
           (button.disabled = !e.target.checked);
     } catch (e) {
-      if (current === revision && button.isConnected && modal.open) {
+      if (current !== revision || !button.isConnected || !modal.open) return;
+      if (!e.message.startsWith("No matching sample IDs")) {
         note.innerHTML = "";
-        fail(e);
+        return fail(e);
       }
+      note.innerHTML = noMatch(key);
     }
+  }
+  // Side-by-side comparison and one concrete next step for a zero match.
+  function noMatch(key) {
+    const column = hint.columns.find((c) => c.column === key);
+    const better = hint.columns
+      .filter((c) => c.matched && c.column !== key)
+      .sort((a, b) => b.matched - a.matched)[0];
+    const elsewhere = otherHint?.columns.find((c) => c.column === key)?.matched;
+    const onlyControls =
+      studyRows.length &&
+      studyRows.every((s) =>
+        ["qc", "blank", "exclude"].includes(
+          String(s.sample_type || "").toLowerCase(),
+        ),
+      );
+    const advice = better
+      ? `Column <b>${esc(better.column)}</b> names ${better.matched} of the ${names.length} injections. Select it under Sample ID or filename.`
+      : elsewhere
+        ? `These values name ${elsewhere} injections in <b>${other}</b>. Close this dialog, switch to ${other} at the top right and import again.`
+        : onlyControls
+          ? `This study only contains QC or blank injections, so there is no sample to describe yet. Open the study that holds these samples (Projects), or process their files first.`
+          : `No column of this sheet names an injection of this study. Check that the file belongs to this study, or rename the IDs so they match the injection names.`;
+    return `<div class="join-miss">
+      <p class="warn"><b>No row matches an injection of this study.</b></p>
+      <div class="join-names"><span>Column ${esc(key)} contains</span>${chips(column?.examples || [], 4)}</div>
+      <div class="join-names"><span>This study (${esc(mode)}) contains</span>${chips(names, 4)}</div>
+      <p>${advice}</p>
+    </div>`;
   }
   if ($("#worksheet"))
     $("#worksheet").onchange = (e) => {

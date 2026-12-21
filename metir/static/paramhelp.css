@@ -240,3 +240,64 @@ button.tip[aria-expanded="true"] {
     position: static;
   }
 }
+/* Sample metadata link dialog: what is matched, and why nothing matched. */
+.join-help {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--elev);
+  border: 1px solid var(--line);
+  color: var(--sub);
+}
+.join-help p {
+  margin: 0 0 8px;
+}
+.join-help b {
+  color: var(--txt);
+}
+.join-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.join-names > span:first-child {
+  color: var(--muted);
+  margin-right: 3px;
+}
+.join-names code {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #0d1622;
+  border: 1px solid var(--line);
+  color: var(--txt);
+  font-size: 12px;
+}
+.join-names > span:not(:first-child) {
+  color: var(--muted);
+}
+.join-fields {
+  gap: 12px;
+  align-items: flex-end;
+}
+.join-field {
+  min-width: 170px;
+}
+.join-field select {
+  max-width: 320px;
+}
+.join-miss {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #5b3b36;
+  background: #2a1a1a;
+}
+.join-miss p {
+  margin: 4px 0;
+}
+.join-miss p:last-child {
+  color: var(--txt);
+}

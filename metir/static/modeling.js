@@ -209,14 +209,14 @@ const modeling = (() => {
       const finish = (ok, html, message) => {
         if (!live()) return;
         panel.removeAttribute("aria-busy");
-        const caution = html.includes('class="warn"');
+        panel.innerHTML = html;
+        const caution = panel.querySelector(".warn") !== null;
         state.textContent = !ok
           ? "Check settings"
           : caution
             ? "Review warnings"
             : "Ready";
         state.className = ok && !caution ? "mint" : "warn";
-        panel.innerHTML = html;
         panel.parentElement.scrollTop = 0;
         note.textContent = message;
         start.disabled = !ok;
@@ -348,7 +348,7 @@ const modeling = (() => {
          <p>Only this pair enters filtering and estimation. The coefficient compares groups at equal covariate values. The model assumes independent samples and additive effects.</p>`;
     const notes = warnings(d);
     const caution = d.orderWarnings?.length
-      ? '<div class="order-caution">Injection order overlaps with the design. Interpret group differences as exploratory.</div>'
+      ? '<div class="order-caution">Some groups occupy separate parts of the injection sequence. Instrument drift could explain part of the difference. Treat group comparisons as exploratory.</div>'
       : "";
     return (
       (d.errors || []).map(message).join("") +

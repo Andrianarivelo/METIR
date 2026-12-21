@@ -209,6 +209,46 @@ def _table(rows, sheet, tabs):
     )
 
 
+def _hits(value, ids, samples):
+    """Project sample keys named by one source value.
+
+    Match the literal sample ID or area/file key first. Only try the stem
+    without extension and polarity label when the literal value finds nothing.
+    """
+    hits = {k for k in (ids.get(value), value if value in samples else None) if k}
+    if not hits and identifier(value) in ids:
+        hits.add(ids[identifier(value)])
+    return hits
+
+
+def suggest(samples, table):
+    """For every column, count the injections of this study that it names.
+
+    Read-only. Lets the dialog show what each column would match before the
+    user picks one, using exactly the rule that merge() applies.
+    """
+    ids = {s["sample_id"]: raw for raw, s in samples.items()}
+    columns = []
+    for name in table["columns"]:
+        values = [row[name] for row in table["rows"] if row[name]]
+        named = set()
+        for value in values:
+            named |= _hits(value, ids, samples)
+        columns.append(
+            dict(
+                column=name,
+                matched=len(named),
+                examples=list(dict.fromkeys(values))[:4],
+            )
+        )
+    best = max(columns, key=lambda c: c["matched"], default=None)
+    return dict(
+        injections=len(samples),
+        columns=columns,
+        best=best["column"] if best and best["matched"] else "",
+    )
+
+
 def merge(samples, sheet, table, name, key, order_field="", mapping=None):
     """Join by explicit sample ID or original filename, without positional matches."""
     if key not in table["columns"] or (
@@ -243,11 +283,7 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
         if not sid or sid in seen:
             raise ValueError(f"Missing or duplicate sample ID '{sid}' in {name}.")
         seen.add(sid)
-        # Match literal identifiers first. Only try the normalized stem when
-        # exact filenames/IDs did not yield an unambiguous counterpart.
-        hits = {k for k in (ids.get(sid), sid if sid in samples else None) if k}
-        if not hits and identifier(sid) in ids:
-            hits.add(ids[identifier(sid)])
+        hits = _hits(sid, ids, samples)
         values = {alias: row[k] for k, alias in fields.items()}
         if "injection_order" in values:
             values["injection_order"] = order(values["injection_order"])
@@ -272,8 +308,12 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
         "injection order in project",
     )
     if not matched:
+        given = ", ".join(row[key] for row in table["rows"][:3])
+        names = ", ".join(list(ids)[:3])
         raise ValueError(
-            "No matching sample IDs. Check the ID field and the current polarity."
+            f"No matching sample IDs. Column {key} holds {given}, while the "
+            f"injections of this study are named {names}. Choose the column "
+            "that holds these names, or check the current polarity."
         )
     missing = [
         s["sample_id"]
@@ -313,6 +353,8 @@ def prepare(data):
     """Preview is isolated from commit. The user can change keys or decline a join."""
     if data["action"] == "initialize":
         return initialize(data["names"], data.get("samples"))
+    if data["action"] == "suggest":
+        return suggest(data["samples"], data["table"])
     if data["action"] == "read":
         return read_table(
             data["name"], base64.b64decode(data["bytes"]), data.get("tab")

@@ -45,6 +45,24 @@ def least_squares(x, y):
     return beta, residual, (residual**2).sum()
 
 
+@pytest.mark.parametrize("field", ["rat_id", "subject_id", "participant_id"])
+def test_blocking_cannot_replace_independent_biological_units(field):
+    """Preview and fit must agree on incomplete and repeated identifiers."""
+    rows = factorial()
+    for row in rows.values():
+        row[field] = ""
+    assert diagnose(rows, ["group"])["ok"]
+    for key, row in rows.items():
+        row[field] = key
+    rows["run2"][field] = ""
+    assert "Missing values" in diagnose(rows, ["group"])["errors"][0]
+    rows["run2"][field] = " run1 "
+    report = diagnose(rows, ["group"], blocks=[field])
+    assert not report["ok"] and "repeated-measures" in report["errors"][0]
+    with pytest.raises(ValueError, match="repeated-measures"):
+        fit(measurements(rows)[0], rows, ["group"], blocks=[field])
+
+
 def test_full_factorial_against_direct_sums_of_squares_and_svd():
     metadata = factorial()
     features, y = measurements(metadata, width=71)
