@@ -158,3 +158,24 @@ def test_job_errors_and_tokens_are_isolated():
         jobs.poll(token)
     with pytest.raises(ValueError, match="POS"):
         perform(dict(bad, mode="bad"), lambda *_: None)
+
+
+def test_suggest_counts_matches_per_column_with_the_merge_rule():
+    """The link dialog must show, before any join, what each column matches."""
+    study = metadata.initialize(["CQ-RPOS-02-A.raw", "F01_RPPOS.mzML"])
+    table = metadata.read_table(
+        "m.csv",
+        b"Sample_ID,RAW_Filename,Group\nF01,F01_RPPOS.mzML,Saline\nF02,,Saline",
+    )
+    hint = metadata.suggest(study["samples"], table)
+    counts = {c["column"]: c["matched"] for c in hint["columns"]}
+    # The stem rule lets F01 match F01_RPPOS.mzML, as merge() would.
+    assert counts == {"Sample_ID": 1, "RAW_Filename": 1, "Group": 0}
+    assert hint["injections"] == 2 and hint["best"] == "Sample_ID"
+    assert hint["columns"][0]["examples"] == ["F01", "F02"]
+    # A study holding only a QC run matches nothing, and the error names both sides.
+    qc_only = metadata.initialize(["CQ-RPOS-02-A.raw"])
+    assert metadata.suggest(qc_only["samples"], table)["best"] == ""
+    with pytest.raises(ValueError, match="CQ-RPOS-02-A") as error:
+        metadata.merge(**deepcopy(qc_only), table=table, name="m", key="Sample_ID")
+    assert "F01, F02" in str(error.value)
