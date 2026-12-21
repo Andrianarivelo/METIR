@@ -388,7 +388,8 @@ const studyFiles = (() => {
     const top = e.target.closest("[data-menu]");
     if (top) {
       const name = top.dataset.menu;
-      return openMenu === name ? closeMenus() : show(name);
+      // A re-render can drop the open popup, so check that it still exists.
+      return openMenu === name && $(".menu-pop") ? closeMenus() : show(name);
     }
     const item = e.target.closest("[data-menu-item]");
     if (item && !item.disabled) {
@@ -429,9 +430,13 @@ const studyFiles = (() => {
         if (k === "s") command = e.shiftKey ? "saveas" : "save";
         else if (k === "o") command = "open";
         else if (k === "n" && !e.shiftKey) command = "new";
-        else if (["=", "+"].includes(e.key)) command = "zoom-in";
-        else if (e.key === "-") command = "zoom-out";
-        else if (e.key === "0") command = "zoom-reset";
+        // Physical keys too, so AZERTY and other layouts work without Shift.
+        else if (["=", "+"].includes(e.key) || ["Equal", "NumpadAdd"].includes(e.code))
+          command = "zoom-in";
+        else if (e.key === "-" || ["Minus", "NumpadSubtract"].includes(e.code))
+          command = "zoom-out";
+        else if (e.key === "0" || ["Digit0", "Numpad0"].includes(e.code))
+          command = "zoom-reset";
       } else if (e.key === "F11") command = "fullscreen";
       else if (e.key === "F1") command = "help";
       else if (e.altKey && !ctrl && ["f", "v"].includes(k)) {

@@ -236,13 +236,18 @@ def create_window(app, url, files=None):
 
     # View > Full screen asks the page for full screen. Show the window full
     # screen natively and restore it when the page leaves full screen.
+    from PySide6.QtCore import Qt
     from PySide6.QtWebEngineCore import QWebEngineSettings
 
     view.settings().setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
 
     def full_screen(request):
         request.accept()
-        win.showFullScreen() if request.toggleOn() else win.showNormal()
+        if request.toggleOn():
+            win.previous_state = win.windowState()  # e.g. maximized
+            win.showFullScreen()
+        else:
+            win.setWindowState(getattr(win, "previous_state", Qt.WindowNoState))
 
     view.page().fullScreenRequested.connect(full_screen)
 
