@@ -443,6 +443,7 @@ def analyse(
     blocks=None,
     depth=None,
     seed=82,
+    missing=None,
 ):
     """Publish a complete ASCA+ fit without replacing imported evidence."""
     feats, samples = analysis_inputs(p, mode)
@@ -457,6 +458,7 @@ def analyse(
         covariates=covariates,
         blocks=blocks,
         depth=depth,
+        missing=missing,
     )
     for f in p["features"].values():
         if f["mode"] != mode:
@@ -479,8 +481,13 @@ def analyse(
         names.add(name)
         result["designTerm"] = original
         result["term"] = name
+        # Features excluded by the missing area policy receive no fitted loading.
+        kept = result.pop("_kept")
         for f, loading, share in zip(
-            feats, result.pop("loadings"), result.pop("contributions")
+            (feats[i] for i in kept),
+            result.pop("loadings"),
+            result.pop("contributions"),
+            strict=True,
         ):
             p["features"][f["key"]]["effects"][name] = dict(
                 source="fit", loading=loading, share=share

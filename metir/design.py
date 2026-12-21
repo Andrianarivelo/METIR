@@ -389,9 +389,18 @@ def _construct(metadata, factors, covariates, blocks, depth, report):
         report["warnings"].append(
             f"{report['emptyCells']} factor combinations are empty. Estimates can depend on model assumptions."
         )
+    # Show the actual labels so the analyst can see which levels are compared.
+    report["levelCounts"] = {
+        key: sorted(Counter(values).items()) for key, values in labels.items()
+    }
     if report["singletonCells"]:
+        single = sorted(" / ".join(cell) for cell, n in counts.items() if n == 1)
+        shown = ", ".join(single[:4]) + (" …" if len(single) > 4 else "")
+        plural = report["singletonCells"] != 1
         report["warnings"].append(
-            f"{report['singletonCells']} factor combinations have only one sample."
+            f"{report['singletonCells']} factor combination{'s' if plural else ''} "
+            f"{'have' if plural else 'has'} only one sample ({shown}). "
+            "Its interaction estimate rests on that single injection."
         )
     groups = _strata(rows, report)
     for name, count in sizes.items():

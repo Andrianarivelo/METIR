@@ -101,13 +101,24 @@ def screen(project, mode, term, alpha, progress=None):
         if (
             list(samples) != fitted["ids"]
             or not features
-            or any(
-                f.get("effects", {}).get(term, {}).get("source") != "fit"
-                or f.get("areas", {}).keys() != samples.keys()
-                for f in features
-            )
+            or any(f.get("areas", {}).keys() != samples.keys() for f in features)
         ):
             raise ValueError("The study has changed. Refit ASCA+ before matching.")
+        # Rebuild the exact response of the fit, including its missing area
+        # policy. Legacy fits stored no policy and contained no missing areas.
+        policy = fitted.get("missing")
+        try:
+            y, kept, filled = stats.response(features, list(samples), policy)
+        except ValueError as exc:
+            raise ValueError(f"{exc} Refit ASCA+ before matching.") from None
+        chosen = set(kept.tolist())
+        if (filled or {}).get("kept", len(kept)) != len(kept) or any(
+            (f.get("effects", {}).get(term, {}).get("source") == "fit")
+            != (i in chosen)
+            for i, f in enumerate(features)
+        ):
+            raise ValueError("The study has changed. Refit ASCA+ before matching.")
+        features = [features[i] for i in kept]
         report, model = design._prepare(
             samples,
             settings["factors"],
@@ -129,15 +140,7 @@ def screen(project, mode, term, alpha, progress=None):
             or len(features) * len(samples) > stats.MAX_RESPONSE_CELLS
         ):
             raise ValueError("Unsupported ASCA+ fit size. Refit this design.")
-        y = np.array(
-            [[f["areas"][s] for s in samples] for f in features], dtype=float
-        ).T
-        if not np.isfinite(y).all() or (y < 0).any():
-            raise ValueError(
-                "Resolve missing or negative measurements before testing features."
-            )
-        y = np.log2(1 + y)
-        y -= y.mean(axis=0)
+        y = y - y.mean(axis=0)
         y[:, y.std(axis=0, ddof=1) <= 1e-12] = 0
         # F ratios are invariant to the optional feature-wise unit scaling.
         ps, qs, valid, count, exact = _feature_tests(
@@ -162,6 +165,7 @@ def screen(project, mode, term, alpha, progress=None):
             seed=fitted["seed"],
             blocks=report["blocks"],
             profileQ=fitted["q"],
+            missing=filled,
         )
     keys = [
         k

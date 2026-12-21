@@ -18,6 +18,88 @@ MAX_OUTPUT_PAIRS = 2_000_000
 MAX_PERMUTATION_WORK = 50_000_000_000
 
 
+# Missing peak areas for ASCA+. "Complete only" keeps features measured in every
+# biological sample. "Replace missing" keeps features missing in at most
+# maxMissing percent of samples and fills each gap with replacement × the
+# feature's smallest positive area. Both rules ignore the design labels, so the
+# filled matrix is identical under every row permutation and the permutation
+# test keeps its exchangeability. A missing peak is never treated as zero.
+MISSING_POLICIES = ("Replace missing", "Complete only")
+MISSING_DEFAULTS = dict(policy="Replace missing", replacement=0.5, maxMissing=50.0)
+
+
+def missing_settings(value):
+    """Validate a missing-area policy. Extra keys from a saved fit are ignored."""
+    cfg = {**MISSING_DEFAULTS, **{k: value[k] for k in MISSING_DEFAULTS if k in value}}
+    numbers = (cfg["replacement"], cfg["maxMissing"])
+    if (
+        cfg["policy"] not in MISSING_POLICIES
+        or any(type(x) not in (int, float) for x in numbers)
+        or not 0 < cfg["replacement"] <= 1
+        or not 0 <= cfg["maxMissing"] <= 90
+    ):
+        raise ValueError(
+            "Missing areas: choose a policy, a replacement fraction in (0, 1] "
+            "and a maximum missing share from 0 to 90%."
+        )
+    return dict(
+        policy=cfg["policy"],
+        replacement=float(cfg["replacement"]),
+        maxMissing=float(cfg["maxMissing"]),
+    )
+
+
+def response(features, ids, missing=None):
+    """Build the samples × features log₂(1 + area) matrix used by ASCA+.
+
+    Returns (y, kept, info). kept indexes the input features that enter the
+    model and info summarizes the missing-area policy. With missing=None
+    (legacy fits and callers) any absent area is rejected, as before.
+    """
+    raw = np.array([[f["areas"][s] for s in ids] for f in features], dtype=float).T
+    if np.isinf(raw).any() or (raw < 0).any():
+        raise ValueError("Peak areas must be nonnegative and finite.")
+    absent = np.isnan(raw)
+    if missing is None:
+        if absent.any():
+            raise ValueError(
+                "Missing areas. Choose a missing area policy before fitting."
+            )
+        np.log2(1 + raw, out=raw)
+        return raw, np.arange(raw.shape[1]), None
+    cfg = missing_settings(missing)
+    count = absent.sum(axis=0)
+    gaps = count > 0
+    if cfg["policy"] == "Complete only":
+        usable = ~gaps
+    else:
+        # Compare counts, not floating shares: 6 of 12 equals exactly 50%.
+        usable = 100 * count <= cfg["maxMissing"] * len(ids)
+        # A feature needs one positive area to define its replacement floor.
+        floor = np.min(raw, where=raw > 0, initial=np.inf, axis=0)
+        usable &= ~gaps | np.isfinite(floor)
+    kept = np.flatnonzero(usable)
+    if not len(kept):
+        raise ValueError(
+            "No features pass the missing area policy. Allow replacement or a higher missing share."
+        )
+    raw = raw[:, kept]
+    replace = np.isnan(raw)
+    if replace.any():
+        np.copyto(raw, cfg["replacement"] * floor[kept], where=replace)
+    np.log2(1 + raw, out=raw)
+    info = dict(
+        **cfg,
+        input=len(features),
+        kept=len(kept),
+        excluded=len(features) - len(kept),
+        withGaps=int(gaps[kept].sum()),
+        replaced=int(replace.sum()),
+        cells=int(raw.size),
+    )
+    return raw, kept, info
+
+
 def _bh(ps):
     q = np.ones(len(ps))
     last = 1.0
@@ -122,8 +204,14 @@ def fit(
     covariates=None,
     blocks=None,
     depth=None,
+    missing=None,
 ):
-    """Fit hierarchical ASCA+ using continuous nuisance terms and optional blocks."""
+    """Fit hierarchical ASCA+ using continuous nuisance terms and optional blocks.
+
+    missing selects the missing-area policy (see missing_settings). Each
+    result carries the policy summary and a private "_kept" index list that
+    maps its loadings back to the input features.
+    """
     if (
         not isinstance(permutations, (int, np.integer))
         or not 19 <= permutations <= 4999
@@ -163,6 +251,11 @@ def fit(
         raise ValueError(" ".join(design["errors"]))
     terms = design["terms"]
     available = design["permutationsAvailable"]
+    if progress:
+        progress(4, "Applying the missing area policy")
+    y, kept, missing_info = response(features, ids, missing)
+    features_count = len(kept)
+    kept_list = kept.tolist()
     draws, exact = draw_count(available, permutations)
     # Account for the actual number of tested terms and compressed responses.
     projected_columns = sum(design["columns"] + t["df"] for t in terms if t["testable"])
@@ -173,14 +266,6 @@ def fit(
         )
     if progress:
         progress(5, "Centering peak areas and fitting the full model")
-    y = np.empty((n, features_count))
-    for j, f in enumerate(features):
-        y[:, j] = [f["areas"][s] for s in ids]
-    if not np.isfinite(y).all() or (y < 0).any():
-        raise ValueError(
-            "Missing or negative areas. Resolve absent values before fitting."
-        )
-    np.log2(1 + y, out=y)
     y -= y.mean(axis=0)
     sd = y.std(axis=0, ddof=1)
     if not (sd > 1e-12).any():
@@ -258,6 +343,8 @@ def fit(
                 exact=bool(exact and info["testable"]),
                 seed=seed,
                 scaling=scaling,
+                missing=missing_info,
+                _kept=kept_list,
                 **_effect_summary(X[:, section], beta[section], residual, total),
             )
         )

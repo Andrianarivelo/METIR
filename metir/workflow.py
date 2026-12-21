@@ -119,6 +119,7 @@ def perform(data, progress):
             options["scaling"],
             progress,
             seed=options.get("seed", 82),
+            missing=options.get("missing"),
             **model_options(options),
         )
     if task == "explore":

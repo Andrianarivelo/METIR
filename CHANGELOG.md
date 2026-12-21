@@ -1,5 +1,6 @@
 # Unreleased
 
+- Fit ASCA+ on matrices with undetected peaks: replace gaps with a fraction of each feature's smallest area up to a chosen missing share, or keep complete features only. The dialog counts kept features and filled cells before the run, and Match significant reuses the saved policy. The design check names every factor level and combination with its sample count.
 - Review every ion with confidence grades, feature q flags, chemical families, enlarged structures and evidence-specific advice. Compare the full run in Overview and export manual choices and alternatives.
 
 - Add one-click [Auto-match](docs/AUTO_MATCH.md) and ASCA+ feature screening, local GNPS and HMDB indexes, rodent study references, editable confidence thresholds, structure review and traceable names across plots and exports.

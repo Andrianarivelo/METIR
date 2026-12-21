@@ -86,6 +86,13 @@ const modeling = (() => {
     const choices = ["199", "999", "1999", "4999"];
     const nPerm = String(old.requestedPermutations ?? old.permutations ?? 999);
     const repeated = "Repeated measurements require a separate model.";
+    const gap = {
+      policy: "Replace missing",
+      replacement: 0.5,
+      maxMissing: 50,
+      ...(run ? old.missing || {} : {}),
+    };
+    const gaps = run ? missingProfile() : null;
     const factorField = field(
       run ? "First factor" : "Compare by",
       sel("factor", keys, factor || keys[0]),
@@ -113,7 +120,11 @@ const modeling = (() => {
           <p>Leave empty for unrestricted permutations. Select only fields justified by the randomization. Residuals stay within each combination of selected levels.</p>
         </div>
         <div class="model-pair">${field("Permutation draws", sel("perms", choices, choices.includes(nPerm) ? nPerm : "999"))}
-          ${field("Random seed", `<input type="number" id="seed" min="0" max="4294967295" step="1" required value="${esc(old.seed ?? 82)}">`)}</div>`;
+          ${field("Random seed", `<input type="number" id="seed" min="0" max="4294967295" step="1" required value="${esc(old.seed ?? 82)}">`)}</div>
+        <div class="model-pair">${field("Missing areas", sel("missing-policy", ["Replace missing", "Complete only"], gap.policy))}
+          ${field("Max missing per feature (%)", `<input type="number" id="missing-max" min="0" max="90" step="any" required value="${esc(gap.maxMissing)}">`)}</div>
+        <div class="model-pair" id="missing-fill">${field("Fill with × feature minimum", `<input type="number" id="missing-fraction" min="0.01" max="1" step="any" required value="${esc(gap.replacement)}">`)}</div>
+        <p id="missing-summary" class="small"></p>`;
 
     const contrast = `${field(
       "Test",
@@ -195,7 +206,12 @@ const modeling = (() => {
           active.includes(input.value) || !!input.closest("[hidden]");
         input.parentElement.hidden = active.includes(input.value);
       }
-      if (run) $("#depth").disabled = active.length < 2;
+      if (run) {
+        $("#depth").disabled = active.length < 2;
+        const fill = $("#missing-policy").value === "Replace missing";
+        $("#missing-fill").hidden = !fill;
+        $("#missing-max").disabled = !fill;
+      }
       const cfg = settings(run);
       const state = $("#design-state"),
         panel = $("#design-preview");
@@ -229,6 +245,22 @@ const modeling = (() => {
         try {
           if (run && !$("#seed").validity.valid)
             throw Error("Enter an integer seed from 0 to 4,294,967,295.");
+          if (run) {
+            const replace = cfg.missing.policy === "Replace missing";
+            if (
+              replace &&
+              (!$("#missing-fraction").validity.valid ||
+                !$("#missing-max").validity.valid)
+            )
+              throw Error(
+                "Use a fill fraction from 0.01 to 1 and a missing share from 0 to 90%.",
+              );
+            $("#missing-summary").textContent = missingText(gaps, cfg.missing);
+            if (!missingKept(gaps, cfg.missing))
+              throw Error(
+                "No feature passes this missing area policy. Allow replacement or a higher missing share.",
+              );
+          }
           if (!run && cfg.method === "welch") {
             const counts = cfg.contrasts.map(
               (name) => rows.filter((s) => s[cfg.factor] === name).length,
@@ -282,7 +314,77 @@ const modeling = (() => {
       if (e.target.id !== "seed") refresh(e);
     });
     root.querySelector("#seed")?.addEventListener("input", refresh);
+    for (const id of ["#missing-fraction", "#missing-max"])
+      root.querySelector(id)?.addEventListener("input", refresh);
     refresh();
+  }
+
+  // Count absent areas per feature over the biological samples that enter
+  // the fit. Mirrors stats.response on the server, which remains authoritative.
+  function missingProfile() {
+    const names = Object.entries(p.samples[mode])
+      .filter(([, row]) => isBiological(row))
+      .map(([name]) => name);
+    const result = activeData();
+    const index = new Map((result?.samples || []).map((s, i) => [s, i]));
+    const rows = result
+      ? result.metrics
+          .filter((r) => r.retained)
+          .map((r) => names.map((s) => result.matrix[r.id][index.get(s)]))
+      : aligned().map((f) => names.map((s) => f.areas[s]));
+    const counts = new Uint16Array(rows.length);
+    const positive = new Uint8Array(rows.length);
+    rows.forEach((values, i) => {
+      for (const v of values) {
+        if (v == null || Number.isNaN(v)) counts[i]++;
+        else if (v > 0) positive[i] = 1;
+      }
+    });
+    return { n: names.length, counts, positive };
+  }
+
+  // Return [kept features, filled cells, features with gaps among kept].
+  function missingKept(g, m, detail = false) {
+    let kept = 0,
+      cells = 0,
+      gapped = 0;
+    const replace = m.policy === "Replace missing";
+    for (let i = 0; i < g.counts.length; i++) {
+      const c = g.counts[i];
+      const ok = replace
+        ? 100 * c <= m.maxMissing * g.n && (!c || g.positive[i])
+        : !c;
+      if (!ok) continue;
+      kept++;
+      cells += c;
+      gapped += c > 0;
+    }
+    return detail ? [kept, cells, gapped] : kept;
+  }
+
+  function missingText(g, m) {
+    const total = g.counts.length;
+    const withGaps = g.counts.reduce((a, c) => a + (c > 0), 0);
+    const [kept, cells, gapped] = missingKept(g, m, true);
+    const n = (x) => x.toLocaleString();
+    const head = `${n(withGaps)} of ${n(total)} features miss at least one of ${g.n} samples.`;
+    if (m.policy === "Complete only")
+      return `${head} Complete only keeps ${n(kept)} features and drops ${n(total - kept)}.`;
+    return (
+      `${head} Keeps ${n(kept)}, fills ${n(cells)} cells in ${n(gapped)} features with ` +
+      `${m.replacement} × their smallest area and drops ${n(total - kept)}. ` +
+      "Filling ignores group labels, so permutations stay valid. Absence in a whole group becomes a large effect: check those features."
+    );
+  }
+
+  // Human-readable record of the saved policy for summaries and exports.
+  function missingDescription(m) {
+    const g = m.missing;
+    if (!g) return "complete areas";
+    const n = (x) => x.toLocaleString();
+    return g.policy === "Complete only"
+      ? `complete features only · ${n(g.kept)} of ${n(g.input)} kept`
+      : `missing filled with ${g.replacement} × feature minimum (≤ ${g.maxMissing}% missing) · ${n(g.kept)} of ${n(g.input)} kept · ${n(g.replaced)} cells in ${n(g.withGaps)} features filled`;
   }
 
   function setGroups(pair = []) {
@@ -318,6 +420,11 @@ const modeling = (() => {
           k === "full" ? factors.length : Math.min(factors.length, Number(k)),
         permutations: +$("#perms").value,
         seed: +$("#seed").value,
+        missing: {
+          policy: $("#missing-policy").value,
+          replacement: +$("#missing-fraction").value,
+          maxMissing: +$("#missing-max").value,
+        },
       };
     }
     const method = $("#contrast-method").value;
@@ -380,6 +487,22 @@ const modeling = (() => {
       ${view.rows.map(detail).join("")}</details>`;
   }
 
+  // List every level with its sample count. Singletons are highlighted.
+  const chip = (name, n) =>
+    `<i class="${n < 2 ? "sparse" : ""}">${esc(name)} <b>${n}</b></i>`;
+
+  // Main effects list their levels. The full interaction lists its cells.
+  function termLevels(d, term) {
+    const levels = d.levelCounts?.[term];
+    if (levels)
+      return `<small class="term-levels">${levels.map(([name, n]) => chip(name, n)).join("")}</small>`;
+    const rows = d.cellView?.rows || [];
+    if (term !== d.factors?.join(" × ") || rows.length !== d.cells) return "";
+    return `<small class="term-levels">${rows
+      .map((r) => chip(r.levels.join(" / "), r.n))
+      .join("")}</small>`;
+  }
+
   function diagnostics(d, run) {
     const rank = d.columns ? `${d.rank} / ${d.columns}` : "N/A";
     const metrics = [
@@ -412,7 +535,7 @@ const modeling = (() => {
         ? `<div class="model-terms">${rows
             .map(
               (t) =>
-                `<div class="model-term"><strong>${esc(t.term)}</strong><span>${t.df} df</span>
+                `<div class="model-term"><div><strong>${esc(t.term)}</strong>${termLevels(d, t.term)}</div><span>${t.df} df</span>
          ${t.testable ? '<span class="mint">Testable</span>' : '<span class="warn">Descriptive</span>'}</div>`,
             )
             .join("")}</div>`
@@ -514,7 +637,7 @@ const modeling = (() => {
     return (
       `${d.factors.join(", ")} · ${terms} · numeric adjustment ${d.covariates.join(", ") || "none"} · ` +
       `${d.blocks.length ? "permute within " + d.blocks.join(" × ") : "unrestricted permutations"} · ` +
-      `rank ${d.rank}/${d.columns} · ${d.residualDf} residual df`
+      `rank ${d.rank}/${d.columns} · ${d.residualDf} residual df · ${missingDescription(m)}`
     );
   }
 
@@ -575,6 +698,7 @@ const modeling = (() => {
         "exhaustive",
         "seed",
         "scaling",
+        "missing_areas",
         "n",
         "rank",
         "condition",
@@ -601,6 +725,7 @@ const modeling = (() => {
           !!m.exact,
           m.seed,
           m.scaling,
+          missingDescription(m),
           m.ids.length,
           d?.rank,
           d?.condition,

@@ -197,6 +197,12 @@ const analysisGuide = (root) => {
             ".model-pair:has(#perms)",
             "With 999 random draws the smallest possible p is 0.001. If the design permits only a small number of shuffles, METIR can enumerate all of them. More draws cannot create new arrangements.",
           ],
+          [
+            "Handle missing areas",
+            "Replace missing fills each gap with a fraction of that feature's smallest measured area. Complete only drops every feature with a gap. The line below shows how many features each choice keeps.",
+            ".model-pair:has(#missing-policy)",
+            "A gap is a peak that was not detected, usually because it was near the detection limit, so a small value is a reasonable stand-in. Filling uses no group labels, so the permutation test stays valid. Features missing in a whole group then show a large effect that comes from the fill value, not a measured difference. Keep the share low (20 to 50%) and check that conclusions hold under Complete only. Gap filling in MZmine (peak finder) recovers real areas and is better than any stand-in.",
+          ],
           scale,
           [
             "Inspect each combination",
