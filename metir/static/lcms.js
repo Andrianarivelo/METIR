@@ -110,6 +110,7 @@ function rawDialog() {
         mode +
         ' data. A new alignment will assign unrelated row IDs. Save the current project first. You can reopen it from the project menu.</p><div class="row wrap">' +
         btn("save", "save", "Save study") +
+        (rawInfo() ? btn("raw-samples", "files", "Manage samples") : "") +
         btn("raw-clean", "plus", "Start a new study", "accent") +
         "</div>",
     );
@@ -820,6 +821,7 @@ function processedView(info) {
     metricBar +
     '<div class="row wrap raw-actions">' +
     action("go-metadata", "Next · Metadata", "accent") +
+    btn("raw-samples", "files", "Samples · " + info.runs.length) +
     (ms.length ? sel("rawfilter", ["All ions", "With MS²"], rawMode) : "") +
     btn("raw-csv", "download", "Areas CSV") +
     btn("raw-qc", "download", "QC CSV") +
@@ -954,3 +956,399 @@ document.addEventListener(
   },
   true,
 );
+
+// ─── Sample manager ─────────────────────────────────────────────────────────
+// Lists the injections of the current alignment. Several rows can be selected
+// at once and marked for removal, new files can be added and a file with the
+// same name as a listed injection replaces it. "Apply" re-aligns exactly:
+// the server keeps the processed peak lists of this app session, so kept
+// injections are not read again and only new files are uploaded. After a
+// restart, kept injections need their original files (matched by name).
+let sampleDrop = new Set(), // names marked for removal
+  sampleAdd = [], // File objects to process (new or replacing)
+  sampleCached = new Set(), // names still held by the server
+  samplePick = new Set(); // names currently ticked in the list
+
+// Open the panel for the current polarity and ask which runs are in memory.
+async function samplesDialog() {
+  const info = rawInfo();
+  if (!info) throw Error("Process injections first.");
+  sampleDrop = new Set();
+  sampleAdd = [];
+  samplePick = new Set();
+  sampleCached = new Set(
+    info.batch ? (await api("lcms-cached", { batch: info.batch })).names : [],
+  );
+  overlay(
+    "Samples · " + mode,
+    '<p>Tick one or more injections, then remove them or add the correct files. A file with the same name replaces the listed injection. <strong>Apply</strong> re-aligns this polarity with the same parameters.</p>' +
+      '<div class="row wrap sample-tools">' +
+      '<label class="sample-all"><input type="checkbox" id="sample-all"> Select all</label>' +
+      action("samples-remove", icon("close", 15) + "Remove selected", "ghost", "Mark the ticked injections for removal") +
+      action("samples-keep", icon("undo", 15) + "Keep selected", "ghost", "Cancel the removal of the ticked injections") +
+      action("samples-add", icon("plus", 15) + "Add injections", "ghost", "Add files or replace listed injections with files of the same name") +
+      '<input id="sample-files" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz" hidden>' +
+      "</div>" +
+      '<div id="sample-list" class="sample-list"></div>' +
+      '<p class="small" id="sample-note"></p>' +
+      '<div class="row wrap raw-run-row">' +
+      action("samples-apply", icon("fit", 15) + "Apply", "accent") +
+      action("samples-clear", icon("close", 15) + "Remove all · start over", "ghost", "Clear this polarity and choose new injections") +
+      '<span id="raw-status" role="status"></span></div>' +
+      '<progress id="raw-progress" aria-label="LC-MS progress" hidden></progress><div id="raw-detail" class="small" style="overflow-wrap:anywhere"></div>',
+    true,
+  );
+  $("#sample-files").onchange = (e) => {
+    try {
+      sampleQueue(Array.from(e.target.files));
+    } catch (error) {
+      fail(error);
+    } finally {
+      e.target.value = "";
+    }
+  };
+  $("#sample-all").onchange = (e) => {
+    samplePick = new Set(e.target.checked ? sampleNames() : []);
+    drawSamples();
+  };
+  $("#sample-list").onchange = (e) => {
+    const name = e.target.dataset?.sample;
+    if (name == null) return;
+    if (e.target.checked) samplePick.add(name);
+    else samplePick.delete(name);
+    drawSamples();
+  };
+  drawSamples();
+}
+
+// Every name shown in the list: current injections, then new files.
+function sampleNames() {
+  const current = rawInfo().runs.map((r) => r.name);
+  return [
+    ...current,
+    ...sampleAdd.map((f) => f.name).filter((n) => !current.includes(n)),
+  ];
+}
+
+// Queue chosen files. A later file with the same name supersedes an earlier.
+function sampleQueue(files) {
+  for (const f of files) {
+    if (!f.size || !/\.(?:raw|mzml(?:\.gz)?)$/i.test(f.name))
+      throw Error("Use nonempty Thermo .raw, .mzML or .mzML.gz files.");
+    if (f.size > 8 * 1024 ** 3)
+      throw Error("Each injection must be at most 8 GiB.");
+    sampleAdd = sampleAdd.filter((x) => x.name !== f.name).concat(f);
+    sampleDrop.delete(f.name);
+  }
+  drawSamples();
+}
+
+// The plan the user is building: what is kept, removed, replaced or added.
+function samplePlan() {
+  const runs = rawInfo().runs.map((r) => r.name);
+  const uploads = sampleAdd.filter((f) => !sampleDrop.has(f.name));
+  const fresh = new Set(uploads.map((f) => f.name));
+  const keep = runs.filter((n) => !sampleDrop.has(n) && !fresh.has(n));
+  return {
+    runs,
+    uploads,
+    keep,
+    missing: keep.filter((n) => !sampleCached.has(n)),
+    removed: runs.filter((n) => sampleDrop.has(n)),
+    added: uploads.filter((f) => !runs.includes(f.name)),
+    replaced: uploads.filter((f) => runs.includes(f.name)),
+  };
+}
+
+// Redraw the table and the summary from the current plan.
+function drawSamples() {
+  const info = rawInfo(),
+    plan = samplePlan();
+  const byName = new Map(info.runs.map((r) => [r.name, r]));
+  const fresh = new Map(sampleAdd.map((f) => [f.name, f]));
+  const state = (n) =>
+    sampleDrop.has(n)
+      ? ["drop", "Removed"]
+      : fresh.has(n)
+        ? byName.has(n)
+          ? ["new", "Replaced · new file"]
+          : ["new", "New · " + fmt(fresh.get(n).size / 1024 ** 2, 1) + " MB"]
+        : sampleCached.has(n)
+          ? ["", "Kept"]
+          : ["need", "Kept · needs its file"];
+  const names = sampleNames();
+  samplePick = new Set([...samplePick].filter((n) => names.includes(n)));
+  $("#sample-list").innerHTML = rtable(
+    ["", "Injection", "MS¹ scans", "Peaks", "Source", "Status"],
+    names
+      .map((n) => {
+        const r = byName.get(n),
+          [cls, label] = state(n);
+        return rrow(
+          [
+            `<input type="checkbox" data-sample="${esc(n)}" aria-label="Select ${esc(n)}"${samplePick.has(n) ? " checked" : ""}>`,
+            esc(n),
+            r ? r.scans.toLocaleString() : "·",
+            r ? r.peaks.toLocaleString() : "·",
+            r ? esc(r.converter || "mzML") : "·",
+            `<span class="sample-state ${cls}">${label}</span>`,
+          ],
+          `class="sample-${cls || "kept"}${samplePick.has(n) ? " chosen" : ""}"`,
+        );
+      })
+      .join(""),
+  );
+  const all = $("#sample-all");
+  all.checked = names.length > 0 && samplePick.size === names.length;
+  all.indeterminate = samplePick.size > 0 && samplePick.size < names.length;
+  const total = plan.keep.length + plan.uploads.length;
+  const changed = plan.removed.length || plan.uploads.length;
+  $("#sample-note").innerHTML =
+    (changed
+      ? total +
+        (total === 1 ? " injection" : " injections") +
+        " after re-alignment · " +
+        [
+          plan.removed.length && plan.removed.length + " removed",
+          plan.replaced.length && plan.replaced.length + " replaced",
+          plan.added.length && plan.added.length + " added",
+        ]
+          .filter(Boolean)
+          .join(" · ") +
+        ". Feature IDs of " +
+        mode +
+        " are renumbered and its review, processing, PCA and statistics are cleared. Sample metadata of kept injections is preserved."
+      : "No pending change.") +
+    (plan.missing.length
+      ? '<br><span class="caution">Processed peak lists are not in memory for ' +
+        plan.missing.length +
+        " kept injection(s), for example after a restart. Add their original files (same names) to keep them.</span>"
+      : "");
+  const apply = $('[data-act="samples-apply"]');
+  apply.disabled = !changed || !total || plan.missing.length > 0 || rawBusy;
+  apply.innerHTML =
+    icon("fit", 15) + (total ? "Apply · re-align " + total : "Apply");
+}
+
+// Mark (or unmark) every ticked injection. Ticked new files are dropped.
+function sampleMark(remove) {
+  const fresh = new Set(sampleAdd.map((f) => f.name));
+  const runs = new Set(rawInfo().runs.map((r) => r.name));
+  if (!samplePick.size) throw Error("Tick one or more injections first.");
+  for (const n of samplePick) {
+    if (remove && fresh.has(n) && !runs.has(n))
+      sampleAdd = sampleAdd.filter((f) => f.name !== n);
+    else if (remove) sampleDrop.add(n);
+    else sampleDrop.delete(n);
+  }
+  samplePick = new Set();
+  drawSamples();
+}
+
+// Copy of a study without one polarity's alignment and everything derived
+// from it. The other polarity and sample metadata for `keepNames` are kept.
+function withoutPolarity(project, pol, keepNames) {
+  const q = { ...project };
+  q.features = Object.fromEntries(
+    Object.entries(project.features).filter(([, f]) => f.mode !== pol),
+  );
+  q.files = (project.files || []).filter((f) => f.mode !== pol);
+  q.figures = (project.figures || []).filter((f) => f.mode !== pol);
+  for (const k of [
+    "raw",
+    "ions",
+    "sheets",
+    "processing",
+    "pca",
+    "pcaView",
+    "statistics",
+    "results",
+    "saved",
+    "insights",
+    "pathways",
+    "profiles",
+    "areaColumns",
+  ])
+    if (q[k] && pol in q[k]) {
+      q[k] = { ...q[k] };
+      delete q[k][pol];
+    }
+  q.models = { ...project.models, [pol]: [] };
+  const keep = new Set(keepNames);
+  q.samples = {
+    ...project.samples,
+    [pol]: Object.fromEntries(
+      Object.entries(project.samples?.[pol] || {}).filter(([k]) => keep.has(k)),
+    ),
+  };
+  return q;
+}
+
+// Reset the views that point at rows or injections of the old alignment.
+function resetRawViews() {
+  rawOffset = 0;
+  rawSample = 0;
+  rawFocus = "";
+  rawMode = "All ions";
+  clearFilters();
+  term = "";
+  selected = "";
+  resetGrid();
+  resetProcessingView();
+}
+
+// Clear the polarity entirely and open the processing setup.
+async function samplesClear() {
+  if (rawBusy) return;
+  if (
+    !window.confirm(
+      "Remove all " +
+        rawInfo().runs.length +
+        " injections of " +
+        mode +
+        "? Its aligned features, metadata and results are cleared. The other polarity is unchanged. You can restore the previous revision from the history.",
+    )
+  )
+    return;
+  p = withoutPolarity(p, mode, []);
+  resetRawViews();
+  page = "mzmine";
+  journal("Removed all injections · " + mode);
+  close();
+  await render();
+  rawDialog();
+}
+
+// Re-align with the planned set: cached kept runs plus uploaded files.
+async function samplesApply() {
+  if (rawBusy) return;
+  const info = rawInfo(),
+    plan = samplePlan();
+  const total = plan.keep.length + plan.uploads.length;
+  if (!total) return samplesClear();
+  if (plan.missing.length)
+    throw Error("Add the original files for " + plan.missing.join(", ") + ".");
+  if (
+    !window.confirm(
+      "Re-align " +
+        total +
+        " injections of " +
+        mode +
+        "? Feature IDs are renumbered. Review notes, processing, PCA and statistics of this polarity are cleared. You can restore the previous revision from the history.",
+    )
+  )
+    return;
+  const original = p,
+    pol = mode,
+    files = plan.uploads,
+    names = files.map((f) => f.name);
+  const status = $("#raw-status"),
+    prog = $("#raw-progress");
+  const controls = $$(
+    "#modal button:enabled:not([data-tip]),#modal input:enabled",
+  );
+  const workers = Math.max(1, Math.min(files.length, info.workers || 1));
+  rawBusy = true;
+  cancelBatch = false;
+  let timer;
+  try {
+    $("#err").textContent = "";
+    controls.forEach((e) => (e.disabled = true));
+    status.insertAdjacentHTML(
+      "beforebegin",
+      btn("raw-cancel", "close", "Cancel"),
+    );
+    prog.hidden = false;
+    prog.max = 1;
+    prog.value = 0;
+    status.textContent = files.length
+      ? "Processing " + files.length + " new file(s)…"
+      : "Re-aligning the kept injections…";
+    const { token } = await api("lcms-start", {
+      mode: pol,
+      names,
+      settings: info.settings,
+      workers,
+      reuse: plan.keep.length ? { batch: info.batch, keep: plan.keep } : null,
+      order: sampleNames().filter((n) => !sampleDrop.has(n)),
+    });
+    rawToken = token;
+    timer = watchRaw(token);
+    let next = 0;
+    async function worker() {
+      while (rawToken === token && !cancelBatch && next < files.length) {
+        const i = next++;
+        const reply = await fetch("/api/lcms-file", {
+          method: "POST",
+          headers: {
+            "X-Metir": "studio",
+            "X-Job": token,
+            "X-Injection": String(i),
+            "Content-Type": "application/octet-stream",
+          },
+          body: files[i],
+        });
+        const answer = await reply.json();
+        if (!reply.ok) throw Error(answer.error);
+      }
+    }
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+    if (cancelBatch) throw Error("Cancelled");
+    status.textContent = "Aligning peaks across injections…";
+    const result = await api("lcms-finish", { token });
+    rawToken = null;
+    if (cancelBatch) throw Error("Cancelled");
+    if (p !== original || mode !== pol)
+      throw Error("Study changed during processing.");
+    const kept = result.raw[pol].runs.map((r) => r.name);
+    const base = withoutPolarity(original, pol, kept);
+    p = {
+      ...base,
+      features: { ...base.features, ...result.features },
+      raw: { ...base.raw, ...result.raw },
+      ions: { ...base.ions, ...result.ions },
+      files: [...base.files, ...result.files],
+    };
+    if (info.simulated) p.raw[pol].simulated = true;
+    try {
+      await initializeSheet(pol);
+    } catch (error) {
+      p = original;
+      throw error;
+    }
+    resetRawViews();
+    page = "mzmine";
+    const summary = [
+      plan.removed.length && plan.removed.length + " removed",
+      plan.replaced.length && plan.replaced.length + " replaced",
+      plan.added.length && plan.added.length + " added",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    journal("Samples · " + summary + " · " + kept.length + " injections");
+    close();
+    await render();
+    notify(
+      kept.length +
+        " injections · " +
+        Object.keys(result.features).length +
+        " aligned features · " +
+        pol,
+    );
+  } catch (error) {
+    if (cancelBatch) throw Error("Cancelled. The previous alignment is unchanged.");
+    throw error;
+  } finally {
+    clearInterval(timer);
+    if (rawToken) api("lcms-stop", { token: rawToken }).catch(() => {});
+    rawToken = null;
+    rawBusy = false;
+    if ($("#sample-list")) {
+      controls.forEach((e) => (e.disabled = false));
+      $('[data-act="raw-cancel"]')?.remove();
+      status.textContent = "";
+      prog.hidden = true;
+      drawSamples();
+    }
+  }
+}

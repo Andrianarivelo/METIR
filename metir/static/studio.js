@@ -1119,6 +1119,17 @@ async function act(a) {
       return rawDefaults();
     case "raw-run":
       return runRaw(false);
+    case "raw-samples":
+      return samplesDialog();
+    case "samples-add":
+      return $("#sample-files").click();
+    case "samples-remove":
+    case "samples-keep":
+      return sampleMark(a === "samples-remove");
+    case "samples-apply":
+      return samplesApply();
+    case "samples-clear":
+      return samplesClear();
     case "raw-clean": {
       const pol = mode;
       await resetStudy(await api("new", { title: "LC-MS" }));
