@@ -175,7 +175,7 @@ class Models:
                 self.summary[name] = dict(reason=reason)
                 if opts.get("requireModel") == name:
                     raise ValueError(reason)
-                if name == "mist":
+                if name == "mist" or opts.get("workflow") == "classic":
                     warnings.append(reason)
         # A missing model must never cause a measured POS ion to be treated
         # as a report-only hit and silently bypass the fingerprint check.

@@ -192,7 +192,9 @@ On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match
 
 The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 15 animated tutorials.
 
-The first real desktop run downloads missing enabled HMDB and GNPS indexes (about 40 MB combined). METIR checks their integrity, caches them locally and falls back to original reference files if needed. Disable automatic downloads in **Settings** to work offline.
+Choose **Search → Settings → Identification workflow → Classic database workflow** to require local fragment agreement before a Good assignment. It uses precursor mass, reference spectra, MS2Query, positive-ion MIST and same-method standards. **Combined evidence** remains the default. Either workflow works with **ASCA+ → Match significant**. See [criteria, data formats and limitations](docs/AUTO_MATCH.md#classic-database-workflow).
+
+The desktop fetches missing enabled HMDB and GNPS indexes (about 40 MB together), [LIPID MAPS structures](https://lipidmaps.org/databases/lmsd/download) (22 MB) and the [MS-DIAL lipid atlas](https://doi.org/10.5281/zenodo.10953284) for linked spectra (277 MB positive or 418 MB negative). METIR verifies and caches each file locally. Import authorized METLIN exports and the separate HMDB experimental MS² archive in Settings. Disable automatic downloads to work offline.
 
 **HMDB searches human candidates for every species**, including rat and mouse. The HMDB button in Search shows features with a direct hit. Adjust the human bonus independently of [rodent evidence](metir/data/RODENT_NOTICE.txt). [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission.
 

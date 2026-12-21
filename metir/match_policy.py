@@ -48,6 +48,12 @@ def decision_path(lead, opts):
     """
     ev = lead["evidence"]
     verified = ev["ms2"].get("verified") and ev["ms2"]["status"] == "support"
+    classic = opts.get("workflow") == "classic"
+    if classic and not (verified and ev["ms2"].get("local")):
+        return (
+            "",
+            "Classic requires a local reference match to measured MS² passing the cosine, count, coverage and combined score thresholds",
+        )
     standard = (
         ev["retention"].get("authentic") and ev["retention"]["status"] == "support"
     )
@@ -83,7 +89,9 @@ def decision_path(lead, opts):
             return f"Verified MS² + {support} (no measured POS spectrum)", ""
         return (
             "",
-            "Verified MS² without a measured positive spectrum needs ion, leading full-key SIRIUS or compatible MS2Query support",
+            "Verified MS² needs ion or compatible MS2Query support"
+            if classic
+            else "Verified MS² without a measured positive spectrum needs ion, leading full-key SIRIUS or compatible MS2Query support",
         )
     if not passes:
         if mist.get("score") is None:
@@ -106,7 +114,9 @@ def decision_path(lead, opts):
         return f"Verified MS² + MIST without a competitor + {support}", ""
     return (
         "",
-        "No scored MIST competitor. Need ion, leading full-key SIRIUS or compatible MS2Query support",
+        "No scored MIST competitor. Need ion or compatible MS2Query support"
+        if classic
+        else "No scored MIST competitor. Need ion, leading full-key SIRIUS or compatible MS2Query support",
     )
 
 
@@ -118,26 +128,38 @@ def methods(report, library, ions):
     models = report["models"]
     positive = report["mode"] == "POS"
     scope = report.get("screen")
+    classic = opts.get("workflow") == "classic"
+    workflow = "Classic database workflow" if classic else "Combined evidence"
     intro = ""
     if scope and not opts["reviewAll"]:
         intro = f"Matching was restricted to ASCA+ features at BH q ≤ {scope['alpha']:g} for {scope['term']}. "
     text = (
         intro
-        + f"METIR Auto-match {report['version']} ranked {report['mode']} structure and adduct candidates within ±{ions.ppm:g} ppm. "
+        + f"METIR Auto-match {report['version']} ({workflow}) ranked {report['mode']} structure and adduct candidates within ±{ions.ppm:g} ppm. "
         f"Correlated spectral contributions were scaled proportionally to a maximum of {SPECTRAL_CAP} points. "
         f"Good denoted a putative annotation with a score ≥ {opts['minScore']:g}/100, a lead ≥ {opts['margin']:g} points when alternatives existed, "
         "a plausible formula and no conflicting evidence or unresolved stereoisomers. "
-        f"We required a corroborated authentic retention time (±{library.rt_tol:g} min) or a corroborated library match "
-        f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments). "
     )
+    if classic:
+        text += (
+            "Each Good annotation required local comparison of measured fragments to an ion-compatible library reference "
+            f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments, coverage ≥ {opts['minLipidCoverage']:g}, "
+            f"combined similarity ≥ {opts['minLipidScore']:g}). "
+            f"Corroboration used an authentic same-method standard (±{library.rt_tol:g} min) where available. "
+        )
+    else:
+        text += (
+            f"We required a corroborated authentic retention time (±{library.rt_tol:g} min) or a corroborated library match "
+            f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments). "
+        )
     if positive:
         text += (
-            f"For measured positive spectra the library route required MIST cosine ≥ {opts['minMistScore']:g} "
+            f"For measured positive spectra without an authentic RT match the library route required MIST cosine ≥ {opts['minMistScore']:g} "
             f"with ≥ {opts['mistMinPeaks']} assigned fragments and a lead ≥ {opts['mistMargin']:g} "
             "over the best other scored connectivity for that formula and adduct when available. "
         )
     text += (
-        "Without a scored competitor, library hits needed additional ion or structure evidence. "
+        "Without a scored competitor or an authentic RT match, library hits needed additional ion or structure evidence. "
         "Grades were independent of feature-test q values and did not estimate identification probabilities or false discovery rates."
     )
     # Keep the manuscript paragraph short. Export the exact fallback rules,
@@ -150,6 +172,32 @@ def methods(report, library, ions):
         + "isotope or adduct support, or a leading full-key SIRIUS result.",
         "With no scored competitor or no measured positive spectrum, verified MS² required isotope or adduct support, a leading full-key SIRIUS result or a compatible MS2Query hit.",
     ]
+    if classic:
+        details[1:] = [
+            f"Product ions were paired one-to-one within ±{library.fragment_da:g} Da. Imported hit tables and SIRIUS ranks did not count.",
+            "Without an authentic RT match or a separated positive MIST result, compatible MS2Query, isotope or adduct support was required. A failed MIST comparison on measured positive ions blocked the route without a standard.",
+        ]
+    atlas = report["sources"].get("msdial_" + report["mode"].lower())
+    if classic or atlas:
+        details.append(
+            "METIR combined similarity used (3 × weighted cosine + 2 × reverse cosine + fraction of prepared reference peaks matched) / 6. "
+            "Each peak weight was √(intensity × m/z). Reverse cosine omitted unmatched query peaks."
+        )
+    if atlas:
+        details.append(
+            f"MS-DIAL lipid leads were screened separately (combined ≥ {opts['minLipidScore']:g}, coverage ≥ {opts['minLipidCoverage']:g}, class marker where implemented). In silico spectra could not establish exact structures or earn points. "
+            f"{sum(bool(x['passed']) for x in report['lipids'].values())} features passed among {len(report['lipids'])} with compatible atlas entries."
+        )
+    details.append(
+        "Active local indexes and record counts include "
+        + ", ".join(
+            f"{k.upper()} ({v.get('count', v.get('structures', 0)):,})"
+            for k, v in report["sources"].items()
+        )
+        + "."
+        if report["sources"]
+        else "No database index was active."
+    )
     if positive:
         details.append(
             f"MIST used the {opts['mistInstrument']} profile and ±{opts['mistFragmentPpm']:g} ppm for fragments. "

@@ -19,12 +19,12 @@ from rdkit import Chem
 
 from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
-from . import match_batches
+from . import lipidmaps, match_batches, metlin, msdial
 from .match_library import MatchLibrary, _identity
 from .model_evidence import Models
 from .match_policy import decision_path, methods, share_spectrum
 
-VERSION = "2.0"
+VERSION = "2.1"
 WEIGHTS = dict(
     mass=22,
     formula=6,
@@ -52,6 +52,8 @@ LIMITS = dict(
     rodentWeight=(6, 0, 10),
     ms2queryWeight=(24, 0, 35),
     minQueryScore=(0.7, 0, 1),
+    minLipidScore=(0.70, 0, 1),
+    minLipidCoverage=(0.30, 0, 1),
     mistWeight=(WEIGHTS["mist"], 1, 35),
     minMistScore=(0.8, 0, 1),
     mistMargin=(0.05, 0.001, 1),
@@ -73,6 +75,8 @@ ELEMENTS = ("C", "H", "N", "O", "P", "S")
 def _options(settings):
     """Validate decision thresholds and keep only reproducible settings."""
     opts = dict(settings)
+    if opts.setdefault("workflow", "combined") not in ("combined", "classic"):
+        raise ValueError("Choose Combined evidence or Classic database workflow.")
     # Migrate the old opt-out and its default weight on the next run only.
     # Preserve custom nonzero weights and all existing historical reports.
     if "mistMargin" not in opts and opts.get("mistWeight") in (0, 8):
@@ -87,6 +91,10 @@ def _options(settings):
         *OPTIONAL,
         "gnps",
         "hmdb",
+        "hmdb_ms",
+        "lipidmaps",
+        "metlin",
+        "msdial",
         "rodents",
         "chebi",
         "autoPin",
@@ -96,6 +104,12 @@ def _options(settings):
         value = opts.setdefault(name, name != "requireQC")
         if type(value) is not bool:
             raise ValueError(f"Check the {name} switch.")
+    if opts["workflow"] == "classic":
+        # Recompute spectral evidence locally. Neither SIRIUS rankings nor
+        # imported scores can substitute for the measured reference check.
+        opts.update(ms2=True, ms2query=True, sirius=False)
+        if not opts["ms2queryWeight"]:
+            opts["ms2queryWeight"] = WEIGHTS["ms2query"]
     if type(opts.setdefault("reviewAll", False)) is not bool:
         raise ValueError("Check the review scope.")
     if opts["reviewAll"]:
@@ -226,6 +240,12 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
             window.extend(records[bisect_left(masses, lo) : bisect_right(masses, hi)])
         if "hmdb" in dbs:
             window.extend(hmdb.matches(dbs["hmdb"][0], lo, hi))
+        if "lipidmaps" in dbs:
+            window.extend(lipidmaps.matches(dbs["lipidmaps"][0], lo, hi))
+        if "metlin" in dbs:
+            window.extend(
+                metlin.matches(dbs["metlin"][0], lo, hi, feature["mode"], form)
+            )
         if "gnps" in dbs:
             window.extend(gnps.matches(dbs["gnps"][0], lo, hi, feature["mode"], form))
         window.extend(x for x in extra if lo <= x["mass"] <= hi)
@@ -238,6 +258,12 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
             source = rec.get("source", "ChEBI")
             row = merged.setdefault(key, dict(rec, source=source, sources={}))
             row["sources"].setdefault(source, rec["id"])
+            if source in ("LIPID MAPS", "METLIN") and rec.get("name"):
+                row["aliases"] = list(
+                    dict.fromkeys(
+                        [*row.get("aliases", []), rec["name"], *rec.get("aliases", [])]
+                    )
+                )
             # A direct HMDB hit can precede a GNPS record with the same full
             # key. Keep its class too, without mutating cached library rows
             # or counting the class as additional identification evidence.
@@ -456,6 +482,8 @@ def _decide(feature, ranked, opts):
     ):
         blocked.append("Unresolved structures share connectivity")
     preview = not blocked and ev["formula"]["status"] == "support"
+    if opts["workflow"] == "classic":
+        preview = preview and bool(ev["ms2"].get("verified") and ev["ms2"].get("local"))
     if ev["formula"]["status"] != "support":
         blocked.append("Formula needs review")
     if opts["requireQC"] and any(
@@ -486,6 +514,25 @@ def _decide(feature, ranked, opts):
         # A weak or conflicting hypothesis stays poor even when a reviewer
         # chooses it manually. Biological occurrence alone cannot raise it.
         evidence = row["evidence"]
+        spectral = evidence["ms2"]
+        basis = []
+        if spectral.get("verified"):
+            basis.append(
+                "Local MS² match" if spectral.get("local") else "Reported MS² match"
+            )
+        if (
+            evidence["retention"].get("authentic")
+            and evidence["retention"]["status"] == "support"
+        ):
+            basis.append("authentic RT")
+        for field, title in (
+            ("ms2query", "MS2Query"),
+            ("mist", "MIST"),
+            ("sirius", "SIRIUS"),
+        ):
+            if evidence[field]["points"] > 0:
+                basis.append(title)
+        row["annotationBasis"] = " + ".join(basis) or "Precursor candidate"
         corroborated = any(
             evidence[k]["status"] == "support"
             for k in (
@@ -562,13 +609,26 @@ def match(project, mode, settings, progress=None, catalog=None):
     if not selected and not screen:
         raise ValueError("No features in this scope. Change the scope in Settings.")
     warnings = []
+    # Keep only the relevant atlas open. A mass table alone cannot support
+    # fragment matching and should not trigger a large atlas download.
+    atlas = "msdial_" + mode.lower()
+    scans = bool(opts.get("mgf") or any(f.get("fragment") for f in selected))
+    sources_enabled = dict(opts, msdial_pos=False, msdial_neg=False)
+    sources_enabled[atlas] = opts["msdial"] and opts["ms2"] and scans
+    sources_enabled["hmdb_ms"] = (
+        opts["hmdb"] and opts["hmdb_ms"] and opts["ms2"] and scans
+    )
     if selected and catalog and opts.get("autoDownload") is True:
 
         def loading(percent, message):
             if progress:
                 progress(start + (78 - start) * percent / 100, message)
 
-        warnings = catalog.ensure(opts, loading)
+        # Older API callers did not opt into downloading these public files.
+        downloads = dict(sources_enabled)
+        for switch, kind in (("lipidmaps", "lipidmaps"), ("msdial", atlas)):
+            downloads[kind] = downloads[kind] and settings.get(switch, False)
+        warnings = catalog.ensure(downloads, loading)
         start = 78
     # Resolve supplied ChEBI standards only after repairing any missing files.
     library = MatchLibrary(project, mode, opts)
@@ -612,7 +672,9 @@ def match(project, mode, settings, progress=None, catalog=None):
     depth = match_batches.review_depth(len(selected))
     pairs, distinct, source_counts = 0, set(), Counter()
     hmdb_matched = 0
-    with catalog.open(opts) if catalog else nullcontext({}) as active:
+    lipids = {}
+    with catalog.open(sources_enabled) if catalog else nullcontext({}) as active:
+        library.attach_indexes(active)
         if "gnps" in active:
             library.add_gnps(active["gnps"][0])
 
@@ -627,6 +689,10 @@ def match(project, mode, settings, progress=None, catalog=None):
         for feature, candidates in match_batches.candidates(
             selected, records, models, stage(start, 98)
         ):
+            if atlas in active:
+                result = msdial.search(active[atlas][0], feature, library, opts)
+                if result and result["tested"]:
+                    lipids[feature["key"]] = result
             ranked = []
             compositions = {}
             reusable = {}
@@ -747,6 +813,7 @@ def match(project, mode, settings, progress=None, catalog=None):
         models=models.summary,
         warnings=warnings,
         library=summary,
+        lipids=lipids,
         matched=len(selected) - len(unmatched),
         hmdbMatched=hmdb_matched,
         scanned=len(selected),

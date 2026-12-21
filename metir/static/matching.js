@@ -23,6 +23,13 @@ const matching = (() => {
     rodent: "Rodent reference",
   };
   const defaults = {
+    workflow: "combined",
+    minLipidScore: 0.7,
+    minLipidCoverage: 0.3,
+    lipidmaps: true,
+    msdial: true,
+    metlin: true,
+    hmdb_ms: true,
     scope: "All measured ions",
     ppm: 5,
     alpha: 0.05,
@@ -181,6 +188,8 @@ const matching = (() => {
       sources: row.sources,
       score: row.score,
       version: r.version,
+      workflow: r.settings.workflow || "combined",
+      annotationBasis: row.annotationBasis,
       confidence: matchReview.confidence(r, row),
       effect: r.screen?.term,
       accession: sections(r, row).ms2.accession,
@@ -286,6 +295,8 @@ const matching = (() => {
       );
     const files = p.matchFiles?.[mode] || {};
     const settings = { ...o, term: effect, reviewAll };
+    // Keep the user's Combined toggles in the project when Classic overrides them.
+    delete settings.combinedToggles;
     if (reviewAll)
       Object.assign(settings, {
         scope: "All features · review only",
@@ -346,6 +357,8 @@ const matching = (() => {
     journal(
       "Auto-match " +
         mode +
+        " · " +
+        workflowName(r.settings) +
         " · " +
         (reviewAll
           ? "Review all " + effect
@@ -431,6 +444,11 @@ const matching = (() => {
       ? `<small class="am-q ${q <= s.alpha ? "mint" : q <= s.nearLimit ? "am-near" : ""}">feature q ${esc(numberQ(q))}${q > s.alpha && q <= s.nearLimit ? " · Near significance" : ""}</small>`
       : "";
   }
+  const workflowName = (o) =>
+    o?.workflow === "classic"
+      ? "Classic database workflow"
+      : "Combined evidence";
+  const atlasKey = () => "msdial_" + mode.toLowerCase();
   function layout() {
     const r = result(),
       o = options(),
@@ -439,7 +457,7 @@ const matching = (() => {
       o.scope === "Current ion"
         ? "Current ion · #" + (p.features[selected]?.id || "none")
         : o.scope;
-    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${esc(where)}</strong><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
+    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${workflowName(o)}</strong><span>${esc(where)}</span><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
     const attached =
       (fileNames.length
         ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
@@ -453,7 +471,7 @@ const matching = (() => {
         attached +
         `<section class="am-start"><div class="over">LOCAL IDENTIFICATION</div><h2>From measured ions to ranked molecules</h2>
       <p>Run Auto-match to compare the active polarity with your libraries. Strong, distinct candidates can be pinned automatically. A question mark flags an unconfirmed lead. Ambiguous ions keep their IDs.</p>
-      <div class="am-steps"><div><strong>01 &nbsp; Find structures</strong><p>Search ChEBI, GNPS and human HMDB records by mass. Rat and mouse studies include human candidates by default.</p></div>
+      <div class="am-steps"><div><strong>01 &nbsp; Find structures</strong><p>Search LIPID MAPS, ChEBI, GNPS, human HMDB and any licensed METLIN export by mass. Set the workflow in Settings.</p></div>
       <div><strong>02 &nbsp; Weigh the evidence</strong><p>Compare fragments, isotope patterns, ion partners and retention times. Check blanks and QC variation.</p></div>
       <div><strong>03 &nbsp; Review decisions</strong><p>Inspect every score and structure. Manual pins take priority across figures and tables.</p></div></div>
       <div class="row wrap"><button id="am-all" title="Search all features without changing pins or provisional labels">Review all</button>${btn("import", "plus", "Import evidence")}<span class="small">SIRIUS, CANOPUS or spectral hits · Add standards and libraries in Settings</span></div></section>`
@@ -469,7 +487,8 @@ const matching = (() => {
         ? `<details class="small"><summary class="warn">Search notes · ${number(r.warnings.length)}</summary>${r.warnings.map((x) => `<p>${esc(x)}</p>`).join("")}</details>`
         : "") +
       `<section class="am-results">
-      <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
+      <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${workflowName(r.settings)} · ${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
+      ${Object.values(r.lipids || {}).some((x) => x.hits.length) ? '<button id="am-lipid-csv">Lipid CSV</button>' : ""}
       ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
       ${r.models?.ms2query?.stats?.matched ? '<button id="am-neighbor-csv">Neighbors CSV</button>' : ""}
       <button id="am-info">${r.methods ? "Methods & validation" : "Run details"}</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
@@ -514,6 +533,9 @@ const matching = (() => {
       const text = [
         f.id,
         key,
+        ...(r.lipids?.[key]?.hits || []).map((h) =>
+          [h.name, h.family, h.formula, h.diagnostic, ...h.chains].join(" "),
+        ),
         ...(r.models?.ms2query?.neighbors?.[key] || []).map((h) =>
           [h.name, h.key, h.accession].join(" "),
         ),
@@ -542,6 +564,8 @@ const matching = (() => {
           rows.findIndex((row) => sections(r, row)?.[channel]?.points > 0),
         ]),
       );
+      for (const name of ["LIPID MAPS", "METLIN"])
+        ranks[name] = rows.findIndex((row) => row.sources[name]);
       groups.push({
         key,
         f,
@@ -549,6 +573,8 @@ const matching = (() => {
         text,
         human,
         ranks,
+        hasLipids: Boolean(r.lipids?.[key]?.passed),
+        lipidLeads: Boolean(r.lipids?.[key]?.hits.length),
         hasNeighbors: Boolean(r.models?.ms2query?.neighbors?.[key]?.length),
       });
     }
@@ -650,13 +676,17 @@ const matching = (() => {
     }
     // Display the actual HMDB candidate, even when it is below the pin.
     // Overview always recomputes grades from assignments and leaders.
-    if (filter === humanFilter || filter in modelFilters) {
+    if (
+      filter === humanFilter ||
+      filter in modelFilters ||
+      ["LIPID MAPS", "METLIN"].includes(filter)
+    ) {
       for (const g of groups) {
         const idx = filter === humanFilter ? g.human : g.ranks[filter];
         if (idx < 0) continue;
         g.row = g.rows[idx];
         g.grade = matchReview.confidence(r, g.row);
-        g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]]} rank ${g.row.rank} of ${g.row.count ?? g.rows.length} · ${g.state}`;
+        g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]] || filter} rank ${g.row.rank} of ${g.row.count ?? g.rows.length} · ${g.state}`;
       }
     }
     if (filter === "Strong leaders") {
@@ -740,6 +770,19 @@ const matching = (() => {
       row.sources.GNPS;
     return [
       link("ChEBI", "https://www.ebi.ac.uk/chebi/CHEBI:", row.sources.ChEBI),
+      link(
+        row.sources["LIPID MAPS"],
+        "https://lipidmaps.org/databases/lmsd/",
+        row.sources["LIPID MAPS"],
+      ),
+      row.sources.METLIN ? "METLIN " + esc(row.sources.METLIN) : "",
+      sections(result(), row).ms2.database === "HMDB"
+        ? link(
+            "HMDB MS²",
+            "https://hmdb.ca/spectra/ms_ms/",
+            sections(result(), row).ms2.accession,
+          )
+        : "",
       ...ids.map((id) => link(id, "https://hmdb.ca/metabolites/", id)),
       ...(ref.rodent || [])
         .slice(0, 3)
@@ -825,6 +868,26 @@ const matching = (() => {
       ${rows.length > short.length ? '<div class="small">Choose any rank above to compare it with these four.</div>' : ""}</div>`;
   }
 
+  // The atlas describes the measured ion, including ions without a named
+  // exact structure. Never give these representative entries pin controls.
+  function lipidReview(entry, expand) {
+    if (!entry?.tested) return "";
+    return `<details class="am-neighbors" id="am-lipids" ${expand ? "open" : ""}>
+      <summary>MS-DIAL lipids · ${number(entry.passed)} of ${number(entry.tested)} pass</summary>
+      <p class="small">Predicted spectra · up to five leads. Names describe library entries. Only the listed chain signals were detected. Positions and stereochemistry remain unresolved.</p>
+      ${
+        entry.hits
+          .map(
+            (
+              h,
+            ) => `<p><b>${esc(h.name)}</b> · ${esc(h.adduct)} · ${fmt(h.ppm, 2)} ppm<br>
+      ${h.passes ? "Pass" : "Below screen"} · combined ${fmt(h.score, 3)} · ${h.matched} fragments · ${fmt(h.coverage * 100, 1)}% coverage<br>
+      <span class="small">Cosine ${fmt(h.cosine, 3)} · weighted ${fmt(h.weighted, 3)} · reverse ${fmt(h.reverse, 3)}<br>
+      Marker · ${esc(h.diagnostic || "none matched")} · Chain signals · ${esc(h.chains.join(", ") || "none assigned")}</span></p>`,
+          )
+          .join("") || "<p>No shared fragments.</p>"
+      }</details>`;
+  }
   function detail() {
     const panel = $("#am-detail"),
       r = result(),
@@ -840,10 +903,12 @@ const matching = (() => {
     const pinned = matchReview.isPin(f, row);
     const status = matchReview.decision(f);
     const neighbors = r.models?.ms2query?.neighbors?.[current] || [];
-    const review = neighbors.length
-      ? `<details class="am-neighbors" ${row ? "" : "open"}><summary>MS2Query · ${neighbors.length} spectral neighbors</summary>
+    const review =
+      lipidReview(r.lipids?.[current], !row || filter.startsWith("MS-DIAL")) +
+      (neighbors.length
+        ? `<details class="am-neighbors" ${row ? "" : "open"}><summary>MS2Query · ${neighbors.length} spectral neighbors</summary>
        ${neighbors.map((hit) => `<p><b>${esc(hit.name || hit.key || "Unnamed reference")}</b> · ${fmt(hit.score, 3)} · m/z ${fmt(hit.referenceMz, 5)} ${esc(hit.adduct || "")}<br><span class="small">${esc(hit.reason)} · ${esc(hit.accession || hit.key || "")}</span></p>`).join("")}</details>`
-      : "";
+        : "");
     const controls = `<div class="row wrap am-actions">
       ${row ? `<button class="soft" id="am-pin">${pinned ? "Remove pin" : f.reference ? "Replace pin" : "Pin manually"}</button>` : ""}
       ${pinned && f.reference.method === "auto" ? '<button id="am-keep">Keep manually</button>' : ""}
@@ -861,7 +926,8 @@ const matching = (() => {
        ${matchReview.description(ref, row, f)}
        <div class="row wrap links">${links(row, ref)}</div></div>
        ${ref.smiles ? '<button id="am-zoom" type="button" disabled><img id="am-draw" alt="Molecular structure" style="visibility:hidden"><span>Enlarge structure</span></button>' : '<span class="small">No drawing available</span>'}</div>
-       <div class="small mono">${esc(row.ref)}</div>${controls}${review}
+       <div class="small mono">${esc(row.ref)}</div>
+       ${row.annotationBasis ? `<div class="small">${esc(row.confidence)} · ${esc(row.annotationBasis)}</div>` : ""}${controls}${review}
        ${decisionNote(r, f, rows, row)}
        ${compare(r, rows, row, f)}
        <h3>Evidence by source</h3>
@@ -980,6 +1046,8 @@ const matching = (() => {
       "significance_flag",
       "candidate_confidence",
       "policy_version",
+      "workflow",
+      "annotation_basis",
       "experimental_path",
       "review_status",
       "is_pinned_candidate",
@@ -1008,6 +1076,11 @@ const matching = (() => {
       "cosine",
       "matched_fragments",
       "spectrum_accession",
+      "spectrum_database",
+      "weighted_cosine",
+      "reverse_cosine",
+      "reference_coverage",
+      "combined_similarity",
       "ms2query_model_score",
       "ms2query_reference_mz",
       "mist_fingerprint_cosine",
@@ -1042,6 +1115,8 @@ const matching = (() => {
         matchReview.significance(activeTest, key),
         scanned ? matchReview.confidence(r, row) : "",
         r.version,
+        workflowName(r.settings),
+        row?.annotationBasis,
         row?.evidencePath,
         f && matchReview.decision(f),
         row && matchReview.isPin(f, row),
@@ -1070,6 +1145,11 @@ const matching = (() => {
         ms?.cosine,
         ms?.matchedPeaks,
         ms?.accession,
+        ms?.database,
+        ms?.weighted,
+        ms?.reverse,
+        ms?.coverage,
+        ms?.integrated,
         sections(r, row)?.ms2query?.score,
         sections(r, row)?.ms2query?.referenceMz,
         sections(r, row)?.mist?.score,
@@ -1154,6 +1234,7 @@ const matching = (() => {
       screen,
       evidencePool,
       evidenceOrder,
+      lipids,
       methods,
       ...rest
     } = r;
@@ -1230,6 +1311,10 @@ const matching = (() => {
         const enabled = [
           o.chebi ? "ChEBI" : "",
           o.gnps && src.gnps ? "GNPS" : "",
+          o.lipidmaps && src.lipidmaps ? "LIPID MAPS" : "",
+          o.metlin && src.metlin ? "METLIN" : "",
+          o.ms2 && o.msdial && src[atlasKey()] ? "MS-DIAL" : "",
+          o.ms2 && o.hmdb && o.hmdb_ms && src.hmdb_ms ? "HMDB MS²" : "",
           o.hmdb && src.hmdb
             ? `HMDB (${number(src.hmdb.count)})`
             : o.hmdb
@@ -1243,7 +1328,10 @@ const matching = (() => {
             (!p.demo &&
             !hosted &&
             o.autoDownload &&
-            ((o.gnps && !src.gnps) || (o.hmdb && !src.hmdb))
+            ((o.gnps && !src.gnps) ||
+              (o.hmdb && !src.hmdb) ||
+              (o.lipidmaps && !src.lipidmaps) ||
+              (o.ms2 && o.msdial && !src[atlasKey()]))
               ? " · First run downloads missing libraries"
               : "");
       })
@@ -1305,9 +1393,11 @@ const matching = (() => {
             ? x.rank === 1
             : filter === humanFilter
               ? x.sources.HMDB
-              : filter in modelFilters
-                ? sections(result(), x)?.[modelFilters[filter]]?.points > 0
-                : matchReview.isPin(p.features[current], x),
+              : ["LIPID MAPS", "METLIN"].includes(filter)
+                ? x.sources[filter]
+                : filter in modelFilters
+                  ? sections(result(), x)?.[modelFilters[filter]]?.points > 0
+                  : matchReview.isPin(p.features[current], x),
         ) ?? 0,
       );
       offset = 0;
@@ -1324,6 +1414,49 @@ const matching = (() => {
       $("#am-list").scrollTop = 0;
     };
     $("#am-csv").onclick = () => audit(result());
+    if ($("#am-lipid-csv"))
+      $("#am-lipid-csv").onclick = () => {
+        const fields = [
+          "name",
+          "family",
+          "formula",
+          "adduct",
+          "ppm",
+          "cosine",
+          "weighted",
+          "reverse",
+          "matched",
+          "coverage",
+          "score",
+          "diagnostic",
+          "chains",
+          "passes",
+        ];
+        csv("msdial-lipid-leads", [
+          [
+            "feature_key",
+            "workflow",
+            "evidence",
+            "tested",
+            "passed",
+            "rank",
+            ...fields,
+          ],
+          ...Object.entries(result().lipids).flatMap(([key, d]) =>
+            d.hits.map((hit, i) => [
+              key,
+              workflowName(result().settings),
+              "in silico",
+              d.tested,
+              d.passed,
+              i + 1,
+              ...fields.map((k) =>
+                k === "chains" ? hit.chains.join("|") : hit[k],
+              ),
+            ]),
+          ),
+        ]);
+      };
     if ($("#am-neighbor-csv"))
       $("#am-neighbor-csv").onclick = () => {
         const cols = [
@@ -1354,15 +1487,22 @@ const matching = (() => {
   // stays in the project for reproducible reruns and portable snapshots.
   function sourceLabel(kind, source) {
     if (!source)
-      return kind === "gnps"
-        ? "No reference library installed"
-        : "ChEBI links available · add HMDB records to search by mass";
-    return `${source.filename} · ${number(source.count)} ${kind === "gnps" ? "spectra" : "records"} · ${number(source.skipped)} skipped`;
+      return (
+        {
+          hmdb: "ChEBI links available · add HMDB records to search by mass",
+          hmdb_ms:
+            "No experimental spectra · use the separate HMDB MS² XML archive",
+          metlin: "No licensed export installed · local import only",
+          lipidmaps: "LMSD structures · 22 MB download",
+          msdial: `In silico spectra · ${mode === "POS" ? 277 : 418} MB download`,
+        }[kind] || "No reference library installed"
+      );
+    return `${source.filename} · ${number(source.count)} ${["gnps", "hmdb_ms", "msdial"].includes(kind) ? "spectra" : "records"} · ${number(source.skipped)} skipped`;
   }
   async function install(kind, file) {
     const text = $("#am-" + kind + "-source"),
       fields = $("#am-config fieldset");
-    const settings = { source: kind };
+    const settings = { source: kind === "msdial" ? atlasKey() : kind };
     const before = text.textContent;
     try {
       fields.disabled = true;
@@ -1419,17 +1559,25 @@ const matching = (() => {
       `<div>${input(key, title, min, max, 1)}<input type="range" min="${min}" max="${max}" data-slider="${key}" aria-label="${title} slider" value="${esc(o[key])}"></div>`;
     const check = (key, title) =>
       `<label class="am-tick"><input type="checkbox" data-opt="${key}" id="am-opt-${key}" ${o[key] ? "checked" : ""}>${esc(title)}</label>`;
-    const source = (kind, title, accept) => `<div class="am-source row wrap">
-      <div class="space">${check(kind, title)}<div class="small" id="am-${kind}-source">${esc(sourceLabel(kind, sources[kind]))}</div></div>
+    const source = (kind, title, accept, format, download) => {
+      const installed = sources[kind === "msdial" ? atlasKey() : kind];
+      return `<div class="am-source row wrap">
+      <div class="space">${check(kind, title)}<div class="small" id="am-${kind}-source">${esc(sourceLabel(kind, installed))}</div></div>
       ${
         hosted
           ? ""
-          : `${kind === "gnps" ? '<button type="button" id="am-download">Download GNPS-LIBRARY</button>' : '<button type="button" id="am-hmdb-download">Download HMDB</button>'}
-      <button type="button" data-load="${kind}">${sources[kind] ? "Replace" : "Index"} ${kind === "gnps" ? "MGF" : "XML / ZIP / table"}</button><input id="am-file-${kind}" type="file" accept="${accept}" hidden>`
+          : `${download ? `<button type="button" data-am-download="${kind}" id="am-${kind === "gnps" ? "" : kind + "-"}download">Download ${download}</button>` : ""}
+      <button type="button" data-load="${kind}">${installed ? "Replace" : "Index"} ${format}</button><input id="am-file-${kind}" type="file" accept="${accept}" hidden>`
       }</div>`;
+    };
     overlay(
       "Auto-match settings · " + mode,
       `<form id="am-config"><fieldset>
+      <label>Identification workflow<select id="am-opt-workflow" data-opt="workflow">
+        <option value="combined">Combined evidence</option>
+        <option value="classic" ${o.workflow === "classic" ? "selected" : ""}>Classic database workflow</option>
+      </select></label>
+      <p class="small" id="am-workflow-note" aria-live="polite"></p>
       <div class="am-fields">
       <label>Search scope${sel("am-scope", scopes, o.scope)}</label>
       ${input("alpha", "ASCA+ feature BH q", 1e-10, 1)}
@@ -1445,17 +1593,23 @@ const matching = (() => {
       ${slider("rodentWeight", "Rodent bonus (max)", 0, 10)}</div>
       <div class="small" id="am-weight-summary" aria-live="polite"></div>
       <div class="row wrap am-options">${check("autoPin", "Auto-pin strong matches")}${check("preview", "Show ? provisional names")}${check("requireQC", "Require both blank and QC data")}</div>
-      <p class="small">Near q flags non-significant features up to the selected percentage above the cutoff. Use 0 to disable. Match significant always uses the selected ASCA+ effect. A pin also requires verified MS² or a matching authentic standard with corroboration. Ties, conflicts and manual decisions are protected.</p>
+      <p class="small">Near q flags non-significant features up to the selected percentage above the cutoff. Use 0 to disable. Match significant uses the selected ASCA+ effect. Automatic pins must meet all workflow criteria. Ties, conflicts and manual decisions are protected.</p>
       <h3>Ion forms · ${mode}</h3>
       <div class="row wrap am-options">${forms[mode].map((form) => `<label class="am-tick"><input type="checkbox" name="am-form" value="${form}" ${o.adducts.includes(form) ? "checked" : ""}>${form}</label>`).join("")}</div>
       <h3>Reference libraries</h3>
       ${hosted ? "" : check("autoDownload", "Fetch missing libraries and set up MIST on first eligible search (about 480 MB for MIST)")}
       <div class="am-source">${check("chebi", "ChEBI 258 · 33,352 neutral entries")}</div>
       <div class="am-source">${check("rodents", "Rodent occurrence · published study annotations")}</div>
-      ${source("gnps", "GNPS · spectral library", ".mgf,.txt")}
-      ${source("hmdb", "HMDB · human candidates for all species", ".xml,.zip,.csv,.tsv,.txt")}
+      ${source("gnps", "GNPS · spectral library", ".mgf,.txt", "MGF", "GNPS-LIBRARY")}
+      ${source("hmdb", "HMDB · human candidates for all species", ".xml,.zip,.csv,.tsv,.txt", "XML / ZIP / table", "HMDB")}
+      ${source("hmdb_ms", "HMDB · experimental MS² paired to HMDB structures", ".xml,.zip", "XML / ZIP")}
+      ${source("metlin", "METLIN · authorized structures or spectra", ".csv,.tsv,.msp,.mgf,.txt", "table / MSP / MGF")}
+      ${source("lipidmaps", "LIPID MAPS · LMSD structures", ".sdf,.zip", "SDF / ZIP", "LMSD")}
+      ${source("msdial", "MS-DIAL · predicted lipid spectra · " + mode, ".msp", "MSP", "VS69 " + mode)}
+      <p class="small"><a target="_blank" rel="noopener noreferrer" href="https://lipidmaps.org/databases/lmsd/download">LIPID MAPS</a> adds structures by exact mass. <a target="_blank" rel="noopener noreferrer" href="https://zenodo.org/records/10953284">MS-DIAL VS69</a> screens lipid classes and chain signals from linked fragments. Its predicted entries cannot earn an exact pin.</p>
+      <p class="small">METLIN requires an authorized local export. Supply METLIN_ID, Name and SMILES for a structure table. Spectra require a compatible precursor and adduct. Only explicitly experimental references can support a pin.</p>
       <p class="small">HMDB searches human records by mass even for rat and mouse studies. Set its bonus to zero to keep candidates without adding points. No rodent record is required.</p>
-      <p class="small">${hosted ? "Install large libraries using the desktop app." : "Both indexes total 40 MB. If unavailable, the original files total about 1.3 GB and take longer to index. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
+      <p class="small">${hosted ? "Install large libraries using the desktop app." : "GNPS and HMDB structure indexes total 40 MB. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
       <details class="am-group"><summary>Evidence steps and tolerances</summary>
        <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "ms2query", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
        <p class="small"><strong>MIST runs automatically on compatible positive spectra.</strong> It checks whether the proposed structure beats other structures with the same formula and ion form. MS2Query analogs stay separate. Both models share 44 points proportionally with SIRIUS and MS² library matches.</p>
@@ -1473,6 +1627,8 @@ const matching = (() => {
        ${input("rtWindow", "Coelution (min)", 0, 10)}${input("minCorrelation", "Ion correlation", 0, 1)}
        ${input("rtTolerance", "Standard RT ± min", 0.001, 10)}${input("fragmentDa", "Fragment ± Da", 0.0001, 1)}
        ${input("minCosine", "Minimum cosine", 0.1, 1)}${input("minFragments", "Matched fragments", 2, 100, 1)}
+       ${input("minLipidScore", "Classic / lipid similarity", 0, 1)}
+       ${input("minLipidCoverage", "Min reference coverage", 0, 1)}
        ${input("minBlankRatio", "Min sample / blank", 0, 1e6)}${input("maxQcRsd", "Max QC RSD (%)", 0, 1e6)}
        <label>LC method<input data-opt="method" value="${esc(o.method)}" placeholder="Same method" maxlength="160"></label>
        </div>
@@ -1488,16 +1644,39 @@ const matching = (() => {
       <span class="small" id="am-name-${k}">${esc(files[k]?.name || "")}</span><button type="button" data-remove-file="${k}">Clear</button></div>`,
         )
         .join("")}
-      <p class="small">Use full InChIKey, chebi_id or neutral SMILES with rt_min and authentic (yes/no). For occurrence use database, matrix and evidence. MGF requires FEATURE_ID linked to your row ID. Study attachments are saved in the project. Standards up to 4 MiB, spectra up to 16 MiB per file.</p>
+      <p class="small">Use full InChIKey, chebi_id or neutral SMILES with rt_min and authentic (yes/no). For occurrence use database, matrix and evidence. MGF requires FEATURE_ID linked to your row ID. Classic needs SpectrumType set to experimental or measured in a study MSP. Study attachments are saved in the project. Standards up to 4 MiB, spectra up to 16 MiB per file.</p>
       <button id="am-template" type="button">Standards CSV template</button></details>
       <div class="row wrap am-save"><button type="button" id="am-defaults">Restore defaults</button><b class="space"></b><button type="submit" class="accent">Save settings</button></div>
     </fieldset></form>`,
       true,
     );
-    if ($("#am-download"))
-      $("#am-download").onclick = () => install("gnps").catch(fail);
-    if ($("#am-hmdb-download"))
-      $("#am-hmdb-download").onclick = () => install("hmdb").catch(fail);
+    for (const b of $$("[data-am-download]"))
+      b.onclick = () => install(b.dataset.amDownload).catch(fail);
+    function syncWorkflow() {
+      const classic = $("#am-opt-workflow").value === "classic";
+      $("#am-workflow-note").textContent = classic
+        ? "Mass search → local MS² comparison → MS2Query and positive-ion MIST → standard RT when available. Good requires a measured library match. SIRIUS is excluded. Without linked scans the result is a shortlist for review."
+        : "Combine mass, ion patterns, spectra, SIRIUS, models and standards. Choose Classic to require a local fragment comparison for every Good result.";
+      for (const key of ["ms2", "ms2query", "sirius"]) {
+        const node = $("#am-opt-" + key);
+        if (classic && !node.disabled)
+          node.dataset.prior = String(
+            o.workflow === "classic" && node.dataset.prior == null
+              ? (o.combinedToggles?.[key] ?? defaults[key])
+              : node.checked,
+          );
+        if (classic) node.checked = key !== "sirius";
+        else if (node.disabled) node.checked = node.dataset.prior === "true";
+        node.disabled = classic;
+      }
+      const weight = $("#am-opt-ms2queryWeight");
+      weight.min = $('[data-slider="ms2queryWeight"]').min = classic ? 1 : 0;
+      if (classic && !Number(weight.value))
+        weight.value = defaults.ms2queryWeight;
+      syncSliders();
+    }
+    $("#am-opt-workflow").onchange = syncWorkflow;
+    syncWorkflow();
     function syncSliders() {
       for (const field of $$("[data-slider]"))
         field.value = $("#am-opt-" + field.dataset.slider).value;
@@ -1554,6 +1733,8 @@ const matching = (() => {
         $("#am-study-" + k).value = "";
       };
     $("#am-defaults").onclick = () => {
+      $("#am-opt-workflow").value = defaults.workflow;
+      syncWorkflow();
       for (const field of $$("[data-opt]")) {
         const value = defaults[field.dataset.opt];
         if (field.type === "checkbox") field.checked = value;
@@ -1598,6 +1779,14 @@ const matching = (() => {
           : el.type === "number"
             ? el.valueAsNumber
             : el.value.trim();
+    }
+    if (o.workflow === "classic") {
+      o.combinedToggles = Object.fromEntries(
+        ["ms2", "ms2query", "sirius"].map((key) => [
+          key,
+          $("#am-opt-" + key).dataset.prior === "true",
+        ]),
+      );
     }
     for (const k of Object.keys(labels)) {
       const file = $("#am-study-" + k).files[0];

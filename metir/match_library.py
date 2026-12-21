@@ -17,7 +17,7 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Crippen, rdMolDescriptors
 
-from . import gnps, io, openmsio, reference
+from . import gnps, hmdb_ms, io, metlin, openmsio, reference
 from .chem import normal
 
 
@@ -317,6 +317,9 @@ class MatchLibrary:
         self.mode = mode
         self._features = project.get("features", {})
         self.use_ms2 = settings.get("ms2", True)
+        self.classic = settings.get("workflow") == "classic"
+        self.min_integrated = settings.get("minLipidScore", 0.70)
+        self.min_coverage = settings.get("minLipidCoverage", 0.30)
         self.use_rt = settings.get("retention", True)
         self.use_biology = settings.get("biology", True)
         self.ppm = _setting(settings, "ppm")
@@ -342,6 +345,7 @@ class MatchLibrary:
         self._last = None
         self._imported = defaultdict(list)
         self._gnps = None
+        self._metlin = self._hmdb_ms = None
         self._queries = None
         self._trend = None
         standards = _file(settings, "standards", MAX_STANDARD_BYTES)
@@ -363,6 +367,11 @@ class MatchLibrary:
     def add_gnps(self, db):
         """Attach the caller's read-only SQLite snapshot for lazy fragment lookup."""
         self._gnps = db
+
+    def attach_indexes(self, active):
+        """Use only the reference libraries enabled for this polarity and run."""
+        self._metlin = active["metlin"][0] if "metlin" in active else None
+        self._hmdb_ms = active["hmdb_ms"][0] if "hmdb_ms" in active else None
 
     def _mode(self, row):
         """Do not assume a +1 ion when a spectrum has a different charge."""
@@ -526,6 +535,25 @@ class MatchLibrary:
                     entry["rt"] = seconds / 60
                 self._scans[key].append(entry)
             else:
+                tags = " ".join(
+                    header.get(k, "")
+                    for k in (
+                        "spectrumtype",
+                        "spectratype",
+                        "source",
+                        "comment",
+                        "comments",
+                        "instrumenttype",
+                        "instrument",
+                    )
+                )
+                entry["predicted"] = bool(metlin.PREDICTION.search(tags)) or header.get(
+                    "predicted", ""
+                ).lower() in {"yes", "true", "1"}
+                entry["experimental"] = header.get("spectrumtype", "").lower() in {
+                    "measured",
+                    "experimental",
+                }
                 self._hits[key].append(entry)
                 if candidate:
                     self._records.setdefault(key, candidate)
@@ -757,7 +785,45 @@ class MatchLibrary:
             matchedPeaks=count,
         )
 
-    def _ms2(self, feature, key, adduct):
+    def _local_hit(self, source, measured, peaks, database, accession, restriction=""):
+        """Compare a reference once. Projected or unresolved ions are review only."""
+        label = f"{source} vs {database} · {accession}"
+        if self.classic:
+            from .msdial import compare
+
+            match = compare(measured, peaks, self.fragment_da)
+            metrics = (
+                match[0]
+                if match
+                else dict(
+                    cosine=0, matched=0, weighted=0, reverse=0, coverage=0, score=0
+                )
+            )
+            hit = self._similarity(label, metrics["cosine"], metrics["matched"])
+            score, fraction = metrics["score"], metrics["coverage"]
+            hit.update(
+                integrated=score,
+                coverage=fraction,
+                weighted=metrics["weighted"],
+                reverse=metrics["reverse"],
+            )
+            hit["detail"] += (
+                f" Weighted {hit['weighted']:.3f} · reverse {hit['reverse']:.3f} · "
+                f"coverage {fraction:.1%} (≥{self.min_coverage:.1%}) · combined {score:.3f} (≥{self.min_integrated:g})."
+            )
+            if score < self.min_integrated or fraction < self.min_coverage:
+                hit.update(status="neutral", verified=False, strength=0.0)
+            elif hit["verified"]:
+                hit["strength"] = score
+        else:
+            hit = self._similarity(label, *_cosine(measured, peaks, self.fragment_da))
+        if restriction:
+            hit.update(status="neutral", verified=False, strength=0.0)
+            hit["detail"] += " " + restriction + " Review only."
+        hit.update(database=database, accession=accession, local=True)
+        return hit
+
+    def _ms2(self, feature, key, adduct, candidate):
         """Choose the strongest eligible exact hit without adding replicate scores."""
         mz = _number(feature.get("mz"))
         scores = []
@@ -772,6 +838,9 @@ class MatchLibrary:
                 " · " + hit["database"] if hit["database"] else ""
             )
             report = self._similarity(source, hit["cosine"], hit["matchedPeaks"])
+            if self.classic:
+                report.update(status="neutral", verified=False, strength=0.0)
+                report["detail"] += " Classic requires locally compared fragments."
             if hit["accession"]:
                 report["accession"] = hit["accession"]
             scores.append(report)
@@ -784,10 +853,17 @@ class MatchLibrary:
                     mz, entry["mz"]
                 ):
                     continue
-                cosine, count = _cosine(measured, entry["peaks"], self.fragment_da)
+                restriction = "Predicted reference." if entry["predicted"] else ""
+                if self.classic and not entry["experimental"] and not restriction:
+                    restriction = "Classic requires an MSP SpectrumType of experimental or measured."
                 scores.append(
-                    self._similarity(
-                        f"{source} vs MSP · {entry['title']}", cosine, count
+                    self._local_hit(
+                        source,
+                        measured,
+                        entry["peaks"],
+                        "MSP",
+                        entry["title"],
+                        restriction,
                     )
                 )
             # Query the disk index only when both an identity and an explicitly
@@ -801,17 +877,69 @@ class MatchLibrary:
                     reference_peaks = _peaks(peaks, precursor, self.fragment_da)
                     if not reference_peaks:
                         continue
-                    cosine, count = _cosine(measured, reference_peaks, self.fragment_da)
-                    result = self._similarity(
-                        f"{source} vs GNPS · {accession}", cosine, count
+                    scores.append(
+                        self._local_hit(
+                            source, measured, reference_peaks, "GNPS", accession
+                        )
                     )
-                    result.update(accession=accession, database="GNPS")
-                    scores.append(result)
+            if self._metlin is not None:
+                for accession, precursor, peaks, experimental in metlin.spectra(
+                    self._metlin, key, self.mode, adduct
+                ):
+                    if not self._close(mz, precursor):
+                        continue
+                    reference_peaks = _peaks(peaks, precursor, self.fragment_da)
+                    if reference_peaks:
+                        reason = (
+                            ""
+                            if experimental
+                            else "Predicted or unspecified METLIN reference."
+                        )
+                        scores.append(
+                            self._local_hit(
+                                source,
+                                measured,
+                                reference_peaks,
+                                "METLIN",
+                                accession,
+                                reason,
+                            )
+                        )
+            # Only a direct HMDB structure record may link a spectrum. A
+            # cross-reference can point to another isomer or a parent salt.
+            accession = candidate.get("sources", {}).get("HMDB")
+            if accession and self._hmdb_ms is not None:
+                theory = self._theory(candidate["mass"], adduct)
+                for sid, precursor, peaks in hmdb_ms.spectra(
+                    self._hmdb_ms, accession, self.mode, adduct, theory
+                ):
+                    reference_peaks = _peaks(
+                        peaks, precursor or theory, self.fragment_da
+                    )
+                    if reference_peaks:
+                        reason = "" if precursor else "Unresolved HMDB ion form."
+                        scores.append(
+                            self._local_hit(
+                                source, measured, reference_peaks, "HMDB", sid, reason
+                            )
+                        )
         if scores:
-            return max(
+            # Replicates, collision energies and overlapping libraries are
+            # alternative references, never independent identification votes.
+            best = max(
                 scores,
-                key=lambda s: (s["verified"], s["cosine"], s["matchedPeaks"] or 0),
+                key=lambda s: (
+                    s["verified"],
+                    s.get("integrated", s["cosine"]),
+                    s["matchedPeaks"] or 0,
+                ),
             )
+            providers = sorted({s["database"] for s in scores if s.get("database")})
+            if len(providers) > 1:
+                best["detail"] += (
+                    " Compared " + ", ".join(providers) + ". Best hit counted once."
+                )
+            return best
         if analog:
             return _section(
                 "neutral",
@@ -847,7 +975,12 @@ class MatchLibrary:
                     "No measured MS² linked to this feature. Attach the matching "
                     "RAW or mzML runs, or an MGF with FEATURE_ID and PEPMASS."
                 )
-        elif not self._hits and self._gnps is None:
+        elif (
+            not self._hits
+            and self._gnps is None
+            and self._metlin is None
+            and self._hmdb_ms is None
+        ):
             reason = "missingLibrary"
             detail = (
                 f"{query[0]} scan ready. Enable GNPS or add an MSP library in Settings."
@@ -974,7 +1107,7 @@ class MatchLibrary:
         self._select(feature)
         records = self._standards.get(key, ())
         return dict(
-            ms2=self._ms2(feature, key, adduct) if self.use_ms2 else {},
+            ms2=self._ms2(feature, key, adduct, candidate) if self.use_ms2 else {},
             retention=self._retention(feature, candidate, records)
             if self.use_rt
             else {},

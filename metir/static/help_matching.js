@@ -64,7 +64,7 @@ function matchGuide() {
       steps: [
         [
           "Choose which ions to search",
-          `Settings currently specifies “${o.scope}” in ${mode}. Check that your table has measured m/z values. To search only a particular effect, use Match significant in ASCA+.`,
+          `Settings currently specifies “${o.scope}” in ${mode}. Choose Classic database workflow to require local MS² confirmation. Use Match significant in ASCA+ to restrict the search to one effect.`,
           settings,
           "For a quick trial, select an ion in Explore, choose Research, then set the scope to Current ion. Retained uses the processing filters. Selected for MS² uses the follow-up list.",
         ],
@@ -90,7 +90,7 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "METIR downloads missing indexes once, about 40 MB for both. MIST installs on first eligible positive search, about 480 MB. If an index mirror fails, METIR tries larger source files. Review any warnings.",
+            : "First-use downloads include GNPS and HMDB (40 MB), LIPID MAPS (22 MB), MS-DIAL for linked spectra (277 MB positive or 418 MB negative) and MIST for compatible positive ions (about 480 MB). Review search notes for missing sources.",
           '[data-act="match-run"]',
           "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
         ],
@@ -156,8 +156,13 @@ function matchGuide() {
     };
   if (!row)
     return {
-      goal: `Feature #${f.id} has no candidate in this run. Check how it was measured before changing the thresholds.`,
+      goal: `Feature #${f.id} has no exact structure candidate in this run. Check how it was measured before changing the thresholds.`,
       steps: [
+        ...(r.lipids?.[f.key] ? [[
+          "Review possible lipids",
+          "An atlas entry can suggest a lipid class even without a structure match. Check class markers and chain signals under MS-DIAL lipids and export the Lipid CSV.",
+          "#am-lipids",
+        ]] : []),
         [
           "Check the precursor",
           f.mz > 0
@@ -230,8 +235,14 @@ function matchGuide() {
         "Check the measured evidence",
         `MS² contributed ${points("ms2")} points and retention time contributed ${points("retention")}. Select ? beside any check to see what it measures and how to interpret it.`,
         '[data-check="ms2"]',
-        r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
+        cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
       ],
+      ...(r.lipids?.[f.key] ? [[
+        "Check the lipid evidence",
+        "Open MS-DIAL lipids for this ion. Inspect the class marker, chain signals and alternative entries. A predicted library name cannot distinguish unobserved chain positions or stereochemistry.",
+        "#am-lipids",
+        "LIPID MAPS lists structures with compatible masses. MS-DIAL compares fragment patterns separately. The Lipid CSV preserves the screen results even when a structure is unresolved.",
+      ]] : []),
       ...(evidence.ms2query &&
       (r.models?.ms2query?.stats || r.models?.mist?.stats)
         ? [
@@ -239,7 +250,7 @@ function matchGuide() {
               "Check model support",
               `MS2Query contributed ${points("ms2query")} points and MIST contributed ${points("mist")}. Filter by model support to see the highest supported rank for each feature. Analogs are listed under spectral neighbors.`,
               '[data-check="ms2query"]',
-              r.methods ? `The four methods share 44 points proportionally. MIST needs cosine ≥ ${r.settings.minMistScore} and ≥ ${r.settings.mistMinPeaks} assigned fragments. For a library-based Good call, its lead must reach ${r.settings.mistMargin} when competitors exist. Without one, look for ion, leading full-key SIRIUS or compatible MS2Query support.` : "Archived results may have allocated all spectral credit before MIST ran.",
+              r.methods ? `Spectral checks share 44 points proportionally. MIST needs cosine ≥ ${r.settings.minMistScore} and ≥ ${r.settings.mistMinPeaks} assigned fragments. Without an authentic standard its lead must reach ${r.settings.mistMargin} when competitors exist. With no competitor, look for compatible MS2Query or supporting ion evidence.` : "Archived results may have allocated all spectral credit before MIST ran.",
             ],
           ]
         : []),
@@ -331,6 +342,12 @@ function matchingDialog(root) {
       goal: "Choose the evidence to use in this polarity. Select a field to see how changing it affects the next run.",
       steps: [
         [
+          "Choose the workflow",
+          "Classic database workflow starts with precursor mass and requires local fragment agreement. Combined evidence also accepts reported spectral hits or corroborated standards.",
+          "#am-opt-workflow",
+          "Classic uses MS2Query and positive-ion MIST. The reverse cosine focuses on matching peaks, while reference coverage penalizes missing fragments. Tune both thresholds with known controls.",
+        ],
+        [
           "Choose the features",
           screen
             ? `Match significant uses the selected ASCA+ effect and q ≤ ${value("alpha")}. Search scope applies when you run Auto-match from Search.`
@@ -370,7 +387,7 @@ function matchingDialog(root) {
         ],
         [
           "Check the libraries",
-          "ChEBI and HMDB supply structures by mass. GNPS supplies structures and reference spectra. Rodent studies add context. Check the installed counts beside each library.",
+          "ChEBI, LIPID MAPS and HMDB supply structures by mass. Add GNPS, HMDB experimental spectra and authorized METLIN exports for MS². MS-DIAL separately screens predicted lipid fragments.",
           "#am-opt-chebi",
           "Index provider libraries once per desktop. If an automatic download fails, index an authorized local GNPS MGF or HMDB XML, ZIP or table. Study-specific files belong under Study evidence.",
         ],

@@ -4,6 +4,13 @@
 // the form. Never copy a user's notes, filenames or sample labels into help.
 const settingHelp = (() => {
   const matchFields = {
+    workflow: "Classic starts with accurate mass and checks local reference fragments, MS2Query and positive-ion MIST. A same-method standard can corroborate an MS² match. Combined evidence also accepts reported matches and several routes using standards.",
+    minLipidScore: "Classic and the MS-DIAL screen use (3 × weighted cosine + 2 × reverse cosine + coverage) / 6. Higher values favor close agreement. This similarity is not a probability.",
+    minLipidCoverage: "Fraction of the prepared reference peaks that match a measured product. Three shared peaks out of ten give 0.30. A minimum coverage prevents a few intense peaks from hiding many missing fragments.",
+    lipidmaps: "Search the LIPID MAPS Structure Database by neutral mass and selected adducts. Inspect the LM accession, structure and competing isomers before accepting a name.",
+    msdial: "Search the local predicted library for this polarity. Inspect the matched class marker and chain signals under MS-DIAL lipids. Names are library hypotheses. A screen pass cannot identify a precise lipid structure.",
+    metlin: "Use a licensed local table or spectral export. Include METLIN_ID, Name and neutral SMILES. Mark measured spectra with SpectrumType set to experimental and specify the precursor and adduct. Predicted and unmarked spectra stay in review.",
+    hmdb_ms: "Install the separate experimental MS/MS XML ZIP and enable HMDB structures. METIR checks the direct accession and ion form. Polarity alone is insufficient to confirm the ion.",
     scope:
       "Current ion uses the feature selected in Explore. Retained uses the processing decisions. The ASCA+ button always uses its selected effect, regardless of this scope.",
     species:
@@ -39,7 +46,7 @@ const settingHelp = (() => {
     "am-form":
       "Choose forms compatible with your mobile phase and polarity. Adding an implausible adduct increases the number of unrelated candidates. At least one form must remain checked.",
     autoDownload:
-      "Desktop searches fetch missing indexes (about 40 MB) and install MIST (about 480 MB) on first compatible use. Turn downloads off for offline work. Installed MIST still runs. No study data is sent.",
+      "Desktop downloads include GNPS and HMDB indexes (40 MB), LIPID MAPS (22 MB), MS-DIAL spectra (277 MB positive or 418 MB negative) and MIST (about 480 MB) on first compatible use. Turn downloads off for offline work. No study data is sent.",
     chebi:
       "Use the bundled neutral structures to find candidates by accurate mass. A reference can also link to HMDB. Matching the mass does not resolve isomers.",
     rodents: evidenceHelp.rodent,

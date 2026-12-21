@@ -157,6 +157,10 @@ const matchReview = (() => {
     "Unpinned · locked",
     "Provisional",
     "HMDB candidates",
+    "LIPID MAPS",
+    "METLIN",
+    "MS-DIAL lipid leads",
+    "MS-DIAL screen passed",
     "Matched",
     "Unmatched",
     "Multiple candidates",
@@ -181,6 +185,12 @@ const matchReview = (() => {
         return g.human >= 0;
       case "MS2Query neighbors":
         return g.hasNeighbors;
+      case "MS-DIAL lipid leads":
+        return g.lipidLeads;
+      case "MS-DIAL screen passed":
+        return g.hasLipids;
+      case "LIPID MAPS":
+      case "METLIN":
       case "MS2Query support":
       case "MIST support":
       case "Verified MS²":
@@ -260,6 +270,11 @@ const matchReview = (() => {
     if (e.ms2.status === "disabled")
       return "Enable MS² in Settings and compare a measured spectrum with a reference for this adduct.";
     if (!e.ms2.verified) {
+      if (cfg.workflow === "classic") {
+        if (e.ms2.coverage != null && e.ms2.coverage < cfg.minLipidCoverage)
+          return `Only ${fmt(e.ms2.coverage * 100, 1)}% of reference peaks matched. Classic requires ${fmt(cfg.minLipidCoverage * 100, 1)}%. Check signal quality, collision energy and ion form.`;
+        return "Classic needs locally paired fragments. Link a measured scan, check the exact reference ion and inspect the combined similarity and coverage. A reported score or RT alone cannot qualify.";
+      }
       if (e.retention.authentic && e.retention.status === "support")
         return "Check isotope and adduct partners or a leading full-key SIRIUS result to corroborate the standard.";
       return "Link a measured MS² spectrum by feature ID or add an authentic same-method standard with supporting ion evidence.";
@@ -366,7 +381,8 @@ const matchReview = (() => {
       ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(r.ranking?.sourceCounts ? new Map(Object.entries(r.ranking.sourceCounts)) : sources), "An ion can match more than one database. Coverage includes alternatives.")}
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
       ${r.models?.ms2query?.stats || r.models?.mist?.stats ? card("Spectral models", stats(["MS2Query neighbors", "MS2Query support", "MIST support", "Verified MS²"]), "Includes all ranks. Neighbors include analogs. Support requires credited points.") : ""}
-      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up. ${r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
+      ${r.sources?.msdial_pos || r.sources?.msdial_neg ? card("Lipid evidence", stats(["MS-DIAL lipid leads", "MS-DIAL screen passed"]), "The lipid screen uses predicted spectra. Its leads do not establish an exact identity.") : ""}
+      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up. ${r.settings.workflow==="classic" ? "Classic requires a locally verified MS² match plus corroboration." : r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
       </div>`;
   }
   return {

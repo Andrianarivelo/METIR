@@ -88,8 +88,7 @@ def shortlist(ranked, depth, feature):
     for row in ranked:
         ev = row["evidence"]
         flags = {name for name in ("ms2", "ms2query", "mist") if ev[name]["points"] > 0}
-        if "HMDB" in row["sources"]:
-            flags.add("HMDB")
+        flags.update({"HMDB", "METLIN", "LIPID MAPS"}.intersection(row["sources"]))
         if row["ref"] != lead and row["ref"][:14] == lead[:14]:
             flags.add("stereo")
         if row["ref"] == pin.get("inchikey") and row["adduct"] == pin.get("adduct"):

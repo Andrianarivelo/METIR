@@ -26,6 +26,16 @@ END IONS
 TABLE = f"""accession,name,formula,monoisotopic_mass,inchikey,biospecimen_locations
 HMDB0001847,Caffeine,C8H10N4O2,194.08037556,{KEY},Blood
 """
+ATLAS = f"""Name: Synthetic atlas lead
+PrecursorMZ: {MZ}
+Precursor_type: [M+H]+
+Ion_mode: Positive
+CompoundClass: Test
+Num Peaks: 3
+76.1 3
+118.064 13
+146.06 9
+"""
 
 
 def check(page):
@@ -79,7 +89,18 @@ def check(page):
     page.locator("[data-slider=hmdbWeight]").press("End")
     assert page.input_value("#am-opt-hmdbWeight") == "10"
     assert "10 points" in page.inner_text("#modal-help-reading")
-    for source, name, text in (("hmdb", "test.csv", TABLE), ("gnps", "ref.mgf", MGF)):
+    assert page.input_value("#am-opt-workflow") == "combined"
+    assert page.is_visible("#am-lipidmaps-download")
+    page.select_option("#am-opt-workflow", "classic")
+    assert page.is_checked("#am-opt-ms2query") and page.is_disabled("#am-opt-sirius")
+    page.select_option("#am-opt-workflow", "combined")
+    assert not page.is_checked("#am-opt-ms2query")
+    page.select_option("#am-opt-workflow", "classic")
+    for source, name, text in (
+        ("hmdb", "test.csv", TABLE),
+        ("gnps", "ref.mgf", MGF),
+        ("msdial", "atlas.msp", ATLAS),
+    ):
         file("#am-file-" + source, name, text)
         page.wait_for_function(
             "([k,v])=>!pendingJob && document.querySelector('#am-'+k+'-source').textContent.startsWith(v)",
@@ -98,7 +119,8 @@ def check(page):
     page.select_option("#term", "Group")
     assert "imported feature q" in page.inner_text("#help-reading")
     act("match-asca")
-    page.wait_for_selector(".am-q")
+    # The first classic run also loads the installed model files from disk.
+    page.wait_for_selector(".am-q", timeout=180000)
     assert "1 of 2 features" in page.inner_text("#help-reading")
     assert "1 had a direct HMDB hit" in page.inner_text("#help-reading")
     assert page.evaluate(
@@ -118,6 +140,16 @@ def check(page):
     assert "Blood" in page.inner_text("#am-detail .am-bio")
     assert "GNPS" in page.inner_text("#am-detail")
     assert "HMDB · 1 feature" in page.inner_text("#am-human")
+    assert page.evaluate(
+        "p.matching.POS.settings.workflow==='classic' && !p.matching.POS.settings.sirius"
+    )
+    page.select_option("#am-filter", "MS-DIAL screen passed")
+    assert "Synthetic atlas lead" in page.inner_text("#am-lipids")
+    with page.expect_download() as lipid_csv:
+        page.click("#am-lipid-csv")
+    assert "Synthetic atlas lead" in lipid_csv.value.path().read_text(
+        encoding="utf-8-sig"
+    )
     before_preview = page.evaluate("JSON.stringify(p.features)")
     page.click("#am-stats")
     page.click("#am-human")
@@ -159,6 +191,8 @@ def check(page):
     )
     assert rows[0]["pin_method"] == "auto" and float(rows[0]["human_points"]) == 10
     assert rows[0]["spectrum_accession"] == "CCMSLIB00000000001"
+    assert rows[0]["workflow"] == "Classic database workflow"
+    assert float(rows[0]["combined_similarity"]) > 0.999
     assert rows[-1]["decision_basis"] == "Outside screen"
     page.click("#am-pin")
     assert "locked" in page.inner_text("#help-reading")
@@ -181,6 +215,9 @@ def check(page):
     page.wait_for_function("() => p.matching?.POS?.matched===2")
     assert page.evaluate(
         "p.features['POS/1'].reference.method==='manual' && p.matchSettings.POS.hmdbWeight===10 && p.matchFiles.POS.mgf.name==='ions.mgf'"
+    )
+    assert page.evaluate(
+        "p.matchSettings.POS.workflow==='classic' && p.matching.POS.lipids['POS/1'].passed===1"
     )
     assert not errors, errors
     print(

@@ -43,7 +43,32 @@ HMDB_SHA256 = "260ffcfa1e284de1390866aaaf5694b13a6dd68f7b77a6587669c6fffb59340b"
 USER_AGENT = (
     "METIR/0.5.0 (desktop mass spectrometry; https://github.com/Andrianarivelo/METIR)"
 )
-SOURCES = ("gnps", "hmdb")
+# Publisher releases only. METLIN and experimental HMDB spectra are
+# user-supplied. Keep each MS-DIAL polarity in a separate replaceable index.
+ATLAS = (
+    "https://zenodo.org/api/records/10953284/files/MSDIAL-TandemMassSpectralAtlas-VS69-"
+)
+PUBLIC = {
+    "lipidmaps": (
+        "https://lipidmaps.org/download/files/LMSD_sdf.zip",
+        22256716,
+        "71c9df7ab28143129ef12324fe4d0b9db86b002e2ca4f393ee8364fb541d57fd",
+        "LIPID MAPS · LMSD SDF",
+    ),
+    "msdial_pos": (
+        ATLAS + "Pos.msp/content",
+        277248272,
+        "4a40c65bda471affb794e13a10961ab83b4fac6949fb4aa30ad5e419e46daa9e",
+        "MS-DIAL · VS69 POS",
+    ),
+    "msdial_neg": (
+        ATLAS + "Neg.msp/content",
+        418295847,
+        "8f5bc0feeb4384b6e01c3a5b12ca66c34ae8fbb968f11a23d7ae69f6128d6e66",
+        "MS-DIAL · VS69 NEG",
+    ),
+}
+SOURCES = ("gnps", "hmdb", "metlin", "hmdb_ms", *PUBLIC)
 MAX_BYTES = 8 * 1024**3
 CHUNK = 512 * 1024
 
@@ -241,7 +266,11 @@ class Catalog:
         """Publish only a fully built index. An interrupted install leaves the old one."""
         kind = settings["source"]
         if kind not in SOURCES:
-            raise ValueError("Select HMDB or GNPS.")
+            raise ValueError("Select a supported reference library.")
+        if settings.get("download") is True and kind not in (*PUBLIC, *INDEXES):
+            raise ValueError(
+                "Choose an authorized local reference file for this library."
+            )
         if not self._building.acquire(blocking=False):
             raise ValueError("Another library is being indexed. Wait for it to finish.")
         try:
@@ -279,6 +308,18 @@ class Catalog:
                 )
                 if fingerprint:
                     label = Path(str(settings.get("filename") or kind)).name[:180]
+                elif kind in PUBLIC:
+                    url, size, digest, label = PUBLIC[kind]
+                    try:
+                        fingerprint = _verified_download(
+                            url, source, size, digest, report, label
+                        )
+                    except InterruptedError:
+                        raise
+                    except (OSError, ValueError, HTTPException) as exc:
+                        raise ValueError(
+                            f"{label} could not be verified. Import a local publisher file in Settings."
+                        ) from exc
                 elif automatic or settings.get("preferIndex") is True:
                     try:
                         info = _ready_index(kind, source, output, report)
@@ -301,8 +342,19 @@ class Catalog:
                         fingerprint = fetch(source, report)
                     if kind == "gnps":
                         from .gnps import build
-                    else:
+                    elif kind == "hmdb":
                         from .hmdb import build
+                    elif kind == "lipidmaps":
+                        from .lipidmaps import build
+                    elif kind == "metlin":
+                        from .metlin import build
+                    elif kind == "hmdb_ms":
+                        from .hmdb_ms import build
+                    else:
+                        from functools import partial
+                        from . import msdial
+
+                        build = partial(msdial.build, mode=kind[-3:].upper())
 
                     report(30, f"Indexing {kind.upper()}")
                     info = build(
@@ -352,8 +404,8 @@ class Catalog:
         installed = self.status()
         missing = [
             kind
-            for kind in ("hmdb", "gnps")
-            if settings.get(kind, True) and kind not in installed
+            for kind in ("hmdb", "gnps", *PUBLIC)
+            if settings.get(kind, kind in INDEXES) and kind not in installed
         ]
         for i, kind in enumerate(missing):
 
