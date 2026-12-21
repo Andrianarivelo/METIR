@@ -273,6 +273,7 @@ const discoveryGuides = (() => {
             "Consider other differences",
             "Use Adjust for to include a second factor, such as batch. Injection order accounts for a steady trend as the instrument runs.",
             "#ins-block",
+            "Check that both groups occur within batches. If the instrument measured a different group in each batch, the model may be unable to distinguish a treatment difference from a batch difference.",
           ],
           [
             "Choose optional views",
@@ -394,6 +395,7 @@ const discoveryGuides = (() => {
             "Understand the score",
             "Each sample gets an average across the measured members of a set. Standardized puts their signals on comparable scales before averaging.",
             "#pw-tune",
+            "If two members move in opposite directions, their changes can cancel in the average. Review the individual profiles, the number of usable members and any candidates that share one identity.",
           ],
           [
             "Compare sets",
@@ -685,6 +687,7 @@ const discoveryGuides = (() => {
             "Match specimens",
             "Choose a column that identifies each specimen once in each mode. Duplicate labels are skipped. A subject sampled twice needs two specimen IDs.",
             "#du-specimen",
+            "For example, one animal might contribute a specimen before treatment and another after. Give the two specimens different IDs, then use each specimen ID in both polarities. Keep the shared animal ID for paired comparisons.",
           ],
           [
             "Choose the question",
@@ -886,6 +889,7 @@ const discoveryGuides = (() => {
           "Read the wheel",
           "Each sector is a block. Read inward from detection to direction of change, statistical evidence and your review. Dark gaps mean information is missing.",
           "#blk-wheel",
+          "Open a sector and compare the number of significant members with the number tested. A block with 10 hits out of 100 tested has a smaller fraction of hits than one with 5 out of 10.",
         ],
         [
           "Compare the counts",

@@ -58,6 +58,7 @@ def check(page, shots):
     # Second file: keep is offered and ticked, the conflicting row is ignored.
     load(page, "second.csv", SECOND)
     assert page.is_checked("#keep-linked")
+    assert "Protect previous links" in page.inner_text("#modal-help-reading")
     page.select_option("#join-order", "position")
     page.wait_for_selector("#join-sheet:not([disabled])")
     note = page.inner_text("#match-count")
@@ -68,14 +69,26 @@ def check(page, shots):
     # Unticking shows the conflict again, ticking restores the safe preview.
     page.uncheck("#keep-linked")
     page.wait_for_selector("#replace-cells")
+    assert "Resolve conflicting values" in page.inner_text("#modal-help-reading")
     page.check("#keep-linked")
     page.wait_for_selector("#join-sheet:not([disabled])")
+    assert "Resolve conflicting values" not in page.inner_text("#modal-help-reading")
     page.click("#join-sheet")
     page.wait_for_function("() => !$('#modal').open")
     after = page.evaluate("p.samples[mode]")
     assert after["synthetic-1.mzML"] == before, (after["synthetic-1.mzML"], before)
     assert after["synthetic-2.mzML"]["group"] == "B"
     assert after["synthetic-2.mzML"]["injection_order"] == "2"
+    # If all IDs are already linked, explain why Apply is disabled. Reading
+    # the explanation must leave the protective checkbox and study intact.
+    page.evaluate(
+        f"importMetadata(new File([\"{SECOND}\"], 'second.csv'), 'samples').catch(fail)"
+    )
+    page.wait_for_selector(
+        "#modal-help-reading :text('All matches already have metadata')"
+    )
+    assert page.is_checked("#keep-linked") and page.is_disabled("#join-sheet")
+    assert page.evaluate("p.samples[mode]") == after
     assert not errors, errors
     print("Metadata keep check passed.")
 

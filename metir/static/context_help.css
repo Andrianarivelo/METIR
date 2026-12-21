@@ -1,12 +1,15 @@
 /* Page help uses the application's palette and has its own scroll position.
    Keep the ribbon outside chart, table, inspector and export containers. */
+:root {
+  --help-width: clamp(322px, 22vw, 378px);
+}
 #context-help {
   position: relative;
   flex: 0 0 34px;
   min-height: 0;
   color: var(--txt);
 }
-#help-toggle {
+:is(#help-toggle, .dialog-toggle) {
   position: absolute;
   right: 0;
   top: 14px;
@@ -20,21 +23,21 @@
   color: var(--mint);
   font-weight: 600;
 }
-#help-toggle span {
+:is(#help-toggle, .dialog-toggle) span {
   writing-mode: vertical-rl;
   letter-spacing: 0.6px;
 }
-#help-toggle:hover {
+:is(#help-toggle, .dialog-toggle):hover {
   background: #184146;
 }
 #context-help.help-open {
-  flex-basis: clamp(322px, 22vw, 378px);
+  flex-basis: var(--help-width);
   background: #0f1723;
   border-left: 1px solid var(--line);
   display: flex;
   min-width: 0;
 }
-.help-open #help-toggle {
+.help-open :is(#help-toggle, .dialog-toggle) {
   top: 11px;
   right: 12px;
   width: auto;
@@ -47,11 +50,11 @@
   border-color: transparent;
   color: var(--sub);
 }
-.help-open #help-toggle:hover {
+.help-open :is(#help-toggle, .dialog-toggle):hover {
   color: var(--txt);
   background: var(--elev);
 }
-#help-guide {
+:is(#help-guide, .dialog-guide) {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -80,7 +83,7 @@
   color: var(--mint);
   box-shadow: inset 0 -2px var(--mint);
 }
-#help-reading {
+.help-reading {
   flex: 1;
   padding: 20px 19px;
   overflow: auto;
@@ -90,7 +93,7 @@
   overscroll-behavior: contain;
   outline-offset: -2px;
 }
-#help-title {
+.help-topic h2 {
   font-size: 21px;
 }
 .help-topic {
@@ -106,14 +109,14 @@
   background: #1b2b40;
   color: #b6d9fc;
 }
-#help-reading dl {
+.help-reading dl {
   margin: 0;
 }
-#help-reading dt {
+.help-reading dt {
   font-weight: 600;
   margin-top: 16px;
 }
-#help-reading dd {
+.help-reading dd {
   font-size: 13px;
   color: #b7c7da;
   line-height: 1.52;
@@ -121,13 +124,13 @@
   border-bottom: 1px solid var(--line);
   margin: 5px 0 0;
 }
-#help-reading p {
+.help-reading p {
   margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.52;
   color: #b7c7da;
 }
-#help-reading .help-goal {
+.help-reading .help-goal {
   margin: 8px 0 0;
   font-size: 14px;
   color: #d3e2f2;
@@ -135,21 +138,21 @@
 
 /* Numbered anchors visually connect the reading order. Targets are buttons,
    so the same action is available with a keyboard and a pointer. */
-#help-reading ol {
+.help-reading ol {
   margin: 20px 0;
   padding: 0;
   counter-reset: step;
   list-style: none;
 }
-#help-reading li {
+.help-reading li {
   position: relative;
   padding: 0 0 16px 34px;
   counter-increment: step;
 }
-#help-reading li:last-child {
+.help-reading li:last-child {
   padding-bottom: 0;
 }
-#help-reading li::before {
+.help-reading li::before {
   content: counter(step);
   position: absolute;
   top: 0;
@@ -165,7 +168,7 @@
   border: 1px solid #25514f;
   border-radius: 50%;
 }
-#help-reading li:not(:last-child)::after {
+.help-reading li:not(:last-child)::after {
   content: "";
   position: absolute;
   left: 11px;
@@ -173,8 +176,15 @@
   bottom: 5px;
   border-left: 1px solid #29404a;
 }
-#help-reading li strong,
-#help-reading li button {
+.help-reading li.help-active::before {
+  color: #09201e;
+  background: var(--mint);
+}
+.help-reading .help-active button[data-locate] {
+  color: var(--mint);
+}
+.help-reading li strong,
+.help-reading li button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -190,11 +200,11 @@
   white-space: normal;
   text-align: left;
 }
-#help-reading li button svg {
+.help-reading li button svg {
   color: var(--sub);
 }
-#help-reading li button:is(:hover, :focus-visible),
-#help-reading li button:is(:hover, :focus-visible) svg {
+.help-reading li button:is(:hover, :focus-visible),
+.help-reading li button:is(:hover, :focus-visible) svg {
   color: var(--mint);
 }
 .help-interpret {
@@ -210,9 +220,90 @@
   color: #c5b7ff;
   font-size: 13px;
 }
-#help-reading .help-interpret p {
+.help-reading .help-interpret p {
   color: #d7d9ee;
   margin-top: 6px;
+}
+.help-reading .help-field {
+  padding: 11px 13px;
+  margin: 14px 0;
+  border-radius: 8px;
+  border: 1px solid #285154;
+  border-left: 3px solid var(--mint);
+  background: #10272e;
+}
+.help-field strong {
+  color: var(--mint);
+}
+.help-reading .help-field p {
+  color: #cce5e8;
+}
+.help-reading .help-more {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.help-reading .help-more summary {
+  cursor: pointer;
+  color: #82bfff;
+  padding: 3px 0;
+  min-height: 24px;
+}
+.help-reading .help-more[open] p {
+  border-left: 2px solid #395471;
+  padding-left: 10px;
+  margin-bottom: 4px;
+}
+.help-criterion {
+  min-height: 21px;
+  height: 21px;
+  width: 21px;
+  flex: 0 0 21px;
+  color: var(--mint);
+  background: #143036;
+  border: 1px solid #285154;
+  border-radius: 50%;
+  font-weight: 600;
+  padding: 0;
+}
+.am-check .row {
+  flex-wrap: wrap;
+}
+/* A dialog is in the browser's top layer. Its reader scrolls separately.
+   The dialog itself keeps its original height, sticky actions and form. */
+.dialog-help {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  right: 0;
+  width: 34px;
+  color: var(--txt);
+}
+.dialog-help.help-open {
+  display: flex;
+  bottom: 0;
+  width: var(--help-width);
+  background: #0f1723;
+  border-left: 1px solid var(--line);
+}
+body:has(dialog[open] > .dialog-help) #context-help {
+  visibility: hidden;
+}
+/* Use the space beside the form instead of covering its last controls. */
+:is(#modal, #figure-editor)[open]:has(> .dialog-help) {
+  --dock-space: 34px;
+  right: var(--dock-space);
+  max-width: calc(100vw - var(--dock-space) - 28px);
+}
+@media (min-width: 1240px) {
+  :is(#modal, #figure-editor)[open]:has(> .dialog-help.help-open) {
+    --dock-space: var(--help-width);
+  }
+}
+@media (max-width: 1239px) {
+  .dialog-help.help-open {
+    width: min(355px, 94vw);
+    box-shadow: -8px 0 32px #0005;
+  }
 }
 
 /* A temporary drawer avoids squeezing the app's two-pane tools on tablets.

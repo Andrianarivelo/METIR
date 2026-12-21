@@ -85,6 +85,21 @@ const matching = (() => {
     adducts: forms[mode],
     ...p.matchSettings?.[mode],
   });
+  // Read only the visible choice from the existing result index. The guide
+  // follows the saved decision even after Settings changes for the next run.
+  function reviewContext() {
+    const r = result(),
+      rows = r === prior && r ? index.get(current) : null;
+    const row = rows?.[alternative] || rows?.[0];
+    return {
+      r,
+      row,
+      names,
+      options: options(),
+      feature: rows && p.features[current],
+      evidence: row && sections(r, row),
+    };
+  }
   const pins = (f) => f.reference && f.reference.method !== "auto";
   const protectedIon = (f) =>
     pins(f) ||
@@ -554,7 +569,7 @@ const matching = (() => {
        ${Object.entries(sections(r, row))
          .map(
            ([k, e]) =>
-             `<div class="am-check" data-state="${esc(e.status)}"><div class="row"><strong>${esc(names[k])}</strong><span class="space">${esc(e.status)}</span><b>${e.points > 0 ? "+" : ""}${fmt(e.points, 1)}</b></div>${esc(e.detail)}</div>`,
+             `<div class="am-check" data-check="${esc(k)}" data-state="${esc(e.status)}"><div class="row"><strong>${esc(names[k])}</strong><button type="button" class="help-criterion" data-explain="${esc(k)}" aria-label="Explain ${esc(names[k])}" title="Explain this evidence">?</button><span class="space">${esc(e.status)}</span><b>${e.points > 0 ? "+" : ""}${fmt(e.points, 1)}</b></div>${esc(e.detail)}</div>`,
          )
          .join("")}`
         : `<h3>${f.mz > 0 ? "No candidate inside the mass window" : "Missing precursor m/z"}</h3><p>Check ion form, polarity and available libraries. A formula search cannot assign a structure.</p>${controls}`);
@@ -1007,6 +1022,7 @@ const matching = (() => {
     notify("Settings saved. Run matching to apply them.");
   }
   return {
+    reviewContext,
     reset,
     contributors,
     setDriverFilter,

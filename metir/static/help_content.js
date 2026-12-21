@@ -35,17 +35,20 @@ const pageGuides = (() => {
               "Choose a starting point",
               "Import a table if peaks are already matched across samples. Choose Process injections if you have individual instrument files instead.",
               ".entry-options",
+              "Use just one starting point for each polarity. If you have an existing ASCA+ or SIRIUS result, import the exact table that supplied its row IDs. Reprocessing the injections assigns new IDs.",
             ]
           : [
               "Read the study counts",
               "Rows count signals. Injections count runs through the instrument. One sample can be injected more than once.",
               ".run-stats",
+              "Compare the number of injections with the run log, including blanks and controls. Resolve missing columns before linking the metadata. The number of independent animals may be smaller than the number of injections.",
             ],
         polarity,
         [
           "Follow the six steps",
-          "Describe the samples in Metadata. Check signal quality in Processing and Study PCA before comparing groups in Statistics.",
+          "Link samples in Metadata. Screen signals in Processing, check sample patterns in Study PCA, then compare groups in Statistics or ASCA+.",
           ".roadmap",
+          "Use Search to rank molecular identities for measured features. For a smaller search, choose an effect in ASCA+ and run Match significant. A name with a ? still needs review. Use SIRIUS to investigate measured fragments further.",
         ],
         p.demo
           ? [
@@ -122,7 +125,7 @@ const pageGuides = (() => {
     const presence = [
       "Read the presence bars",
       "The horizontal axis counts injections with a peak. Taller bars mean more features. Mint passed the presence filter and gold fell below it.",
-      'section:has([data-title="Feature presence"])',
+      'section:has([data-raw-plot="presence"])',
     ];
     const steps = [
       [
@@ -146,7 +149,8 @@ const pageGuides = (() => {
         [
           "Read the mint peak",
           "Time runs left to right. Height shows signal strength. The shaded area measures total signal in the run with the highest peak.",
-          'section:has([data-title^="Peak-"])',
+          'section:has([data-raw-plot="peak"])',
+          "A narrow spike in only one scan may be noise. Check the peak width against the method and look for the feature in other injections. The tall peak shown here may come from a control.",
         ],
       );
     } else {
@@ -156,11 +160,12 @@ const pageGuides = (() => {
         '[data-act="raw-settings"]',
       ]);
     }
-    if ($('[data-title^="MS2-"]')) {
+    if ($('[data-raw-plot="fragments"]')) {
       steps.push([
         "Read the purple sticks",
         "DDA means the instrument selected an ion to break apart. Each stick shows a fragment’s m/z horizontally and signal strength vertically.",
-        'section:has([data-title^="MS2-"])',
+        'section:has([data-raw-plot="fragments"])',
+        "Check the precursor and injection below the spectrum. Use All MS² · MGF to export the linked fragments. Compare several peaks against a reference in the same ion form.",
       ]);
     } else if ($(".raw-actions + .columns > section:nth-child(2) .empty")) {
       steps.push([
@@ -169,7 +174,7 @@ const pageGuides = (() => {
         ".raw-actions + .columns > section:nth-child(2)",
       ]);
     }
-    if ($('[data-title="Feature presence"]')) steps.push(presence);
+    if ($('[data-raw-plot="presence"]')) steps.push(presence);
     steps.push([
       "Check the whole run",
       "Total ion current adds the signals in each scan. Look for sudden drops. Next, label the samples in Metadata.",
@@ -193,8 +198,9 @@ const pageGuides = (() => {
         ready
           ? [
               "Match the IDs",
-              "Each row represents one injection. Use Metadata to join your sample sheet by ID. Check unmatched rows and highlighted cells before continuing.",
+              "Each row represents one injection. Choose Metadata to join by ID or Paste table for a copied sheet with column headers. Check unmatched rows before applying.",
               ".sheet-tools",
+              "A second import can complete the remaining rows. Keep linked injections protects every value on a previously matched row. Use Injection order for a separate acquisition log.",
             ]
           : areas,
         qc,
@@ -202,12 +208,14 @@ const pageGuides = (() => {
           "Choose the factors",
           "A factor is a label that divides samples into groups, such as treatment. Give each biological sample the correct value for every factor you plan to compare.",
           '[data-grid="factors"]',
+          "For a rat study, keep rat_id, treatment and sex in separate columns. The subject ID links repeated observations. Select treatment and sex as separate factors if you want to test their interaction.",
         ],
         order,
         [
           "Read the sequence",
           "Each mark shows an injection at its position in the run. Look for controls spread throughout. Use Errors to find entries needing attention.",
           "#sheet-scope",
+          "If treated samples all ran after controls, treatment and time can be difficult to separate. Check Sequence plot and record that limitation when interpreting any group difference.",
         ],
       ],
       takeaway:
@@ -232,11 +240,13 @@ const pageGuides = (() => {
         "Match the QC labels",
         "Quality controls (QCs) are repeated measurements of a common sample. Choose the reference dilution and the minimum number of positive readings needed.",
         "#proc-form .proc-fields",
+        "Check the number of reference QCs reported below the form. Requiring 10 positive readings when there are only 8 reference injections would exclude every feature on detection.",
       ],
       [
         "Account for drift",
         "QC-RLSC estimates changes in instrument response over time. Use it with the true injection order and enough controls spread through one batch.",
         '[name="correct"]',
+        "Open Drift, precision and dilution thresholds. A larger LOWESS fraction uses more nearby controls and follows a smoother trend. Inspect the first and last injections, where the curve has the least support.",
       ],
       [
         "Run and inspect",
@@ -473,6 +483,7 @@ const pageGuides = (() => {
         "Check the scale",
         "A log transform reduces the influence of very large areas. Unit variance gives features similar weight even when their usual signal strengths differ.",
         "#pca-form summary",
+        "Open Transform, scaling and injection order to choose how gaps are handled. If one group contains most of the missing values, compare the plot with and without replacement before interpreting separation.",
       ],
       [
         "Run PCA",
@@ -508,6 +519,7 @@ const pageGuides = (() => {
           "Read the sample map",
           "Each dot is an injection. Nearby dots have similar patterns on the displayed axes. PC1 captures the most variation. Percentages show each component’s share.",
           ".pca-plots > div:first-child",
+          "If PC1 explains 30% and PC2 explains 15%, the map displays 45% of total variation. Change the axes to see whether a pattern persists. Color by a technical variable to check for batch effects.",
         ],
         $("#pca-x").value === "order"
           ? [
@@ -571,6 +583,7 @@ const pageGuides = (() => {
         "Pick a signal",
         "Click a dot or row. Search by ID, name or m/z. The white ring marks your selection. Use the filter to narrow the list.",
         ".listcard",
+        "An ID identifies a feature within one polarity and alignment. A ? name is an unconfirmed candidate. Use Research to see the ranking in Search. A pin changes the displayed name while preserving the original ID.",
       ],
     ];
     let takeaway =
@@ -602,6 +615,7 @@ const pageGuides = (() => {
           "Record your decision",
           "Prioritise, Hold and Exclude are review labels. Use Notes to explain your reasoning and record alternatives or sources.",
           "#decision",
+          "Hold and Exclude protect this feature from automatic pinning. Note which fragments, retention times or conflicting structures led to the decision so another reviewer can reproduce it.",
         ],
         [
           "Choose follow-up spectra",
@@ -649,6 +663,7 @@ const pageGuides = (() => {
         "Read the evidence",
         "Permutation tests compare results with shuffled data. BH q accounts for testing several effects. A small q supports a pattern across the profile.",
         ".page .evidence-table",
+        "A profile result uses the signals together. Check the original feature tests to identify individual changes. A feature rank or the largest bar cannot provide a feature-level q value.",
       ],
       [
         "Look for stability",
@@ -814,11 +829,6 @@ const pageGuides = (() => {
             ".drivers",
           ],
           [
-            "Match selected features",
-            "Match significant uses an imported feature_q or workbook exploratory BH value. Rows with only a rank, contribution or profile q cannot be tested here.",
-            ".am-asca",
-          ],
-          [
             "Check direction",
             "Open a feature to inspect its measured areas by group. The sign of a component weight depends on how its axis is oriented.",
             ".drivers button",
@@ -836,11 +846,6 @@ const pageGuides = (() => {
           "#term",
         ],
         [
-          "Match significant features",
-          "Match significant tests each feature with this effect and the same permutation restrictions. BH q is adjusted across features within this effect. That q is separate from the profile q above. A question mark flags a provisional name.",
-          ".am-asca",
-        ],
-        [
           "Review the design",
           "Open Experimental design and all effects. Check which factors were included and which samples could be shuffled together. A missing test means the evidence could not be assessed.",
           ".model-output summary",
@@ -849,11 +854,13 @@ const pageGuides = (() => {
           "Distinguish the percentages",
           "Partial SS / total measures the effect’s share of total variation. Effect PC1 is the share of that effect captured by its strongest pattern.",
           ".large",
+          "For example, if the effect accounts for 4% of total variation and PC1 describes half of that effect, this axis captures about 2% of the total. Partial shares from different effects can overlap.",
         ],
         [
           "Check the test",
           "Pseudo-F compares effect size with unexplained variation. Permutation p compares it with shuffled results. BH q accounts for the multiple effects tested.",
           ".large",
+          "Check the number of available shuffles and which samples could exchange residuals. A missing p value means this test was unavailable. The displayed pattern can still be described.",
         ],
         [
           "Read the scores",
@@ -877,6 +884,7 @@ const pageGuides = (() => {
     "Read the q count",
     "Testing thousands of signals creates many opportunities for false alarms. BH q adjusts for multiple tests. The count shows how many pass the 0.05 cutoff.",
     ".large",
+    "Check the group sizes, the sign of the estimate and the individual measurements. A small q can accompany a tiny change. A large estimate from a few samples can still be very uncertain.",
   ];
   function fit() {
     const result = p.statistics?.[mode];
@@ -888,6 +896,7 @@ const pageGuides = (() => {
             "Set up the comparison",
             "Choose a group column from Metadata. The reference is your starting point. The comparison group is measured against it.",
             '[data-act="stats"]',
+            "Choose an untreated group as the reference if you want a positive difference to mean higher signal after treatment. Reversing the groups reverses the sign of the estimate.",
           ],
           [
             "Check the samples",
@@ -1012,6 +1021,7 @@ const pageGuides = (() => {
           "Read the ring",
           "Each colored segment represents a family. Larger segments contain more classified features. Features without a class are counted separately.",
           ".donut",
+          "Open a family and compare its row IDs, mass gaps and retention times. Isotopes and several ion forms from a single molecule can inflate the apparent number of members.",
         ],
         [
           "Open a family",
@@ -1047,6 +1057,7 @@ const pageGuides = (() => {
           "Verify each ID",
           "Zoom the image if needed. Keep only labels that identify features. Axis numbers, bar heights and row positions can look like IDs.",
           "#figids",
+          "Compare a few labels to the original feature table. A saved plot cannot be relabeled by pinning a molecule. Regenerate a live plot with the same data if you need current names.",
         ],
         [
           "Name the comparison",
@@ -1082,69 +1093,11 @@ const pageGuides = (() => {
           "Bring back the results",
           "Import the structure, class and spectral match tables. Check the feature IDs and compare competing candidates in Explore under Evidence.",
           '.page [data-act="import"]',
+          "Keep the original alignment and mode. Use mappingFeatureId to connect results to the exported FEATURE_ID. Rerun Auto-match in Search so that incoming SIRIUS evidence can support or challenge each candidate.",
         ],
       ],
       takeaway:
         "Missing MS² means you lack this type of evidence for the feature. Even a high-scoring match needs checking against a known standard.",
-    };
-  }
-
-  function search() {
-    const offline = $("#ref-scope");
-    const steps = offline
-      ? [
-          [
-            "Scan by mass",
-            "ChEBI is a chemical reference database. Select the ions to search, or enter a mass-to-charge ratio (m/z). Scan offline checks the local copy.",
-            ".ref-controls",
-          ],
-          [
-            "Set the search window",
-            "Choose likely ion forms, called adducts. Tolerance in parts per million (ppm) allows for measurement error. A wider window gives more possible matches.",
-            "#ref-ppm",
-          ],
-          [
-            "Check the candidates",
-            "Search offline by name or formula. Compare mass errors and other evidence. Pinning a candidate records a hypothesis for that feature.",
-            $("#ref-results").childElementCount ? "#ref-results" : "#ref-query",
-          ],
-        ]
-      : [
-          [
-            "Choose a search term",
-            "Start with a compound name or formula. Research in Explore can bring the selected candidate here.",
-            "#lookup",
-          ],
-          [
-            "Compare the identifiers",
-            "An InChIKey is a code for a chemical structure. Compare the full key to distinguish candidates with similar names.",
-            "#lookup",
-          ],
-        ];
-    steps.unshift(
-      ["Run Auto-match", "Search all measured ions in this polarity, or choose another scope in Settings. ChEBI is included. Install GNPS spectra and HMDB records once per desktop.", '[data-act="match-run"]'],
-      ["Read the score", "The 100-point scale is a ranking aid. Mass earns up to 22, formula 6, isotope ratios 10, ion partners 8, QC 4 and a study matrix record 2. Missing evidence earns zero. Conflicts can subtract points.", $("#am-detail") ? "#am-detail" : ".am-start"],
-      ["Adjust biological context", "HMDB human evidence adds up to 4 points by default, even for rodents. Rodent evidence adds up to 6. Set the study species and specimen, or move either bonus slider to zero.", '[data-act="match-settings"]'],
-      ["Check structure evidence", "MS² earns up to 40 points and SIRIUS up to 14, with a combined cap of 44. Retention time earns up to 25. Check the measured fragments, same-method standards and runner-up.", $("#am-detail") ? "#am-detail" : ".am-start"],
-      ["Review pins", "By default a score of 75 and a lead of 10 are required, with verified MS² or an authentic retention time plus corroboration. A ? name is provisional. Unpinning protects the feature on reruns.", '[data-act="match-settings"]'],
-    );
-    steps.push(
-      [
-        "Search online",
-        "Searching PubChem or KEGG sends your query to an external database. Check the full InChIKey, a code for a chemical structure, when comparing records.",
-        "#lookup",
-      ],
-      [
-        "Check other sources",
-        "Look for a reference spectrum or a paper reporting the molecule in your sample type. Check how the authors confirmed its identity.",
-        "#links",
-      ],
-    );
-    return {
-      goal: "Look up possible identities for a measured signal and check what evidence supports each one.",
-      steps,
-      takeaway:
-        "Different molecules can have the same formula and mass. Compare fragments and arrival time against a known reference.",
     };
   }
 
@@ -1167,6 +1120,7 @@ const pageGuides = (() => {
           "Keep a copy",
           "Switch project opens the study menu. Save in the top bar creates a portable .metir file. Export gives you tables or reports.",
           '[data-act="project"]',
+          "Desktop history keeps earlier revisions. Open a revision as a new study to compare settings without overwriting the current version. A portable copy contains the latest saved matching report for each polarity.",
         ],
       ],
       takeaway: p.demo
@@ -1183,6 +1137,7 @@ const pageGuides = (() => {
           "Pick a chapter",
           "Start at Overview or choose the step you are working on. The tour points to the relevant controls and explains when to use them.",
           ".tour-index",
+          "Use a numbered heading in this panel to find a control. More detail opens a worked example or a check. When a dialog opens, Step help explains its choices. Key terms keeps definitions close to the task.",
         ],
         [
           "Move through the tour",
@@ -1223,7 +1178,6 @@ const pageGuides = (() => {
     classes,
     figures,
     transfer,
-    search,
     files,
     help,
   };
@@ -1385,6 +1339,42 @@ const helpTerms = (() => {
       "Candidate",
       "A proposed identity for a feature. Different molecules can match the same measured mass, so compare fragments and retention time too.",
     ],
+    match: [
+      "Match score and lead",
+      "The score combines available evidence on a scale from 0 to 100. A score of 80 does not mean an 80% chance of being correct. The lead is the top score minus the next highest score.",
+    ],
+    assignment: [
+      "Pinned and provisional",
+      "A pin is a recorded choice for an ion. A question mark labels a leading hypothesis awaiting review. Both labels preserve the original feature ID and measurements.",
+    ],
+    spectra: [
+      "Cosine and matched fragments",
+      "Cosine measures how similar two fragment intensity patterns are. Check how many fragment masses agree. A few large peaks can give a high cosine despite little evidence.",
+    ],
+    libraryHit: [
+      "Library hit and analog",
+      "A library hit links a measured spectrum to a reference. An analog hit suggests a related compound whose mass or structure may differ. Inspect the fragment matches and ion form before assigning a name.",
+    ],
+    annotation: [
+      "Putative annotation",
+      "An assignment such as an MSI level 2 annotation is a proposed identity supported by reference evidence. It remains uncertain without verification against an authentic standard in the study method.",
+    ],
+    standards: [
+      "Authentic standard",
+      "A known compound measured using the same method as your sample. Its retention time and fragments help distinguish candidates. An internal standard used for normalization has a different purpose.",
+    ],
+    libraries: [
+      "ChEBI, GNPS and HMDB",
+      "ChEBI lists chemical structures, GNPS provides reference spectra, and HMDB collects information about human metabolites. Occurrence in another study adds context to a candidate.",
+    ],
+    profile: [
+      "Profile q and feature q",
+      "The profile test combines the signals and adjusts across tested effects. A feature test examines one response and adjusts across features in the chosen effect. Neither test identifies the molecule.",
+    ],
+    dbe: [
+      "DBE",
+      "Double bond equivalents describe the unsaturation of a formula. One ring or double bond counts as one and a triple bond as two. A formula cannot locate them within the structure.",
+    ],
     pathway: [
       "Pathway",
       "A series of chemical reactions in a biological system. Here a set score summarizes measured members. It cannot tell you the speed of the reactions.",
@@ -1402,7 +1392,7 @@ const helpTerms = (() => {
     pca: "pca variance order qc rho permute block p q",
     explore: "feature mass time ion area sd pca scans candidate",
     results: "contrast log p q order rho interaction isotope ppm",
-    asca: "factor interaction adjustment pca variance sd permute block p q",
+    asca: "profile factor interaction adjustment pca variance sd permute block p q assignment match",
     fit: "contrast log p q interval adjustment hc3 pca variance sd",
     insights: "feature contrast log adjustment interval rho p q permute",
     pathways: "pathway feature contrast log sd interval p q",
@@ -1411,7 +1401,8 @@ const helpTerms = (() => {
     classes: "family feature candidate ion isotope scans",
     figures: "feature polarity factor contrast pca p q",
     transfer: "feature scans mgf ion ppm candidate family",
-    search: "candidate ion mass ppm id scans time",
+    search:
+      "match assignment libraries spectra libraryHit annotation standards profile q candidate ion mass ppm id isotope scans mgf time dbe blank qc rsd",
     files: "feature injection polarity scans candidate csv",
     help: "metabolite ion feature injection area qc pca scans",
   };

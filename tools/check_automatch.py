@@ -59,14 +59,19 @@ def check(page):
         )
 
     act("match-settings")
+    page.wait_for_selector("#modal-help")
+    page.focus("#am-opt-margin")
+    assert "runner-up" in page.inner_text("#modal-help .help-field")
     page.uncheck("#am-opt-autoDownload")
     page.click("[data-preset=strict]")
     assert page.input_value("#am-opt-minScore") == "90"
+    assert "90/100" in page.inner_text("#modal-help-reading")
     page.click("[data-preset=balanced]")
     page.select_option("#am-species", "Rat")
     page.fill("[data-opt=matrix]", "plasma")
     page.locator("[data-slider=hmdbWeight]").press("End")
     assert page.input_value("#am-opt-hmdbWeight") == "10"
+    assert "10 points" in page.inner_text("#modal-help-reading")
     for source, name, text in (("hmdb", "test.csv", TABLE), ("gnps", "ref.mgf", MGF)):
         file("#am-file-" + source, name, text)
         page.wait_for_function(
@@ -84,8 +89,10 @@ def check(page):
     page.wait_for_selector("#am-config", state="hidden")
     act("go-asca")
     page.select_option("#term", "Group")
+    assert "imported feature q" in page.inner_text("#help-reading")
     act("match-asca")
     page.wait_for_selector(".am-q")
+    assert "1 of 2 features" in page.inner_text("#help-reading")
     assert page.evaluate(
         "p.matching.POS.scanned===1 && p.matching.POS.rows[0].eligible"
     )
@@ -94,12 +101,34 @@ def check(page):
         "!p.features['NEG/1'].reference && !p.features['POS/2'].reference"
     )
     act("match-list-Named")
+    assert "Named is selected" in page.inner_text("#help-reading")
     assert page.locator(".driver").count() == 1
     assert "caffeine" in page.locator(".driver").inner_text().lower()
     act("go-search")
     page.wait_for_function("document.querySelector('#am-draw')?.naturalWidth>0")
     assert "Blood" in page.inner_text("#am-detail")
     assert "GNPS" in page.inner_text("#am-detail")
+    assert "auto-pinned" in page.inner_text("#help-reading")
+    # Review a score using the recorded settings even after the next run's
+    # thresholds change. Asking for an explanation cannot pin or edit a row.
+    current = page.evaluate("JSON.stringify(p)")
+    for check_key in page.locator("[data-explain]").evaluate_all(
+        "els => els.map(el => el.dataset.explain)"
+    ):
+        page.click(f'[data-explain="{check_key}"]')
+        explain = page.inner_text("#help-reading .help-field")
+        assert "pts" in explain and len(explain) > 85
+    assert page.evaluate("JSON.stringify(p)") == current
+    act("match-settings")
+    page.fill("#am-opt-minScore", "80")
+    page.click("#am-config button[type=submit]")
+    page.wait_for_selector("#am-config", state="hidden")
+    assert "threshold of 75" in page.inner_text("#help-reading")
+    assert "80" in page.inner_text(".am-status")
+    page.fill("#am-find", "#99999999")
+    assert "Reset the filter" in page.inner_text("#help-reading")
+    page.fill("#am-find", "")
+    assert "auto-pinned" in page.inner_text("#help-reading")
     with page.expect_download() as downloaded:
         page.click("#am-csv")
     rows = list(
@@ -111,6 +140,7 @@ def check(page):
     assert rows[0]["spectrum_accession"] == "CCMSLIB00000000001"
     assert rows[-1]["decision_basis"] == "Outside screen"
     page.click("#am-pin")
+    assert "locked" in page.inner_text("#help-reading")
     act("match-run")
     page.wait_for_function("() => !pendingJob && p.matching.POS.scanned===2")
     assert page.evaluate(
@@ -118,6 +148,7 @@ def check(page):
     )
     page.fill("#am-find", "POS/1")
     page.click("#am-pin")
+    assert "manually" in page.inner_text("#help-reading")
     act("match-run")
     page.wait_for_function("() => !pendingJob&&!document.querySelector('#modal').open")
     page.evaluate("finishWrites()")

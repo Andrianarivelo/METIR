@@ -534,12 +534,12 @@ async function runRaw(simulated = false) {
     prog.hidden = true;
   }
 }
-function rawPlot(body, title, records) {
+function rawPlot(body, title, records, kind = "presence") {
   // Match the common SVG, PNG and PDF export controls. Include an unambiguous
   // filename in each download even when several charts share their axes.
   return svg(526, 204, body, title, records).replace(
     "<svg ",
-    '<svg class="plot-export" data-title="' + esc(title) + '" ',
+    '<svg class="plot-export" data-raw-plot="' + kind + '" data-title="' + esc(title) + '" ',
   );
 }
 function rawChart(data, caption, title, sticks = false, feature = null) {
@@ -607,6 +607,7 @@ function rawChart(data, caption, title, sticks = false, feature = null) {
       [sticks ? "mz" : "rt_min"]: x,
       intensity,
     })),
+    sticks ? "fragments" : feature ? "peak" : "tic",
   );
 }
 

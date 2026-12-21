@@ -111,7 +111,16 @@ def setup(book, metadata, hold):
       const book=%s;
       state.launch=async ()=>{
         state.phase='open'; state.cycle++;
-        try { await importMetadata(workbook,'samples'); }
+        try {
+          await importMetadata(workbook,'samples');
+          // This test rechecks an existing, identical workbook. The default
+          // incremental import protects every previously linked injection.
+          // Ask for a full preview in the disposable copy. Never authorize a
+          // conflicting replacement or bypass the ordinary Apply button.
+          const keep=document.querySelector('#keep-linked:checked');
+          if (keep && document.querySelector('#err')?.textContent.includes('already linked'))
+            keep.click();
+        }
         catch(e) {state.error=e.message;}
       };
       (async ()=>{

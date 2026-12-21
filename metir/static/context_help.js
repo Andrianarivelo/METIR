@@ -1,23 +1,15 @@
 "use strict";
-// This panel lives outside the analysis area. Opening it must never call
-// render(), commit a form, replace a grid, or add an entry to study history.
+// The help reader never re-renders a tool, runs a model or writes to a study.
+// Modal dialogs use their own reader inside the browser's active top layer.
 (() => {
   const panel = $("#context-help");
   const main = $("#main");
   const guide = $("#help-guide");
-  const reading = $("#help-reading");
   const toggle = $("#help-toggle");
-  const stepsButton = $("#help-steps");
-  const termsButton = $("#help-terms");
   const dock = matchMedia("(min-width: 1240px)");
   const preference = "metir.pageHelp";
-  const guides = { ...pageGuides, ...discoveryGuides };
-  let previous, highlight, lastView;
-  let termsOpen = false;
-  let stepOffset = 0;
+  const guides = { ...pageGuides, ...discoveryGuides, search: matchGuide };
   let dockOpen = true;
-
-  // A restricted browser may block storage. The in-memory choice still works.
   try {
     dockOpen = localStorage.getItem(preference) !== "hidden";
   } catch {}
@@ -28,8 +20,173 @@
     "M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M9 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0";
   sym.idea = "M9 17c0-3-4-4-4-8a7 7 0 0 1 14 0c0 4-4 5-4 8H9Zm1 4h4";
 
-  // Only watch view containers whose children are replaced directly by a
-  // tool. Avoid observing table cells, SVG points or each keystroke in a grid.
+  // Prefer a visible summary over a control inside a collapsed form. Never
+  // open a disclosure in the user's work or measure a full table to locate it.
+  function targetFor(root, selector) {
+    const target = selector && root.querySelector(selector);
+    if (!target || target.closest("[hidden], [inert]")) return null;
+    const closed = target.closest("details:not([open])");
+    return closed && closed !== target
+      ? closed.querySelector("summary")
+      : target;
+  }
+
+  function lesson(root, { goal, steps, takeaway }) {
+    const items = steps
+      .map(([name, text, selector, detail]) => {
+        const heading = targetFor(root, selector)
+          ? `<button type="button" data-locate="${esc(selector)}" title="Show on page" aria-label="Show on page, ${esc(name)}">
+            ${esc(name)}${icon("locate", 15)}</button>`
+          : `<strong>${esc(name)}</strong>`;
+        const more = detail
+          ? `<details class="help-more"><summary>More detail</summary><p>${esc(detail)}</p></details>`
+          : "";
+        return `<li>${heading}<p>${esc(text)}</p>${more}</li>`;
+      })
+      .join("");
+    return `<p class="help-goal">${esc(goal)}</p>
+      <ol>${items}</ol>
+      <div class="help-interpret"><strong>${icon("idea", 16)} What to take away</strong>
+        <p>${esc(takeaway)}</p></div>`;
+  }
+
+  // Store reading state separately from analysis state. Changes within a view
+  // keep expanded explanations and the reader's place, including after Terms.
+  function reader(root, container, titleID, dismiss) {
+    const pane = container.querySelector(".help-reading");
+    const [stepsButton, termsButton] = container.querySelectorAll(
+      ".help-heading button",
+    );
+    stepsButton.insertAdjacentHTML("afterbegin", icon("book", 18));
+    let current, previous, highlight, activeSetting;
+    let terms = false;
+    let offsets = [0, 0];
+    const expanded = new Set();
+
+    function draw(view = current) {
+      if (!view) return;
+      const changed = current?.key !== view.key;
+      if (changed) {
+        terms = false;
+        offsets = [0, 0];
+        expanded.clear();
+        if (!activeSetting?.isConnected) activeSetting = null;
+      } else {
+        const wasTerms = termsButton.getAttribute("aria-pressed") === "true";
+        offsets[Number(wasTerms)] = pane.scrollTop;
+        if (!wasTerms) {
+          expanded.clear();
+          for (const el of pane.querySelectorAll(".help-more[open]"))
+            expanded.add(el.parentElement.firstElementChild.textContent.trim());
+        }
+      }
+      current = view;
+      const { title, tab, data } = view;
+      const body = terms
+        ? "<dl>" +
+          helpTerms(data.terms || page)
+            .map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`)
+            .join("") +
+          "</dl>"
+        : lesson(root, data);
+      const html = `<div class="help-topic" aria-live="polite"><h2 id="${titleID}">${esc(title)}</h2>
+        ${tab ? `<span>${esc(tab)}</span>` : ""}</div><div class="help-field" role="status" hidden></div>${body}`;
+      if (html === previous && !changed) {
+        if (activeSetting && !activeSetting.isConnected) field(null);
+        return;
+      }
+      previous = html;
+      highlight?.cancel();
+      stepsButton.setAttribute("aria-pressed", String(!terms));
+      termsButton.setAttribute("aria-pressed", String(terms));
+      pane.setAttribute(
+        "aria-label",
+        terms ? "Key terms" : "Step-by-step instructions",
+      );
+      pane.innerHTML = html;
+      for (const el of pane.querySelectorAll(".help-more"))
+        el.open = expanded.has(
+          el.parentElement.firstElementChild.textContent.trim(),
+        );
+      field(activeSetting, false);
+      pane.scrollTop = offsets[Number(terms)];
+    }
+
+    // Updating the short field explanation leaves the lesson and its links
+    // intact while someone moves a slider, types a value or chooses an option.
+    function field(target, reveal = true) {
+      if (target && !root.contains(target)) target = null;
+      activeSetting = target;
+      if (!current || terms || container.hidden) return;
+      const slot = pane.querySelector(".help-field");
+      const tip = target && settingHelp(target);
+      slot.hidden = !tip;
+      pane.querySelector(".help-active")?.classList.remove("help-active");
+      if (!tip) {
+        // For controls already explained by a numbered step, point directly
+        // to that step instead of repeating the same text in a callout.
+        if (!target?.matches("input,select,textarea,summary")) return;
+        const link = [...pane.querySelectorAll("[data-locate]")].find(
+          (button) => target.closest(button.dataset.locate),
+        );
+        if (!link) return;
+        const item = link.parentElement;
+        item.classList.add("help-active");
+        if (reveal) {
+          const itemTop =
+            item.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+          if (itemTop < 0 || itemTop + item.offsetHeight > pane.clientHeight)
+            pane.scrollTop += itemTop - 14;
+        }
+        return;
+      }
+      const html = `<strong>${esc(tip[0])}</strong><p>${esc(tip[1])}</p>`;
+      if (slot.innerHTML !== html) slot.innerHTML = html;
+      if (reveal) pane.scrollTop = 0;
+    }
+
+    function choose(showTerms) {
+      if (terms === showTerms) return;
+      terms = showTerms;
+      draw();
+    }
+    stepsButton.onclick = () => choose(false);
+    termsButton.onclick = () => choose(true);
+    pane.onclick = (event) => {
+      const button = event.target.closest("[data-locate]");
+      const target = button && targetFor(root, button.dataset.locate);
+      if (!target) return;
+      if (!dock.matches) dismiss();
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      highlight?.cancel();
+      highlight = target.animate(
+        { outline: "2px solid #55e2c6", outlineOffset: "-2px" },
+        { duration: 2300, easing: "steps(1, start)" },
+      );
+    };
+    container.onkeydown = (event) => {
+      if (event.key.startsWith("Arrow")) event.stopPropagation();
+    };
+    return {
+      draw,
+      field,
+      restoreField: () => field(activeSetting),
+      hide: () => highlight?.cancel(),
+      explain(target) {
+        choose(false);
+        field(target);
+        pane.focus({ preventScroll: true });
+      },
+    };
+  }
+
+  const pageReader = reader(main, guide, "help-title", () => {
+    show(false);
+    toggle.focus({ preventScroll: true });
+  });
+
+  // Observe only the hosts that a tool replaces. Ignore individual grid cells,
+  // SVG points, continuous progress percentages and chart repaints.
   const views = new MutationObserver(bindView);
   function bindView() {
     views.disconnect();
@@ -42,6 +199,7 @@
       "du-out",
       "pathways",
       "ref-results",
+      "am-detail",
       "audit-table",
     ]) {
       const host = document.getElementById(id);
@@ -50,14 +208,14 @@
     refresh();
   }
   main.addEventListener("change", (event) => {
-    if (event.target.closest("#pw-form, #du-form")) refresh();
+    if (event.target.closest("#pw-form, #du-form, #proc-form, #pca-form"))
+      refresh();
   });
   main.addEventListener("input", (event) => {
     if (event.target.closest("#du-form")) refresh();
   });
 
-  // Match named tabs without copying their state into the study or reading
-  // the contents of a user's table, notes or sample names.
+  // Match named tabs without copying their state into the study.
   function currentTab() {
     const controls = {
       processing: ".proc-tabs .active",
@@ -69,67 +227,19 @@
       blocks: "[data-blktab].on",
     };
     if (page === "pathways") return $("#pw-tab")?.value;
+    if (page === "search") return $("#am-list") ? "Review" : "Auto-match";
     return controls[page] && main.querySelector(controls[page])?.textContent;
   }
 
-  function lesson() {
-    const { goal, steps, takeaway } = guides[page]();
-    const items = steps
-      .map(([name, text, selector]) => {
-        const target = selector && main.querySelector(selector);
-        // Avoid forcing an extra synchronous layout of a large feature table.
-        const heading =
-          target &&
-          !target.closest("[hidden], details:not([open]) > :not(summary)")
-            ? `<button data-locate="${esc(selector)}" title="Show on page" aria-label="Show on page, ${esc(name)}">
-            ${esc(name)}${icon("locate", 15)}</button>`
-            : `<strong>${esc(name)}</strong>`;
-        return `<li>${heading}<p>${esc(text)}</p></li>`;
-      })
-      .join("");
-    return `<p class="help-goal">${esc(goal)}</p>
-      <ol>${items}</ol>
-      <div class="help-interpret"><strong>${icon("idea", 16)} What to take away</strong>
-        <p>${esc(takeaway)}</p></div>`;
-  }
-
-  // Selecting another point on the same plot preserves reading position.
-  // Changing tools or result tabs takes the reader to the new instructions.
   function refresh() {
     if (guide.hidden || !main.firstElementChild) return;
     const title = $("nav button.active").textContent.trim();
     const tab = currentTab();
-    const view = [page, tab, mode].join("/");
-    if (lastView !== view) {
-      lastView = view;
-      termsOpen = false;
-      stepOffset = 0;
-    }
-    const body = termsOpen
-      ? "<dl>" +
-        helpTerms(page)
-          .map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`)
-          .join("") +
-        "</dl>"
-      : lesson();
-    const html = `<div class="help-topic" aria-live="polite"><h2 id="help-title">${esc(title)}</h2>
-      ${tab ? `<span>${esc(tab)}</span>` : ""}</div>${body}`;
-    if (html === previous) return;
-    previous = html;
-    highlight?.cancel();
-    stepsButton.setAttribute("aria-pressed", String(!termsOpen));
-    termsButton.setAttribute("aria-pressed", String(termsOpen));
-    reading.setAttribute(
-      "aria-label",
-      termsOpen ? "Key terms" : "Page instructions",
-    );
-    reading.innerHTML = html;
-    reading.scrollTop = termsOpen ? 0 : stepOffset;
-    if (!termsOpen) stepOffset = 0;
+    let data = guides[page]();
+    if (page === "asca" && $(".am-asca")) data = explainScreen(data);
+    pageReader.draw({ key: [page, tab, mode].join("/"), title, tab, data });
   }
 
-  // On small displays a temporary drawer can be dismissed independently of
-  // the desktop preference. The same accessible button handles both states.
   function show(open, remember = false) {
     if (remember && dock.matches) {
       dockOpen = open;
@@ -145,46 +255,26 @@
     toggle.innerHTML = open
       ? "Hide" + icon("right", 15)
       : icon("book", 18) + "<span>Help</span>" + icon("left", 14);
-    if (!open) highlight?.cancel();
+    if (!open) pageReader.hide();
     bindView();
   }
 
-  // Locate the current element afresh, since clicking a row can replace it.
-  // Highlight the container only. Never activate the control or edit the SVG.
-  reading.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-locate]");
-    if (!button) return;
-    const target = main.querySelector(button.dataset.locate);
-    if (!target) return;
-    if (!dock.matches) {
-      show(false);
-      toggle.focus({ preventScroll: true });
-    }
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
-    highlight?.cancel();
-    highlight = target.animate(
-      { outline: "2px solid #55e2c6", outlineOffset: "-2px" },
-      { duration: 2300, easing: "steps(1, start)" },
-    );
+  // A field explanation is available on focus and explicit evidence requests.
+  // Never scroll a draft field or capture keystrokes intended for a spreadsheet.
+  main.addEventListener("focusin", (event) => {
+    if (!event.target.closest(".sheet-scroll")) pageReader.field(event.target);
   });
-
-  stepsButton.insertAdjacentHTML("afterbegin", icon("book", 18));
-  stepsButton.addEventListener("click", () => {
-    termsOpen = false;
-    refresh();
+  main.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-explain]");
+    if (!trigger) return;
+    if (guide.hidden) show(true);
+    pageReader.explain(trigger);
   });
-  termsButton.addEventListener("click", () => {
-    if (termsOpen) return;
-    stepOffset = reading.scrollTop;
-    termsOpen = true;
-    refresh();
+  toggle.addEventListener("click", () => {
+    show(guide.hidden, true);
+    if (!guide.hidden) pageReader.restoreField();
   });
-  toggle.addEventListener("click", () => show(guide.hidden, true));
   dock.addEventListener("change", () => show(dock.matches && dockOpen));
-  // A user reading with the arrow keys should never change the selected ion.
-  panel.addEventListener("keydown", (event) => {
-    if (event.key.startsWith("Arrow")) event.stopPropagation();
-  });
   document.addEventListener("keydown", (event) => {
     if (
       event.key !== "Escape" ||
@@ -199,10 +289,147 @@
     if (inPanel) toggle.focus({ preventScroll: true });
   });
   function dismissDrawer(event) {
-    if (!dock.matches && !guide.hidden && !panel.contains(event.target))
+    if (
+      !dock.matches &&
+      !guide.hidden &&
+      !panel.contains(event.target) &&
+      !event.target.closest("[data-explain]")
+    )
       show(false);
   }
   document.addEventListener("pointerdown", dismissDrawer);
   document.addEventListener("focusin", dismissDrawer);
   show(dock.matches && dockOpen);
+
+  // A native dialog makes the page behind it inert. Attach a second reader
+  // inside it so links, keyboard controls and scrolling remain usable.
+  function watchDialog(root) {
+    let box, toggleButton, content, formReader, open, first;
+    const observe = new MutationObserver(sync);
+    const watch = () =>
+      observe.observe(root, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ["open"],
+      });
+    function currentGuide() {
+      const job = root.querySelector(":scope > .job");
+      if (job) return jobGuide(job);
+      return matchingDialog(root) || importGuide(root) || analysisGuide(root);
+    }
+    function update(data = currentGuide()) {
+      if (!data) return;
+      const title =
+        data.title ||
+        (root.id === "figure-editor"
+          ? root.querySelector("#fl-columns")
+            ? "Figure board"
+            : "Chart style"
+          : root.querySelector(":scope > .row h2")?.textContent) ||
+        "Step help";
+      formReader.draw({
+        key: [title, root.querySelector("#kind")?.value].join("/"),
+        title,
+        data,
+      });
+    }
+    function display(value, data) {
+      open = value;
+      content.hidden = !open;
+      box.classList.toggle("help-open", open);
+      toggleButton.setAttribute("aria-expanded", String(open));
+      toggleButton.setAttribute(
+        "aria-label",
+        open ? "Hide step help" : "Show step help",
+      );
+      toggleButton.innerHTML = open
+        ? "Hide" + icon("right", 15)
+        : icon("book", 18) + "<span>Help</span>" + icon("left", 14);
+      if (open) update(data);
+      else formReader.hide();
+    }
+    function sync() {
+      observe.disconnect();
+      watch();
+      if (!root.open) {
+        box?.remove();
+        first = box = content = formReader = toggleButton = null;
+        return;
+      }
+      if (first !== root.firstElementChild || !box?.isConnected) {
+        first = root.firstElementChild;
+        const data = currentGuide();
+        if (!data) {
+          box = content = formReader = toggleButton = null;
+          return;
+        }
+        const id = root.id + "-help";
+        box = document.createElement("div");
+        box.className = "dialog-help";
+        box.innerHTML = `<button type="button" class="dialog-toggle" aria-controls="${id}"></button>
+          <div class="dialog-guide" id="${id}" role="complementary" aria-labelledby="${id}-title">
+            <div class="help-heading">
+              <button type="button" aria-controls="${id}-reading">Step help</button>
+              <button type="button" aria-controls="${id}-reading">Key terms</button>
+            </div>
+            <div class="help-reading" id="${id}-reading" tabindex="0" role="region"></div>
+          </div>`;
+        toggleButton = box.firstElementChild;
+        content = box.lastElementChild;
+        // Mount outside forms so help never submits an edit.
+        observe.disconnect();
+        root.append(box);
+        watch();
+        formReader = reader(root, content, id + "-title", () => {
+          display(false);
+          toggleButton.focus({ preventScroll: true });
+        });
+        toggleButton.onclick = () => {
+          display(!open);
+          if (open) formReader.restoreField();
+        };
+        display(dock.matches && dockOpen, data);
+      } else if (open) update();
+      for (const id of [
+        "design-preview",
+        "match-count",
+        "err",
+        "sp-b",
+        "sample-note",
+        "am-gnps-source",
+        "am-hmdb-source",
+      ]) {
+        const node = root.querySelector("#" + id);
+        if (node) observe.observe(node, { childList: true });
+      }
+    }
+    root.addEventListener("change", (event) => {
+      if (open && formReader && !box.contains(event.target)) update();
+    });
+    root.addEventListener("focusin", (event) => {
+      if (formReader && !box.contains(event.target))
+        formReader.field(event.target);
+    });
+    root.addEventListener("input", (event) => {
+      if (open && formReader && event.target.closest("#am-config"))
+        formReader.field(event.target);
+    });
+    root.addEventListener("click", (event) => {
+      if (!open || !formReader || event.composedPath().includes(box)) return;
+      if (!dock.matches) display(false);
+      else if (event.target.closest("[data-preset], #am-defaults")) update();
+    });
+    root.addEventListener("cancel", (event) => {
+      if (!open || !formReader || dock.matches) return;
+      event.preventDefault();
+      display(false);
+      toggleButton.focus({ preventScroll: true });
+    });
+    dock.addEventListener("change", () => {
+      if (root.open && formReader) display(dock.matches && dockOpen);
+    });
+    watch();
+  }
+  watchDialog($("#modal"));
+  watchDialog($("#figure-editor"));
 })();

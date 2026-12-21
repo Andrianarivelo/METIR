@@ -1,0 +1,444 @@
+"use strict";
+
+// Only use saved evidence for a completed run. The controls above the result
+// show the next run's settings and can legitimately contain different values.
+const evidenceHelp = {
+  mass: "METIR predicts m/z for the neutral molecule and each chosen ion form. A closer mass earns more of the 22 points. Isomers can have exactly the same mass.",
+  formula:
+    "Up to 6 points reward a plausible elemental composition, mass and degree of unsaturation. Different structures can share a formula. A conflict blocks automatic pinning.",
+  isotope:
+    "Heavier isotopes can give peaks close to M+1 and M+2. Compare their relative heights with the proposed formula. Agreement earns up to 10 points. Filtering can remove these peaks.",
+  adduct:
+    "A second ion form should arrive at about the same time and follow a similar peak shape or area pattern. Support earns up to 8 points. Two related peaks may represent one compound.",
+  quality:
+    "A sample signal well above the blank argues against contamination. A low pooled QC RSD suggests repeatable measurement. Each passing check earns 2 points. A failed check blocks automatic pinning.",
+  sirius:
+    "Compare the imported SIRIUS ranking and full structure key with this candidate. This can add up to 14 points. SIRIUS and MS² together earn at most 44 because they may use the same spectrum.",
+  ms2: "Compare the shared fragments and their relative intensity pattern. A cosine close to 1 means similar spectra. Check the fragment count too. An analog hit suggests a related structure. MS² earns up to 40 points.",
+  retention:
+    "Compare arrival time in minutes with an authentic standard measured using the same method. This can add up to 25 points. A predicted trend carries less weight. A conflicting standard blocks automatic pinning.",
+  biology:
+    "A study record needs documented detection in the chosen specimen to earn up to 2 points. A record already credited through HMDB cannot earn the same credit again.",
+  human:
+    "A ChEBI link earns half the HMDB bonus, a full structure key earns three quarters, and a record with specimen information earns the full bonus. Human evidence can support a rat candidate without establishing its presence in rats.",
+  rodent:
+    "METIR keeps the strongest rodent record. A different species earns half the bonus, the same species earns three quarters, and matching both species and specimen earns the full amount. Indirect links receive half of that credit.",
+};
+
+function matchGuide() {
+  const {
+    r,
+    options: o,
+    feature: f,
+    row,
+    evidence,
+    names,
+  } = matching.reviewContext();
+  const settings = '[data-act="match-settings"]';
+  const review = [
+    "Keep an audit trail",
+    "Evidence CSV includes alternative candidates, point totals, missing checks and original IDs. Use Run details to see the libraries and settings used for this result.",
+    "#am-csv",
+    "The controls at the top apply to your next search. Saving settings alone leaves these scores unchanged. Rerun the same scope before comparing the new results.",
+  ];
+  const lookups = [
+    [
+      "Check a reference separately",
+      "Scan offline checks mass and ion forms against ChEBI. Search offline finds records by name, formula or identifier. Compare the full InChIKey before accepting similar names.",
+      ".ref-controls",
+      "For an isolated mass, choose Enter m/z. Set a tolerance based on your instrument and select plausible adducts. A wider window can add unrelated structures.",
+    ],
+    [
+      "Look up a name online",
+      "Search online sends your query to PubChem or KEGG. Check that sharing the query is appropriate. Local Auto-match keeps the study on this computer.",
+      "#lookup",
+    ],
+  ];
+  if (!r)
+    return {
+      goal: "Start with a measured ion. Auto-match ranks possible molecules for each feature in the selected polarity.",
+      steps: [
+        [
+          "Choose which ions to search",
+          `Settings currently specifies “${o.scope}” in ${mode}. Check that your table has measured m/z values. To search only a particular effect, use Match significant in ASCA+.`,
+          settings,
+          "For a quick trial, select an ion in Explore, choose Research, then set the scope to Current ion. Retained uses the processing filters. Selected for MS² uses the follow-up list.",
+        ],
+        [
+          "Set the instrument limits",
+          `Check the ${o.adducts.length} selected ion forms and ±${o.ppm} ppm window against your method. An adduct changes the measured mass of a molecule.`,
+          ".am-status",
+          "At m/z 200, 5 ppm covers 199.999 through 200.001. Choose limits using a known standard. Widening the window increases the number of unrelated candidates.",
+        ],
+        [
+          "Describe the samples",
+          `Choose the species and specimen in Settings, for example Rat and plasma. Human HMDB evidence can add up to ${o.hmdb ? o.hmdbWeight : 0} points here. Rodent evidence can add up to ${o.rodents ? o.rodentWeight : 0}.`,
+          settings,
+          evidenceHelp.rodent,
+        ],
+        [
+          "Add confirming evidence",
+          "Use Import evidence for SIRIUS or spectral hits. In Settings, attach measured spectra with matching feature IDs, an MSP reference library or standards from the same LC method.",
+          '.am-start [data-act="import"]',
+          "A spectrum needs FEATURE_ID matching the aligned row and PEPMASS for the measured precursor. A GNPS reference spectrum alone cannot establish that the sample contains the compound.",
+        ],
+        [
+          "Run Auto-match",
+          p.demo || hosted || !o.autoDownload
+            ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
+            : "The first run can take several minutes while enabled libraries are indexed. Later runs use the local copies. Review warnings if a download fails.",
+          '[data-act="match-run"]',
+          "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
+        ],
+        [
+          "Review the leading names",
+          o.autoPin
+            ? `Automatic pins need ${o.minScore}/100, a lead of at least ${o.margin} points when there is a runner-up, and supporting structure evidence. A ? marks a tentative name.`
+            : "Review only keeps existing pins. Inspect the leading names and choose Pin manually to use a hypothesis in the live plots.",
+          ".am-start",
+          "A pin needs eligible MS² evidence or an authentic retention time corroborated by isotope, ion partner or leading full-key SIRIUS evidence. Conflicts and unresolved stereoisomers block automatic pinning.",
+        ],
+        ...lookups,
+      ],
+      takeaway:
+        "The score helps rank candidates. It gives no probability of a correct identification. Check an authentic standard before reporting an identity.",
+    };
+  if (!r.scanned || !f)
+    return {
+      goal: !r.scanned
+        ? "No features passed the selected ASCA+ cutoff. No library search was needed."
+        : "This filter has no visible ions. The last run is still available.",
+      steps: [
+        r.scanned
+          ? [
+              "Reset the filter",
+              "Clear the text and choose All ions. Try an exact row number such as #42, or use Unmatched to see ions without a candidate.",
+              "#am-find",
+            ]
+          : [
+              "Check the effect",
+              `The feature cutoff was q ≤ ${r.screen?.alpha}. Check the design and number of possible permutations in ASCA+. A profile result can be significant while individual features remain uncertain.`,
+              "#am-info",
+            ],
+        [
+          "Check the scope",
+          "Review the polarity and last run. Changing a filter only changes the display. Start a new search to change the set of ions tested.",
+          ".am-results .bar",
+        ],
+        review,
+        ...lookups,
+      ],
+      takeaway:
+        "An empty list cannot establish absence of a compound. Check the search scope and the available measurements.",
+    };
+  if (!row)
+    return {
+      goal: `Feature #${f.id} has no candidate in this run. Check how it was measured before changing the thresholds.`,
+      steps: [
+        [
+          "Check the precursor",
+          f.mz > 0
+            ? `Compare the measured m/z ${fmt(f.mz, 5)} with the peak in Explore. Confirm polarity and ion form.`
+            : "The feature lacks a usable precursor m/z. Check its alignment and original export. A row ID by itself carries no mass information.",
+          "#am-detail",
+        ],
+        [
+          "Check the search window",
+          `Run details records the ±${r.settings.ppm} ppm limit and the available libraries. Verify calibration and the selected adducts before widening the window.`,
+          "#am-info",
+        ],
+        f.mz > 0
+          ? [
+              "Inspect possible formulas",
+              "Predict formula checks a limited set of elements. Compare the isotope pattern and mass error. A plausible formula can describe many structures.",
+              "#am-formula",
+            ]
+          : [
+              "Check the study",
+              "Open the feature to verify its ID and source table. Link it to the correct measured ion before trying again.",
+              "#am-detail [data-key]",
+            ],
+        review,
+        ...lookups,
+      ],
+      takeaway:
+        "A library can lack the compound even when the peak is real. Keep the feature ID until stronger evidence is available.",
+    };
+
+  const cfg = r.settings;
+  const pinned =
+    f.reference?.inchikey === row.ref && f.reference?.adduct === row.adduct;
+  const state = f.reference
+    ? pinned
+      ? f.reference.method === "auto"
+        ? "This candidate is auto-pinned."
+        : "You pinned this candidate manually."
+      : "Another candidate is pinned. Selecting a rank only changes the preview."
+    : f.matchLocked
+      ? "You removed the pin. Automatic assignment is locked."
+      : f.choice != null
+        ? "An imported choice is protected."
+        : f.matchPreview && row.rank === 1
+          ? "The ? label marks a provisional lead."
+          : !cfg.autoPin
+            ? "Review only was enabled."
+            : "This candidate is unpinned.";
+  const gap =
+    row.gap == null
+      ? "There was no runner-up to compare."
+      : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
+  const points = (key) => evidence[key].points;
+  // Keep the scorer authoritative. Give a practical next step for a visible
+  // problem, leaving its complete list of reasons in the verdict on the left.
+  const conflict = Object.keys(evidence).find(
+    (key) => evidence[key].status === "conflict",
+  );
+  const noFragments = ["missing", "disabled"].includes(evidence.ms2.status);
+  const noStandard = !evidence.retention.authentic;
+  let action =
+    "Check all reasons in the verdict before changing a cutoff or assigning this name.";
+  if (row.rank !== 1)
+    action =
+      "Only rank 1 can qualify for an automatic pin. Compare this structure with the leader before choosing it manually.";
+  else if (row.eligible)
+    action =
+      "This result passed the automatic evidence checks. Verify the proposed structure against a known standard before reporting it.";
+  else if (conflict)
+    action = `Review the conflict under ${names[conflict]}. A conflicting measurement blocks automatic pinning even with a high score.`;
+  else if (row.isotopeChild)
+    action =
+      "This may be the heavier isotope of another ion. Compare the parent peak before assigning a separate name.";
+  else if (noFragments && noStandard)
+    action =
+      "No verifying spectrum or authentic standard is available. Link measured MS² by feature ID or add same-method standards in Settings.";
+  else if (row.gap != null && row.gap < cfg.margin)
+    action =
+      "The candidates are too close to separate automatically. Compare the fragments and the retention times of the top two.";
+  return {
+    goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
+    steps: [
+      [
+        "Understand this decision",
+        `${fmt(row.score, 1)}/100 with a pin threshold of ${cfg.minScore}. ${action}`,
+        ".am-verdict",
+        "Support adds points and conflicts can subtract them. Missing or disabled checks earn zero. The total is limited to 0 through 100. Even a high score can leave several structures unresolved.",
+      ],
+      [
+        "Compare alternatives",
+        `${gap} Use Ranked candidates to compare structures, ion forms and full keys. Checking another rank leaves the pin unchanged.`,
+        "#am-alt",
+        "Two candidates can have the same chemical connections and different spatial arrangements. The measured fragments may be unable to distinguish them. METIR keeps these cases for review.",
+      ],
+      [
+        "Check the measured evidence",
+        `MS² contributed ${points("ms2")} points and retention time contributed ${points("retention")}. Select ? beside any check to see what it measures and how to interpret it.`,
+        '[data-check="ms2"]',
+        "Automatic pinning requires verified MS² or a matching authentic standard plus corroboration from isotopes, ion partners or a leading full-key SIRIUS result. Review possible isotope children and quality failures first.",
+      ],
+      [
+        "Check biological support",
+        `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}. These records help prioritize the shortlist. They cannot confirm an identity in this sample.`,
+        '[data-check="rodent"]',
+        evidenceHelp.rodent,
+      ],
+      [
+        pinned
+          ? "Review or remove the pin"
+          : f.matchLocked
+            ? "Decide whether to unlock"
+            : "Choose the displayed name",
+        f.matchLocked
+          ? "Allow auto-pin releases the lock for a future run. You can also pin the reviewed structure manually. The original feature ID stays in the study."
+          : "A manual pin sets the name across live plots and exports. Remove pin protects the feature from automatic reassignment until you choose Allow auto-pin.",
+        f.matchLocked ? "#am-release" : "#am-pin",
+        "Open Explore to review peak areas and document the reason for an assignment. A saved notebook figure or chart board is a snapshot. Re-add the chart to capture a name change.",
+      ],
+      review,
+      ...lookups,
+    ],
+    takeaway:
+      "A high score indicates more support under the recorded settings. Use a same-method standard and the original spectra to verify the identity.",
+  };
+}
+
+// ASCA+ uses either imported feature q values or tests under the fitted design.
+// Never mutate a shared lesson or infer significance from the contributor list.
+function explainScreen(data) {
+  const { r, options: o } = matching.reviewContext();
+  const screen = r?.screen?.term === term ? r.screen : null;
+  const disabled = $('[data-act="match-asca"]').disabled;
+  const fitted = model();
+  const extra = [];
+  if (screen) {
+    const n = screen.keys.length;
+    extra.push([
+      "Read the feature screen",
+      `For ${term}, ${n} of ${Object.keys(screen.tests).length.toLocaleString("en-US")} features passed q ≤ ${screen.alpha}. ${n ? `${r.matched} had at least one candidate. A match can remain unpinned when evidence is weak or alternatives tie.` : "No search ran. Review sample size, design and permutation resolution before interpreting this result."}`,
+      ".am-asca",
+      screen.permutations
+        ? `METIR used ${screen.permutations} ${screen.exact ? "exhaustive" : "sampled"} permutations. The feature test keeps the fitted covariates and allowed shuffles. Adjusting within one effect leaves additional comparisons across effects to consider.`
+        : "These feature q values came from your import. Check the original comparison, multiple testing correction and set of tested features.",
+    ]);
+    if ($(".am-driver-filters"))
+      extra.push([
+        "Read the contributor list",
+        `${$('.am-driver-filters [aria-pressed="true"]').textContent.split(" · ")[0]} is selected. All shows the full ranking. Significant keeps passing features. Named shows those with a label among them. A ? marks a provisional lead.`,
+        ".am-driver-filters",
+        "The list displays up to 20 contributors at a time. Filtering leaves the fitted model and denominator of each contribution unchanged. Use Evidence CSV under Review matches for the full selection.",
+      ]);
+    extra.push([
+      "Review the assignments",
+      "Select Review matches to inspect each structure and see why it was pinned or left for review. A pin updates live labels while preserving the original ID.",
+      '.am-asca [data-act="go-search"]',
+    ]);
+  } else
+    extra.push([
+      disabled ? "Why matching is unavailable" : "Match significant features",
+      disabled
+        ? fitted
+          ? "This effect needs a testable model with saved design information. Review the design warnings. Check that the selected factor varies within the allowed shuffles."
+          : "Only feature-level q values enable this search. Import feature_q for the chosen effect or fit a model to the area table. A contribution rank or profile q cannot select individual features."
+        : `Match significant searches only features with BH q ≤ ${o.alpha} for ${term}. ${fitted ? "This q adjusts across individual features within the effect. The profile q above concerns the combined signals." : "This uses imported feature q values. Check the original test and correction."}`,
+      ".am-asca",
+      "A long bar indicates a large contribution to the chosen effect. A small feature q indicates statistical evidence. A molecular match score describes the evidence for a name. Each answers a separate question.",
+    ]);
+  if (screen && screen.alpha !== o.alpha)
+    extra.push([
+      "Apply the new cutoff",
+      `The displayed results still use q ≤ ${screen.alpha}. Run Match significant again to use q ≤ ${o.alpha}.`,
+      '[data-act="match-asca"]',
+    ]);
+  return { ...data, steps: [data.steps[0], ...extra, ...data.steps.slice(1)] };
+}
+
+// The dialog describes the editable draft, including the values set by a
+// preset. The saved report remains accessible on the underlying Search page.
+function matchingDialog(root) {
+  if (root.querySelector("#am-config")) {
+    const value = (key) => root.querySelector("#am-opt-" + key).value || "…";
+    const screen = page === "asca";
+    return {
+      terms: "search",
+      title: "Auto-match settings",
+      goal: "Choose the evidence to use in this polarity. Select a field to see how changing it affects the next run.",
+      steps: [
+        [
+          "Choose the features",
+          screen
+            ? `Match significant uses the selected ASCA+ effect and q ≤ ${value("alpha")}. Search scope applies when you run Auto-match from Search.`
+            : "Use Current ion to try one feature, Selected for MS² for a shortlist, or All measured ions for the full polarity. Retained appears after processing.",
+          screen ? "#am-opt-alpha" : "#am-scope",
+          "The feature q cutoff is separate from molecular confidence. Smaller q cutoffs select fewer features for database matching. Choose a cutoff consistent with your analysis plan.",
+        ],
+        [
+          "Describe the samples",
+          "Select the study species and enter the actual specimen, such as Rat and plasma. Plasma and serum receive different credit when only one matches the reference.",
+          "#am-species",
+          evidenceHelp.rodent,
+        ],
+        [
+          "Set a decision rule",
+          `The leading candidate needs ${value("minScore")}/100 and a lead of ${value("margin")} over the runner-up. A score of 82 versus 77 gives a lead of 5. A tie stays in review.`,
+          "#am-opt-minScore",
+          "Strict narrows the mass window and raises the score, lead, cosine and fragment requirements. Exploratory admits more hypotheses for review. Presets also change feature q. The database bonus sliders stay as set.",
+        ],
+        [
+          "Limit database influence",
+          `HMDB can add up to ${value("hmdbWeight")} points, including for a rodent study. Rodent evidence adds up to ${value("rodentWeight")}. Set either bonus to zero to remove its contribution.`,
+          "#am-opt-hmdbWeight",
+          evidenceHelp.human,
+        ],
+        [
+          "Choose how names appear",
+          "Auto-pin applies only to strong, distinct candidates. Turn it off for manual review. Provisional names carry a ?. Existing manual choices and explicit unpins stay protected.",
+          "#am-opt-autoPin",
+          "A strong candidate also needs verified MS² or an authentic retention time corroborated by another measurement or a leading full-key SIRIUS result. Lowering the score alone cannot bypass these checks.",
+        ],
+        [
+          "Match your instrument",
+          "Select only the ion forms you expect. Use measured calibration errors to choose the mass tolerance. A wider window finds more possible structures and more competing matches.",
+          '[name="am-form"]',
+          "An adduct is the measured charged form. For example, [M+Na]⁺ and [M+H]⁺ have different masses even if the neutral molecule is the same. A dimer contains two copies.",
+        ],
+        [
+          "Check the libraries",
+          "ChEBI supplies structures, GNPS supplies reference spectra, and HMDB and rodent records provide biological context. Review the installed counts beside each library.",
+          "#am-opt-chebi",
+          "Index provider libraries once per desktop. If an automatic download fails, index an authorized local GNPS MGF or HMDB XML, ZIP or table. Study-specific files belong under Study evidence.",
+        ],
+        [
+          "Check evidence thresholds",
+          `Open Evidence steps and tolerances. The current MS² thresholds require cosine ≥ ${value("minCosine")} and at least ${value("minFragments")} shared fragments. Select each field for tuning advice.`,
+          ".am-group summary",
+          "A high cosine from very few fragments can be misleading. Use replicate controls and standards to evaluate the mass, time and quality limits. Disabled or missing checks contribute zero.",
+        ],
+        [
+          "Attach measurements",
+          "Use measured MGF for sample spectra, MSP for reference spectra and CSV or TSV for local standards or occurrence records. Save only files appropriate to include in this project.",
+          "#am-evidence summary",
+          "Link each measured MGF spectrum by FEATURE_ID to the aligned ion and provide PEPMASS. Use the standards template for a full structure key, retention time in minutes and the same LC method.",
+        ],
+        [
+          "Save and rerun",
+          `Save settings updates the draft for ${mode}. Then choose ${screen ? "Match significant" : "Auto-match"} to calculate a new ranking. The existing scores keep their original settings until then.`,
+          '#am-config [type="submit"]',
+        ],
+      ],
+      takeaway:
+        "Pick the limits using your controls and acquisition method. Verify top candidates with independent measurements before assigning a biological interpretation.",
+    };
+  }
+  if (root.querySelector(".am-info"))
+    return {
+      terms: "search",
+      goal: "Check how the displayed ranking was produced before comparing it with another run.",
+      steps: [
+        [
+          "Check the scope",
+          "Review the polarity and number of ions. One matched ion can have many hypotheses. Unmatched ions had no candidate in this run.",
+          ":scope > p",
+        ],
+        [
+          "Read the settings",
+          "Check the recorded adducts, ppm, score and minimum lead. For ASCA+, look at the effect, q cutoff, test method and permitted shuffles.",
+          ".am-info",
+        ],
+        [
+          "Verify the sources",
+          "Review library counts, warnings and file checksums. Missing evidence changes which candidates can be evaluated. Export Evidence CSV for the individual decisions.",
+          ".am-info",
+        ],
+      ],
+      takeaway:
+        "These settings belong to the completed run. Editing the settings for the next run leaves this record unchanged.",
+    };
+  if (
+    root
+      .querySelector(":scope > .row h2")
+      ?.textContent.startsWith("Possible formulas ·")
+  )
+    return {
+      terms: "search",
+      title: "Possible formulas",
+      goal: "Check which combinations of carbon, hydrogen, nitrogen, oxygen, phosphorus and sulfur fit the measured ion.",
+      steps: [
+        [
+          "Check the limits",
+          "Only the element counts listed above the table were searched. A missing formula can mean the real composition falls outside those limits.",
+          ":scope > p",
+        ],
+        [
+          "Compare the ion forms",
+          "Each adduct gives a different neutral mass. Smaller absolute ppm means a closer fit. DBE estimates the number of rings and multiple bonds.",
+          ":scope > table",
+        ],
+        [
+          "Inspect isotope agreement",
+          "Check the isotope column and hover for the reason. Missing peaks may have been lost during filtering. A conflict calls for a closer look at the spectrum.",
+          ":scope > table",
+        ],
+      ],
+      takeaway:
+        "Several structures can share a formula. Use the fragment spectrum and a retention-time standard to distinguish them.",
+    };
+}
