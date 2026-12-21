@@ -1,3 +1,7 @@
+# Unreleased
+
+- Explain every LC-MS processing setting with a **?** bubble: what it does, what raising or lowering it changes and how to choose a starting value. A side panel describes the processing in seven steps and highlights the steps a setting affects. **Reset to defaults** restores every setting and keeps the chosen files. `tools/check_params.py` checks each explanation, the reset and a simulated run in a browser.
+
 # METIR 0.5.0
 
 - Combine RPOS and RNEG studies, compare candidate structures and inspect tentative adduct and carbon-13 isotope families without losing the original measurements.
