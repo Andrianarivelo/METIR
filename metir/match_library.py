@@ -318,6 +318,8 @@ class MatchLibrary:
         self._features = project.get("features", {})
         self.use_ms2 = settings.get("ms2", True)
         self.classic = settings.get("workflow") == "classic"
+        self.tiers = settings.get("workflow") == "tiers"
+        self.min_explained = settings.get("minExplained", 0.5)
         self.min_integrated = settings.get("minLipidScore", 0.70)
         self.min_coverage = settings.get("minLipidCoverage", 0.30)
         self.use_rt = settings.get("retention", True)
@@ -433,7 +435,8 @@ class MatchLibrary:
                     rt = _number(rt)
                     if rt is None or not 0 <= rt <= 10000:
                         raise ValueError("Use non-negative RT in minutes.")
-                    methods.add(method)
+                    if not self.tiers or method:
+                        methods.add(method)
                 else:
                     rt = None
                 flag = row.get("authentic", "").casefold()
@@ -448,7 +451,9 @@ class MatchLibrary:
             self._standards[key].append(
                 dict(
                     rt=rt,
-                    authentic=flag in {"yes", "true", "1"},
+                    authentic=flag in {"yes", "true", "1"}
+                    and (not self.tiers or bool(self.method and method == self.method)),
+                    standard_id=row.get("standardid", ""),
                     database=row.get("database", "")[:120],
                     matrix=row.get("matrix", "")[:120],
                     evidence=row.get("evidence", "")[:120],
@@ -554,6 +559,9 @@ class MatchLibrary:
                     "measured",
                     "experimental",
                 }
+                if self.tiers:
+                    entry["method"] = header.get("method", "").strip().casefold()
+                    entry["standard_id"] = header.get("standardid", "").strip()
                 self._hits[key].append(entry)
                 if candidate:
                     self._records.setdefault(key, candidate)
@@ -788,7 +796,7 @@ class MatchLibrary:
     def _local_hit(self, source, measured, peaks, database, accession, restriction=""):
         """Compare a reference once. Projected or unresolved ions are review only."""
         label = f"{source} vs {database} · {accession}"
-        if self.classic:
+        if self.classic or self.tiers:
             from .msdial import compare
 
             match = compare(measured, peaks, self.fragment_da)
@@ -807,11 +815,23 @@ class MatchLibrary:
                 weighted=metrics["weighted"],
                 reverse=metrics["reverse"],
             )
-            hit["detail"] += (
-                f" Weighted {hit['weighted']:.3f} · reverse {hit['reverse']:.3f} · "
-                f"coverage {fraction:.1%} (≥{self.min_coverage:.1%}) · combined {score:.3f} (≥{self.min_integrated:g})."
-            )
-            if score < self.min_integrated or fraction < self.min_coverage:
+            if self.classic:
+                hit["detail"] += (
+                    f" Weighted {hit['weighted']:.3f} · reverse {hit['reverse']:.3f} · "
+                    f"coverage {fraction:.1%} (≥{self.min_coverage:.1%}) · combined {score:.3f} (≥{self.min_integrated:g})."
+                )
+            if self.tiers:
+                # Prepared query intensities are square roots with unit L2 norm.
+                # Summing squares recovers the intensity share, not peak coverage.
+                matched = set(match[1]) if match else set()
+                explained = min(1.0, sum(a * a for mz, a in measured if mz in matched))
+                hit["explained"] = explained
+                hit["detail"] += (
+                    f" Explained query intensity {explained:.1%} (≥{self.min_explained:.1%})."
+                )
+                if explained + 1e-12 < self.min_explained:
+                    hit.update(status="neutral", verified=False, strength=0.0)
+            elif score < self.min_integrated or fraction < self.min_coverage:
                 hit.update(status="neutral", verified=False, strength=0.0)
             elif hit["verified"]:
                 hit["strength"] = score
@@ -838,9 +858,11 @@ class MatchLibrary:
                 " · " + hit["database"] if hit["database"] else ""
             )
             report = self._similarity(source, hit["cosine"], hit["matchedPeaks"])
-            if self.classic:
+            if self.classic or self.tiers:
                 report.update(status="neutral", verified=False, strength=0.0)
-                report["detail"] += " Classic requires locally compared fragments."
+                report["detail"] += (
+                    " This workflow requires locally compared fragments."
+                )
             if hit["accession"]:
                 report["accession"] = hit["accession"]
             scores.append(report)
@@ -854,8 +876,16 @@ class MatchLibrary:
                 ):
                     continue
                 restriction = "Predicted reference." if entry["predicted"] else ""
-                if self.classic and not entry["experimental"] and not restriction:
-                    restriction = "Classic requires an MSP SpectrumType of experimental or measured."
+                if (
+                    (self.classic or self.tiers)
+                    and not entry["experimental"]
+                    and not restriction
+                ):
+                    restriction = (
+                        "Require an MSP SpectrumType of experimental or measured."
+                    )
+                if self.tiers and not entry["adduct"]:
+                    restriction = "Missing reference ion form."
                 scores.append(
                     self._local_hit(
                         source,
@@ -866,6 +896,25 @@ class MatchLibrary:
                         restriction,
                     )
                 )
+                if (
+                    self.tiers
+                    and scores[-1]["verified"]
+                    and self.method
+                    and entry["method"] == self.method
+                ):
+                    # The exact structure key is already fixed by the lookup.
+                    # Only an explicit standard ID links the two measurements.
+                    sid = entry["standard_id"]
+                    if sid and any(
+                        s["authentic"]
+                        and s["standard_id"] == sid
+                        and s["rt"] is not None
+                        and (rt := _number(feature.get("rt"))) is not None
+                        and abs(s["rt"] - rt) <= self.rt_tol + 1e-12
+                        for s in self._standards.get(key, ())
+                    ):
+                        scores[-1]["standardId"] = sid
+                        scores[-1]["detail"] += f" Paired RT and MS² standard {sid}."
             # Query the disk index only when both an identity and an explicitly
             # linked measured spectrum exist. Never join empirical RT from GNPS.
             if self._gnps is not None:
@@ -930,7 +979,8 @@ class MatchLibrary:
                 scores,
                 key=lambda s: (
                     s["verified"],
-                    s.get("integrated", s["cosine"]),
+                    bool(s.get("standardId")),
+                    s["cosine"] if self.tiers else s.get("integrated", s["cosine"]),
                     s["matchedPeaks"] or 0,
                 ),
             )

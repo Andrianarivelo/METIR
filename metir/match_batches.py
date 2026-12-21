@@ -93,7 +93,7 @@ def shortlist(ranked, depth, feature):
             flags.add("stereo")
         if row["ref"] == pin.get("inchikey") and row["adduct"] == pin.get("adduct"):
             flags.add("pin")
-        if row["rank"] <= depth or flags - seen:
+        if row["rank"] <= depth or flags - seen or row.get("spectralRivalOfLeader"):
             saved.append(row)
         seen.update(flags)
     return saved

@@ -4,7 +4,11 @@
 // the form. Never copy a user's notes, filenames or sample labels into help.
 const settingHelp = (() => {
   const matchFields = {
-    workflow: "Classic starts with accurate mass and checks local reference fragments, MS2Query and positive-ion MIST. A same-method standard can corroborate an MS² match. Combined evidence also accepts reported matches and several routes using standards.",
+    workflow: "Evidence tiers prioritizes paired standards and measured fragments, with separate unresolved, class and unknown results. Classic tests reference coverage and combined similarity. Combined evidence also accepts reported hits and corroborated standards.",
+    minExplained: "Share of the measured product-ion signal paired to experimental peaks. At 0.50 at least half the intensity must match. A high value can reject spectra with co-isolated compounds.",
+    minSpectralGap: "Compare the leader’s cosine with the strongest passing rival. A 0.92 versus 0.89 match fails a 0.05 minimum. An exact tie always stays unresolved.",
+    tierBlankRatio: "Median sample area divided by the median process blank. Below 5 is flagged by default. A zero denominator is unavailable. Use Require both to block pins when controls are missing.",
+    minQcDetection: "Positive pooled QC areas divided by all labelled reference QCs, including missing injections. Exactly 75% fails the default strict cutoff. Tune using your experiment.",
     minLipidScore: "Classic and the MS-DIAL screen use (3 × weighted cosine + 2 × reverse cosine + coverage) / 6. Higher values favor close agreement. This similarity is not a probability.",
     minLipidCoverage: "Fraction of the prepared reference peaks that match a measured product. Three shared peaks out of ten give 0.30. A minimum coverage prevents a few intense peaks from hiding many missing fragments.",
     lipidmaps: "Search the LIPID MAPS Structure Database by neutral mass and selected adducts. Inspect the LM accession, structure and competing isomers before accepting a name.",
@@ -25,7 +29,7 @@ const settingHelp = (() => {
     minScore:
       "Raising the threshold leaves more names for manual review. A qualifying score still needs enough separation, a plausible formula and independent structure evidence.",
     margin:
-      "Subtract the runner-up score from the top score. Scores of 82 and 77 give a lead of 5. A higher minimum lead protects against close alternatives.",
+      "Subtract the runner-up score from the top score. Scores of 82 and 77 give a lead of 5. Evidence tiers compares points within the same tier and checks rival spectra separately.",
     hmdbWeight: evidenceHelp.human,
     rodentWeight: evidenceHelp.rodent,
     ms2queryWeight: "A qualifying neighbor earns this maximum times its model score. An analog receives zero identity points. Combined spectral support cannot exceed 44.",

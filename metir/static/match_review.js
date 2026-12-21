@@ -203,7 +203,7 @@ const matchReview = (() => {
       case "Unmatched":
         return !g.rows.length;
       default:
-        return [g.grade, g.significanceFlag, g.state].includes(filter);
+        return [g.grade, g.significanceFlag, g.state, g.level].includes(filter);
     }
   }
 
@@ -252,6 +252,8 @@ const matchReview = (() => {
       return "Inspect the lighter coeluting ion and isotope spacing before treating this as a separate molecule.";
     for (const [name, text] of Object.entries(conflicts))
       if (e[name]?.status === "conflict") return text;
+    if (cfg.workflow === "tiers" && row.rank===1 && row.spectralGap != null && (row.spectralGap<=0 || row.spectralGap+1e-12 < cfg.minSpectralGap))
+      return "Competing spectra are too similar. Compare diagnostic ions and run the competing standards on the same method.";
     if (row.eligible)
       return "Check diagnostic fragments and retention time against an authentic standard before reporting this structure.";
     if (sharedConnectivity(rows, row))
@@ -273,6 +275,7 @@ const matchReview = (() => {
     if (e.ms2.status === "disabled")
       return "Enable MS² in Settings and compare a measured spectrum with a reference for this adduct.";
     if (!e.ms2.verified) {
+      if (cfg.workflow==="tiers") return "Link the measured fragments and check the experimental reference ion, matched peaks and explained intensity. A prediction or imported score alone leaves the structure open.";
       if (cfg.workflow === "classic") {
         if (e.ms2.coverage != null && e.ms2.coverage < cfg.minLipidCoverage)
           return `Only ${fmt(e.ms2.coverage * 100, 1)}% of reference peaks matched. Classic requires ${fmt(cfg.minLipidCoverage * 100, 1)}%. Check signal quality, collision energy and ion form.`;
@@ -282,6 +285,7 @@ const matchReview = (() => {
         return "Check isotope and adduct partners or a leading full-key SIRIUS result to corroborate the standard.";
       return "Link a measured MS² spectrum by feature ID or add an authentic same-method standard with supporting ion evidence.";
     }
+    if (cfg.workflow==="tiers") return "Check same-method retention, isotope or adduct support, a separated MIST result or compatible MS2Query. Compare points within the same evidence tier.";
     if (e.mist?.measured && !row.evidencePath) {
       if (e.mist.score == null)
         return "Check MIST in SIRIUS & MS², the instrument and the number of assigned fragments. Missing coverage cannot support a library-only decision.";
@@ -385,7 +389,7 @@ const matchReview = (() => {
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
       ${r.models?.ms2query?.stats || r.models?.mist?.stats ? card("Spectral models", stats(["MS2Query neighbors", "MS2Query support", "MIST support", "Verified MS²"]), "Includes all ranks. Neighbors include analogs. Support requires credited points.") : ""}
       ${r.sources?.msdial_pos || r.sources?.msdial_neg ? card("Lipid evidence", stats(["MS-DIAL lipid leads", "MS-DIAL screen passed"]), "The lipid screen uses predicted spectra. Its leads do not establish an exact identity.") : ""}
-      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up. ${r.settings.workflow==="classic" ? "Classic requires a locally verified MS² match plus corroboration." : r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
+      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a ${r.claims?"same-tier ":""}runner-up. ${r.claims ? "Evidence tiers requires corroborated experimental MS² with sufficient explained intensity and separation from rival spectra." : r.settings.workflow==="classic" ? "Classic requires a locally verified MS² match plus corroboration." : r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
       </div>`;
   }
   return {

@@ -192,7 +192,7 @@ On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match
 
 The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 15 animated tutorials.
 
-Choose **Search → Settings → Identification workflow → Classic database workflow** to require local fragment agreement before a Good assignment. It uses precursor mass, reference spectra, MS2Query, positive-ion MIST and same-method standards. **Combined evidence** remains the default. Either workflow works with **ASCA+ → Match significant**. See [criteria, data formats and limitations](docs/AUTO_MATCH.md#classic-database-workflow).
+Choose **Search → Settings → Identification workflow**. **Combined evidence** is the default. **Classic database workflow** checks reference coverage and combined spectral similarity. **Evidence tiers** prioritizes paired standards and experimental spectra, tests competing structures and reports classes separately. All three support **ASCA+ → Match significant**. See [criteria, data formats and limitations](docs/AUTO_MATCH.md#evidence-tiers).
 
 The desktop fetches missing enabled HMDB and GNPS indexes (about 40 MB together), [LIPID MAPS structures](https://lipidmaps.org/databases/lmsd/download) (22 MB) and the [MS-DIAL lipid atlas](https://doi.org/10.5281/zenodo.10953284) for linked spectra (277 MB positive or 418 MB negative). METIR verifies and caches each file locally. Import authorized METLIN exports and the separate HMDB experimental MS² archive in Settings. Disable automatic downloads to work offline.
 

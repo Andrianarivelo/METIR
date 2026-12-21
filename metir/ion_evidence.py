@@ -247,7 +247,15 @@ class IonEvidence:
         self.ppm = threshold("ppm", 5, 0.1, 50)
         self.rt = threshold("rtWindow", 0.08, 0, 10)
         self.minimum = threshold("minCorrelation", 0.8, 0, 1)
-        self.blank = threshold("minBlankRatio", 3, 0, 1e6)
+        self.tiers = settings.get("workflow") == "tiers"
+        self.blank = (
+            threshold("tierBlankRatio", 5, 0, 1e6)
+            if self.tiers
+            else threshold("minBlankRatio", 3, 0, 1e6)
+        )
+        self.min_detection = (
+            threshold("minQcDetection", 75, 0, 99.99) if self.tiers else 0
+        )
         self.rsd = threshold("maxQcRsd", 30, 0, 1e6)
         self.forms = dict(ADDUCTS[mode])
         self.use_adduct = settings.get("adduct", True)
@@ -277,8 +285,8 @@ class IonEvidence:
         self._pair_cache = {}
         self._satellites = {}
 
-    def _quality(self, feature):
-        """Check original sample/blank means and comparable reference QC precision."""
+    def quality(self, feature):
+        """Check background and precision before any spectral identification."""
         areas = feature.get("areas") or {}
 
         def measured(keys):
@@ -301,13 +309,17 @@ class IonEvidence:
         if samples and not any(samples):
             failed = True
             notes.append("No positive sample areas.")
-        if samples and blanks and (blank_mean := mean(blanks)):
-            ratio = _number(mean(samples) / blank_mean)
+        center = median if self.tiers else mean
+        label = "Median" if self.tiers else "Mean"
+        if samples and blanks and (denominator := center(blanks)) > 0:
+            ratio = _number(center(samples) / denominator)
         if ratio is not None:
-            notes.append(f"Mean sample/blank {ratio:.2f}× (minimum {self.blank:g}×).")
+            notes.append(
+                f"{label} sample/blank {ratio:.2f}× (minimum {self.blank:g}×)."
+            )
             failed |= ratio < self.blank
-        elif blanks and not any(blanks):
-            notes.append("Blank mean zero. Ratio undefined.")
+        elif blanks and center(blanks) == 0:
+            notes.append(f"Blank {label.lower()} zero. Ratio undefined.")
         else:
             notes.append("Sample/blank comparison unavailable.")
         if qc is not None:
@@ -315,6 +327,15 @@ class IonEvidence:
             failed |= qc > self.rsd
         else:
             notes.append("Reference QC RSD unavailable.")
+        # Count missing as undetected in the denominator of labelled pooled QCs.
+        # Do not infer detection from a CV computed on the surviving values.
+        detection = None
+        if self.tiers and self.qcs:
+            detection = 100 * sum(v > 0 for v in pooled) / len(self.qcs)
+            notes.append(
+                f"Positive pooled QCs {detection:.1f}% (require > {self.min_detection:g}%)."
+            )
+            failed |= detection <= self.min_detection
         count = int(ratio is not None) + int(qc is not None)
         return _section(
             "conflict" if failed else "support" if count else "missing",
@@ -325,6 +346,11 @@ class IonEvidence:
             nSamples=len(samples),
             nBlanks=len(blanks),
             nQC=len(pooled),
+            **(
+                {"qcDetection": detection, "qcTotal": len(self.qcs)}
+                if self.tiers
+                else {}
+            ),
             retained=retained,
         )
 
@@ -539,7 +565,7 @@ class IonEvidence:
         """Return independent review sections without modifying the project."""
         key = feature["key"]
         if key not in self._quality_cache:
-            self._quality_cache[key] = self._quality(feature)
+            self._quality_cache[key] = self.quality(feature)
         formula = str(formula or "").strip()
         mass = _number(neutral_mass)
         atoms = _composition(formula)

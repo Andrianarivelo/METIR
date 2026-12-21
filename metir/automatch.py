@@ -19,12 +19,12 @@ from rdkit import Chem
 
 from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
-from . import lipidmaps, match_batches, metlin, msdial
+from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial
 from .match_library import MatchLibrary, _identity
 from .model_evidence import Models
 from .match_policy import decision_path, methods, share_spectrum
 
-VERSION = "2.1"
+VERSION = "2.2"
 WEIGHTS = dict(
     mass=22,
     formula=6,
@@ -75,8 +75,17 @@ ELEMENTS = ("C", "H", "N", "O", "P", "S")
 def _options(settings):
     """Validate decision thresholds and keep only reproducible settings."""
     opts = dict(settings)
-    if opts.setdefault("workflow", "combined") not in ("combined", "classic"):
-        raise ValueError("Choose Combined evidence or Classic database workflow.")
+    if opts.setdefault("workflow", "combined") not in ("combined", "classic", "tiers"):
+        raise ValueError(
+            "Choose Combined evidence, Classic database workflow or Evidence tiers."
+        )
+    if opts["workflow"] == "tiers":
+        for key, default in (("minExplained", 0.50), ("minSpectralGap", 0.05)):
+            value = float(opts.get(key, default))
+            if not 0 <= value <= 1:
+                raise ValueError(f"{key} must be between 0 and 1.")
+            opts[key] = value
+        opts.update(ms2=True, retention=True, preview=False)
     # Migrate the old opt-out and its default weight on the next run only.
     # Preserve custom nonzero weights and all existing historical reports.
     if "mistMargin" not in opts and opts.get("mistWeight") in (0, 8):
@@ -465,8 +474,11 @@ def _decide(feature, ranked, opts):
     """A distinct, supported winner is required even if several scores are high."""
     lead = ranked[0]
     ev = lead["evidence"]
-    gap = round(lead["score"] - ranked[1]["score"], 1) if len(ranked) > 1 else None
+    same_tier = len(ranked) > 1 and lead.get("priority") == ranked[1].get("priority")
+    gap = round(lead["score"] - ranked[1]["score"], 1) if same_tier else None
     blocked = []
+    if opts["workflow"] == "tiers":
+        evidence_tiers.check_rivals(ranked, opts, blocked)
     if feature.get("status") in {"Exclude", "Hold"}:
         blocked.append("Feature held or excluded")
     if lead["isotopeChild"]:
@@ -482,6 +494,8 @@ def _decide(feature, ranked, opts):
     ):
         blocked.append("Unresolved structures share connectivity")
     preview = not blocked and ev["formula"]["status"] == "support"
+    if opts["workflow"] == "tiers":
+        preview = False
     if opts["workflow"] == "classic":
         preview = preview and bool(ev["ms2"].get("verified") and ev["ms2"].get("local"))
     if ev["formula"]["status"] != "support":
@@ -686,6 +700,8 @@ def match(project, mode, settings, progress=None, catalog=None):
                 f, forms, ions.ppm, library, (data, masses), active, opts, models
             )
 
+        tiered = opts["workflow"] == "tiers"
+        claims = {}
         for feature, candidates in match_batches.candidates(
             selected, records, models, stage(start, 98)
         ):
@@ -750,10 +766,26 @@ def match(project, mode, settings, progress=None, catalog=None):
                 # Count a feature once, irrespective of how many adducts or
                 # isomers matched. A ChEBI cross-reference alone is excluded.
                 hmdb_matched += any("HMDB" in row["sources"] for row in ranked)
-                ranked.sort(
-                    key=lambda r: (-r["score"], abs(r["ppm"]), r["ref"], r["adduct"])
-                )
+                if tiered:
+                    evidence_tiers.order(ranked)
+                else:
+                    ranked.sort(
+                        key=lambda r: (
+                            -r["score"],
+                            abs(r["ppm"]),
+                            r["ref"],
+                            r["adduct"],
+                        )
+                    )
                 _decide(feature, ranked, opts)
+                if tiered:
+                    claims[feature["key"]] = evidence_tiers.describe(
+                        feature,
+                        ranked,
+                        lipids.get(feature["key"], {}),
+                        ranked[0]["evidence"]["quality"],
+                        opts,
+                    )
                 # Count the complete search before trimming review rows. Even
                 # a discarded isomer can prevent an automatic assignment.
                 pairs += len(ranked)
@@ -770,6 +802,14 @@ def match(project, mode, settings, progress=None, catalog=None):
                 rows.extend(ranked)
             else:
                 unmatched.append(feature["key"])
+                if tiered:
+                    claims[feature["key"]] = evidence_tiers.describe(
+                        feature,
+                        [],
+                        lipids.get(feature["key"], {}),
+                        ions.quality(feature),
+                        opts,
+                    )
         sources = {k: info for k, (_, info) in active.items()}
     if opts["chebi"] and data:
         sources["chebi"] = dict(release=release, count=len(data))
@@ -822,6 +862,8 @@ def match(project, mode, settings, progress=None, catalog=None):
         rows=rows,
     )
     report["methods"] = methods(report, library, ions)
+    if tiered:
+        evidence_tiers.summarize(report, claims, ions)
     return report
 
 

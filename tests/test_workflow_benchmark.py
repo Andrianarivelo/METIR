@@ -54,6 +54,16 @@ def test_matching_requires_both_similarity_and_reference_coverage():
     hit = benchmark.reference_check(dict(mz=200, peaks=query), ref, 200, opts)
     assert hit["basic"] and not hit["strict"]
     assert hit["coverage"] == pytest.approx(0.25)
+    assert hit["tiers"] and hit["explained"] == pytest.approx(1.0)
+    contaminated = dict(mz=200, peaks=query + [[140, 300]])
+    check = benchmark.reference_check(
+        contaminated, query, 200, dict(opts, minCosine=0.65, minExplained=0.6)
+    )
+    assert (
+        check["basic"]
+        and not check["tiers"]
+        and check["explained"] == pytest.approx(0.5)
+    )
     assert hit["similarity"] > 0.70
     repeat = benchmark.reference_check(dict(precursor=200, peaks=ref), ref, 200, opts)
     assert repeat["strict"] and repeat["coverage"] == 1

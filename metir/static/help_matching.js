@@ -64,7 +64,7 @@ function matchGuide() {
       steps: [
         [
           "Choose which ions to search",
-          `Settings currently specifies “${o.scope}” in ${mode}. Choose Classic database workflow to require local MS² confirmation. Use Match significant in ASCA+ to restrict the search to one effect.`,
+          `Settings currently specifies “${o.scope}” in ${mode}. Evidence tiers prioritizes experimental spectra and paired standards. Classic tests reference coverage. Use Match significant in ASCA+ to restrict the search to one effect.`,
           settings,
           "For a quick trial, select an ion in Explore, choose Research, then set the scope to Current ion. Retained uses the processing filters. Selected for MS² uses the follow-up list.",
         ],
@@ -213,12 +213,18 @@ function matchGuide() {
             : "This candidate is unpinned.";
   const gap =
     row.gap == null
-      ? "There was no runner-up to compare."
+      ? cfg.workflow==="tiers" ? "No runner-up in the same tier. Check other tiers for alternatives." : "There was no runner-up to compare."
       : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
   const points = (key) => evidence[key]?.points ?? 0;
   return {
     goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
     steps: [
+      ...(r.claims?.[f.key] ? [[
+        "Read the evidence level",
+        `${r.claims[f.key].level} describes the run for this ion. A paired authentic standard uses the same method for RT and MS². A class or formula can remain useful when no exact structure qualifies.`,
+        ".am-tier-note",
+        "Use Features CSV to inspect QC and the leader. Join Evidence CSV by feature_key to see each retained alternative. Check isomers experimentally before claiming confirmation. Manual pins preserve the original level.",
+      ]] : []),
       [
         "Understand this decision",
         `${fmt(row.score, 1)}/100 with a pin threshold of ${cfg.minScore}. ${advice}`,
@@ -235,7 +241,7 @@ function matchGuide() {
         "Check the measured evidence",
         `MS² contributed ${points("ms2")} points and retention time contributed ${points("retention")}. Select ? beside any check to see what it measures and how to interpret it.`,
         '[data-check="ms2"]',
-        cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
+        cfg.workflow==="tiers" ? `At least ${fmt(cfg.minExplained*100,1)}% of measured product-ion intensity must match. Review the strongest experimental rival. A tied spectrum or cosine lead below ${cfg.minSpectralGap} blocks a pin.` : cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
       ],
       ...(r.lipids?.[f.key] ? [[
         "Check the lipid evidence",
@@ -342,6 +348,7 @@ function matchingDialog(root) {
   if (root.querySelector("#am-config")) {
     const value = (key) => root.querySelector("#am-opt-" + key).value || "…";
     const screen = page === "asca";
+    const tiered = value("workflow") === "tiers";
     return {
       terms: "search",
       title: "Auto-match settings",
@@ -349,10 +356,16 @@ function matchingDialog(root) {
       steps: [
         [
           "Choose the workflow",
-          "Classic database workflow starts with precursor mass and requires local fragment agreement. Combined evidence also accepts reported spectral hits or corroborated standards.",
+          "Evidence tiers checks measured signals, unresolved alternatives and QC. Classic database workflow checks reference coverage. Combined evidence also accepts reported spectral hits or corroborated standards.",
           "#am-opt-workflow",
-          "Classic uses MS2Query and positive-ion MIST. The reverse cosine focuses on matching peaks, while reference coverage penalizes missing fragments. Tune both thresholds with known controls.",
+          tiered ? "Points order candidates within a tier. Paired standards come before experimental matches, followed by other hypotheses. Separate evidence levels record structure, class and unresolved results." : "Classic uses MS2Query and positive-ion MIST. The reverse cosine focuses on matching peaks, while reference coverage penalizes missing fragments. Tune both thresholds with known controls.",
         ],
+        ...(tiered ? [[
+          "Set evidence checks",
+          `Require a matched share of ${value("minExplained")} of measured intensity and a positive cosine lead of at least ${value("minSpectralGap")} over passing rival spectra. Compare alternative isomers on your method.`,
+          "#am-tier-settings",
+          `Flag median sample / blank below ${value("tierBlankRatio")} and positive pooled QC detections at or below ${value("minQcDetection")}%. Enable Require both if missing blanks or precision should block pins.`,
+        ]] : []),
         [
           "Choose the features",
           screen
@@ -369,7 +382,7 @@ function matchingDialog(root) {
         ],
         [
           "Set a decision rule",
-          `The leading candidate needs ${value("minScore")}/100 and a lead of ${value("margin")} over the runner-up. A score of 82 versus 77 gives a lead of 5. A tie stays in review.`,
+          `The leading candidate needs ${value("minScore")}/100 and a lead of ${value("margin")} over the ${tiered ? "same-tier " : ""}runner-up. A score of 82 versus 77 gives a lead of 5. A tie stays in review.`,
           "#am-opt-minScore",
           "Strict narrows the mass window and raises the score, lead, cosine and fragment requirements. Exploratory admits more hypotheses for review. Presets also change feature q. The database bonus sliders stay as set.",
         ],
@@ -383,7 +396,7 @@ function matchingDialog(root) {
           "Choose how names appear",
           "Auto-pin applies only to strong, distinct candidates. Turn it off for manual review. Provisional names carry a ?. Existing manual choices and explicit unpins stay protected.",
           "#am-opt-autoPin",
-          "A strong candidate also needs corroborated library or authentic retention-time evidence. The library route requires MIST on measured positive spectra. Lowering the score alone cannot bypass these checks.",
+          tiered ? "Provisional names stay off. Experimental MS² needs corroboration from same-method RT, ion evidence, separated MIST or compatible MS2Query. A manual pin preserves the original evidence level." : "A strong candidate also needs corroborated library or authentic retention-time evidence. The library route requires MIST on measured positive spectra. Lowering the score alone cannot bypass these checks.",
         ],
         [
           "Match your instrument",

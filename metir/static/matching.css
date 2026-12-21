@@ -391,6 +391,38 @@
 .am-switch button {
   font-size: 13px;
 }
+.am-levels {
+  gap: 6px;
+  padding: 12px 16px 0;
+}
+.am-levels button {
+  font-size: 12px;
+  padding: 6px 10px;
+  gap: 8px;
+}
+.am-levels button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.am-levels b,
+.am-tier-note b {
+  color: var(--mint);
+}
+.am-levels [aria-pressed="true"] {
+  background: #163539;
+  border-color: var(--mint);
+}
+.am-tier-note, #am-tier-settings {
+  padding: 10px 14px;
+  border-left: 3px solid var(--mint);
+  background: #112731;
+  border-radius: 6px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+#am-config [hidden] {
+  display: none !important;
+}
 .am-results [hidden] {
   display: none !important;
 }

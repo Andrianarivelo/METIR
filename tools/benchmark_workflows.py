@@ -278,6 +278,8 @@ def extract(report):
                 reason=row["reason"],
                 tied=row["gap"] == 0,
                 verified_leader=bool(ms.get("verified")),
+                level=report.get("claims", {}).get(key, {}).get("level"),
+                explained=ms.get("explained"),
                 leader_cosine=ms.get("cosine"),
                 leader_coverage=ms.get("coverage"),
                 leader_integrated=ms.get("integrated"),
@@ -318,8 +320,10 @@ def code_stamp():
     return {f.name: file_hash(f) for f in files}
 
 
-def run_workflows(project, opts, folder, project_hash, recompute=False):
-    """Run both exact app decision paths over the same unmodified project."""
+def run_workflows(
+    project, opts, folder, project_hash, recompute=False, workflows=WORKFLOWS
+):
+    """Run the specified app decision paths over the same unmodified project."""
     from metir import automatch, catalogs, mist_tool, ms2query_tool
     from metir.match_library import MatchLibrary
 
@@ -336,7 +340,7 @@ def run_workflows(project, opts, folder, project_hash, recompute=False):
     scans = MatchLibrary(project, MODE, opts).query_spectra()
     signature = digest(project)
     queries = prepare_query(scans, opts, folder, project_hash, recompute)
-    for workflow in WORKFLOWS:
+    for workflow in workflows:
         output = folder / (workflow + ".json")
         if output.exists() and not recompute:
             cached = read(output)
@@ -381,6 +385,7 @@ def run_workflows(project, opts, folder, project_hash, recompute=False):
         records = extract(report)
         info.update(
             stamp=stamp,
+            levels=report.get("levels", {}),
             models=models,
             queries=queries,
             elapsed=elapsed,
@@ -395,14 +400,15 @@ def run_workflows(project, opts, folder, project_hash, recompute=False):
         matched[workflow] = info
         del report
         gc.collect()
-    a, b = matched.values()
-    assert a["sources"] == b["sources"] and a["scanned"] == b["scanned"] == len(
-        project["features"]
-    )
-    assert a["lipid_keys"] == b["lipid_keys"]
-    for engine in ("mist", "ms2query"):
-        for field in ("version", "matched", "requested", "hits"):
-            assert a["models"][engine][field] == b["models"][engine][field]
+    a = matched[workflows[0]]
+    for b in matched.values():
+        assert a["sources"] == b["sources"] and a["scanned"] == b["scanned"] == len(
+            project["features"]
+        )
+        assert a["lipid_keys"] == b["lipid_keys"]
+        for engine in ("mist", "ms2query"):
+            for field in ("version", "matched", "requested", "hits"):
+                assert a["models"][engine][field] == b["models"][engine][field]
     return matched, scans
 
 
@@ -420,8 +426,12 @@ def reference_check(query, ref, precursor, opts):
     else:
         m = metric[0]
     basic = m["matched"] >= opts["minFragments"] and m["cosine"] >= opts["minCosine"]
+    matched_masses = set(metric[1]) if metric else set()
+    explained = min(1.0, sum(a * a for mz, a in obs if mz in matched_masses))
     return dict(
         cosine=m["cosine"],
+        explained=explained,
+        tiers=basic and explained + 1e-12 >= opts.get("minExplained", 0.5),
         peaks=m["matched"],
         coverage=m["coverage"],
         similarity=m["score"],
@@ -457,7 +467,11 @@ def repeat_audit(matched, scans, replicates, opts, workflow):
             _, precursor, peaks = next(r for r in records if r[0] == ref["accession"])
             original = reference_check(scans[key], peaks, precursor, opts)
             if (
-                not original["strict" if workflow == "classic" else "basic"]
+                not original[
+                    {"classic": "strict", "combined": "basic", "tiers": "tiers"}[
+                        workflow
+                    ]
+                ]
                 or abs(original["cosine"] - ref["cosine"]) > 1e-8
             ):
                 raise RuntimeError(f"Original spectral match not reproduced for {key}")
@@ -478,7 +492,11 @@ def repeat_audit(matched, scans, replicates, opts, workflow):
                         other
                         and other["accession"] == both[key]["spectrum"]["accession"]
                     ),
-                    group="Shared" if other else "Combined only",
+                    group="Evidence tiers"
+                    if workflow == "tiers"
+                    else "Shared"
+                    if other
+                    else "Combined only",
                     **{"initial_" + k: v for k, v in original.items()},
                     other_injection=scan.get("sample") if scan else None,
                     other_scan=scan.get("scan") if scan else None,

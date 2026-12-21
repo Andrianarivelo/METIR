@@ -219,9 +219,64 @@ def check(page):
     assert page.evaluate(
         "p.matchSettings.POS.workflow==='classic' && p.matching.POS.lipids['POS/1'].passed===1"
     )
+    # Switch a restored project to the third policy. Existing pins stay manual
+    # and identification evidence remains separate from the ASCA feature q.
+    act("go-search")
+    act("match-settings")
+    page.select_option("#am-opt-workflow", "tiers")
+    assert page.is_visible("#am-tier-settings")
+    assert page.is_disabled("#am-opt-preview") and not page.is_checked(
+        "#am-opt-preview"
+    )
+    assert page.input_value("#am-opt-tierBlankRatio") == "5"
+    page.fill("#am-opt-minExplained", "0.61")
+    page.locator("details.am-group").first.locator("summary").click()
+    page.fill("[data-opt=method]", "LC1")
+    page.click("#am-evidence summary")
+    file(
+        "#am-study-standards",
+        "rt.csv",
+        "chebi_id,rt_min,authentic,method\n27732,4.2,yes,LC1\n",
+    )
+    page.click("#am-config button[type=submit]")
+    page.wait_for_selector("#am-config", state="hidden")
+    act("match-run")
+    page.wait_for_function(
+        "() => !pendingJob && p.matching.POS.settings.workflow==='tiers'",
+        timeout=180000,
+    )
+    assert page.evaluate("p.matching.POS.settings.minExplained===0.61")
+    assert page.evaluate("p.features['POS/1'].reference.method==='manual'")
+    page.click('[data-am-level="Putative structure"]')
+    assert page.locator("[data-am-review]").count() == 1
+    assert "Putative structure" in page.inner_text(".am-tier-note")
+    assert "Read the evidence level" in page.inner_text("#help-reading")
+    for selector in ("#am-features", "#am-csv"):
+        with page.expect_download() as downloaded:
+            page.click(selector)
+        records = list(
+            csv.DictReader(
+                StringIO(downloaded.value.path().read_text(encoding="utf-8-sig"))
+            )
+        )
+        assert {r["feature_key"] for r in records} == {"POS/1", "POS/2"}
+        assert all(
+            r["neutral_group"] == r["feature_key"] and None not in r for r in records
+        )
+        assert records[0]["run_level"] == "Putative structure"
+        if selector == "#am-features":
+            assert len(records) == 2 and records[1]["run_level"] == "Unresolved"
+        else:
+            assert float(records[0]["explained_query_intensity"]) > 0.999
+    act("match-settings")
+    assert page.input_value("#am-opt-workflow") == "tiers"
+    page.select_option("#am-opt-workflow", "combined")
+    assert page.is_enabled("#am-opt-preview") and page.is_checked("#am-opt-preview")
+    assert not page.is_visible("#am-tier-settings")
+    page.keyboard.press("Escape")
     assert not errors, errors
     print(
-        "GNPS, HMDB, settings, ASCA subset, automatic and manual pins, CSV and restored project passed."
+        "GNPS, HMDB, Evidence tiers, settings, ASCA subset, pins, linked CSV and restored project passed."
     )
 
 

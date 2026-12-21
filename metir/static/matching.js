@@ -24,6 +24,10 @@ const matching = (() => {
   };
   const defaults = {
     workflow: "combined",
+    minExplained: 0.5,
+    minSpectralGap: 0.05,
+    tierBlankRatio: 5,
+    minQcDetection: 75,
     minLipidScore: 0.7,
     minLipidCoverage: 0.3,
     lipidmaps: true,
@@ -95,6 +99,13 @@ const matching = (() => {
   const selectedLeads = new Set(),
     selectable = new Map();
   const leaderFilters = ["Strong leaders", "Average leaders"];
+  const levels = [
+    "Standard supported",
+    "Putative structure",
+    "Putative class",
+    "Unresolved",
+    "Unknown",
+  ];
   let current = "",
     alternative = 0,
     offset = 0,
@@ -196,6 +207,7 @@ const matching = (() => {
       score: row.score,
       version: r.version,
       workflow: r.settings.workflow || "combined",
+      priority: row.priority,
       annotationBasis: row.annotationBasis,
       confidence: matchReview.confidence(r, row),
       effect: r.screen?.term,
@@ -452,9 +464,11 @@ const matching = (() => {
       : "";
   }
   const workflowName = (o) =>
-    o?.workflow === "classic"
-      ? "Classic database workflow"
-      : "Combined evidence";
+    o?.workflow === "tiers"
+      ? "Evidence tiers"
+      : o?.workflow === "classic"
+        ? "Classic database workflow"
+        : "Combined evidence";
   const atlasKey = () => "msdial_" + mode.toLowerCase();
   function layout() {
     const r = result(),
@@ -498,7 +512,14 @@ const matching = (() => {
       ${Object.values(r.lipids || {}).some((x) => x.hits.length) ? '<button id="am-lipid-csv">Lipid CSV</button>' : ""}
       ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
       ${r.models?.ms2query?.stats?.matched ? '<button id="am-neighbor-csv">Neighbors CSV</button>' : ""}
+      ${r.claims ? '<button id="am-features" title="One row per searched ion, linked to Evidence CSV by feature_key">Features CSV</button>' : ""}
       <button id="am-info">${r.methods ? "Methods & validation" : "Run details"}</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
+      ${
+        r.levels
+          ? `<div class="am-levels row wrap" role="group" aria-label="Filter by evidence level">
+      ${levels.map((level) => `<button data-am-level="${level}" aria-pressed="false" ${r.levels[level] ? "" : "disabled"}>${level} <b>${number(r.levels[level] || 0)}</b></button>`).join("")}</div>`
+          : ""
+      }
       <div class="am-switch row wrap">
       <button id="am-ions" aria-pressed="true" aria-controls="am-review">Molecules</button>
       <button id="am-stats" aria-pressed="false" aria-controls="am-overview">Overview</button>
@@ -515,7 +536,7 @@ const matching = (() => {
       ${r.ranking && r.ranking.evaluated > r.rows.length ? `<div class="small am-compact">${number(r.ranking.evaluated)} candidates scored · ${number(r.rows.length)} saved for review. Every ion keeps its leading ranks and key evidence. Margins use all competitors.</div>` : ""}
       <div id="am-test" class="row wrap"></div>
       <div id="am-overview" hidden></div>
-      <div id="am-review"><div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, family, formula or ID">${sel("am-filter", filters, filter, `aria-label="Filter by confidence, review status or feature q"`)}<span id="am-page" class="small"></span>
+      <div id="am-review"><div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, family, formula or ID">${sel("am-filter", r.levels ? [...filters, ...levels] : filters, filter, `aria-label="Filter by confidence, review status or feature q"`)}<span id="am-page" class="small"></span>
       <button id="am-prev" aria-label="Previous results">${icon("left")}</button><button id="am-next" aria-label="Next results">${icon("right")}</button></div>
       <div class="am-bulk row wrap" role="group" aria-label="Select and pin leading candidates">
       <button id="am-select-all" title="Select all available leads across every filtered page">Select all</button>
@@ -548,6 +569,8 @@ const matching = (() => {
       const text = [
         f.id,
         key,
+        r.claims?.[key]?.predictedClass,
+        r.claims?.[key]?.supportedFormula,
         ...(r.lipids?.[key]?.hits || []).map((h) =>
           [h.name, h.family, h.formula, h.diagnostic, ...h.chains].join(" "),
         ),
@@ -586,6 +609,7 @@ const matching = (() => {
         f,
         rows,
         leaderGrade: matchReview.confidence(r, rows[0]),
+        level: r.claims?.[key]?.level,
         text,
         human,
         ranks,
@@ -603,7 +627,7 @@ const matching = (() => {
     }
     query = "";
     filter =
-      !current && !r.settings.reviewAll && r.ranking?.strong
+      !current && !r.claims && !r.settings.reviewAll && r.ranking?.strong
         ? "Strong leaders"
         : filters[0];
     offset =
@@ -718,6 +742,11 @@ const matching = (() => {
       String(!overviewOpen && filter === humanFilter),
     );
     $("#am-ions").setAttribute("aria-pressed", String(!overviewOpen));
+    for (const button of $$("[data-am-level]"))
+      button.setAttribute(
+        "aria-pressed",
+        String(!overviewOpen && filter === button.dataset.amLevel),
+      );
     $("#am-average").setAttribute(
       "aria-pressed",
       String(!overviewOpen && filter === "Average leaders"),
@@ -750,7 +779,7 @@ const matching = (() => {
         g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]] || filter} rank ${g.row.rank} of ${g.row.count ?? g.rows.length} · ${g.state}`;
       }
     }
-    if (leaderFilters.includes(filter)) {
+    if (leaderFilters.includes(filter) || levels.includes(filter)) {
       for (const g of groups) {
         g.row = g.rows[0];
         g.grade = g.leaderGrade;
@@ -805,7 +834,7 @@ const matching = (() => {
           <span><strong>${esc(name)}</strong>
           ${!blocked && row !== rows[0] ? `<small>Pin target · ${esc(lead)} (${esc(g.leaderGrade)})</small>` : ""}
           <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(row.count ?? rows.length) + " candidates" : ""}</small>
-          <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span></span></button>
+          <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span>${g.level ? `<small>Run · ${esc(g.level)}</small>` : ""}</span></button>
           <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
         })
         .join("") ||
@@ -888,9 +917,11 @@ const matching = (() => {
     else {
       const delta = rows[0].score - row.score;
       reasons.push(
-        delta > 0
-          ? `Rank ${row.rank} trails the leader by ${fmt(delta, 1)} points.`
-          : "Tied score. Only a distinct leader can qualify.",
+        row.priority && row.priority !== rows[0].priority
+          ? `${row.priority} ranks below ${rows[0].priority}. Points order candidates within a tier.`
+          : delta > 0
+            ? `Rank ${row.rank} trails the leader by ${fmt(delta, 1)} points.`
+            : "Tied score. Only a distinct leader can qualify.",
       );
       if (failed.length)
         reasons.push(
@@ -908,10 +939,28 @@ const matching = (() => {
       ? `${fmt(row.score, 1)} / 100${row.gap != null && row.rank === 1 ? " · lead " + fmt(row.gap, 1) : ""}`
       : "Unmatched";
     return `<div class="am-verdict">
-      <div class="am-grade">${matchReview.badge(grade)} ${label}</div>
+      <div class="am-grade">${matchReview.badge(grade)} ${label} ${esc(row?.priority || "")}</div>
       <b>${row?.eligible ? "Why it qualifies" : "Why it falls short"}</b>
       <div>${esc(reasons.join(" "))}</div>
       <div class="am-advice"><b>Next check</b> ${esc(advice)}</div></div>`;
+  }
+  // The run's chemical claim is frozen even when the reviewer pins an alternative.
+  function tierNote(r, key, lead) {
+    const c = r.claims?.[key];
+    if (!c) return "";
+    const notes = [
+      c.supportedFormula && "Supported formula " + c.supportedFormula,
+      c.predictedClass && "CANOPUS prediction · " + c.predictedClass,
+      c.lipidClasses?.length && "Lipid markers · " + c.lipidClasses.join(", "),
+      lead?.spectralRival &&
+        `Spectral rival · ${r.refs[lead.spectralRival]?.name || lead.spectralRival} ${lead.rivalAdduct} · cosine lead ${fmt(lead.spectralGap, 3)}`,
+      c.qc === "conflict"
+        ? "QC conflict"
+        : `Median blank ratio ${c.blankRatio == null ? "unavailable" : fmt(c.blankRatio, 2) + "×"} · QC RSD ${c.qcRsd == null ? "unavailable" : fmt(c.qcRsd, 1) + "%"}`,
+      c.level === "Standard supported" &&
+        "Check competing isomers and standard traces before claiming confirmation.",
+    ].filter(Boolean);
+    return `<div class="am-tier-note"><b>Run result · ${esc(c.level)}</b>${notes.map((s) => `<div class="small">${esc(s)}</div>`).join("")}</div>`;
   }
   function testNote(key) {
     if (!activeTest) return "";
@@ -990,7 +1039,7 @@ const matching = (() => {
     panel.innerHTML =
       `<div class="over">#${esc(f.id)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt, 2)} min</div>
       <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : ""}${f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
-      ${testNote(f.key)}` +
+      ${tierNote(r, f.key, rows[0])}${testNote(f.key)}` +
       (row
         ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${x.rank}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
        <div class="am-molecule"><div><h2>${esc(ref.name)}</h2><strong>${esc(ref.formula)} · ${esc(row.adduct)}</strong>
@@ -1102,6 +1151,73 @@ const matching = (() => {
       true,
     );
   }
+  // Join this one-row-per-ion ledger to the ranked candidate export on feature_key.
+  function featureLedger(r) {
+    const rows = [
+      [
+        "feature_key",
+        "neutral_group",
+        "feature_id",
+        "polarity",
+        "mz",
+        "rt_min",
+        "run_level",
+        "supported_formula",
+        "canopus_prediction",
+        "lipid_markers",
+        "quality",
+        "median_blank_ratio",
+        "qc_rsd_pct",
+        "qc_detection_pct",
+        "qc_total",
+        "comparison",
+        "feature_p",
+        "feature_bh_q",
+        "candidate_count",
+        "leader",
+        "leader_key",
+        "runner_up",
+        "runner_up_key",
+        "leader_reason",
+        "pin_status",
+        "pinned_name",
+      ],
+    ];
+    for (const { key, f, rows: candidates } of groups) {
+      const c = r.claims[key],
+        [lead, rival] = candidates,
+        t = activeTest?.tests[key];
+      rows.push([
+        key,
+        c.neutralGroup,
+        f.id,
+        r.mode,
+        f.mz,
+        f.rt,
+        c.level,
+        c.supportedFormula,
+        c.predictedClass,
+        c.lipidClasses?.join("|"),
+        c.qc,
+        c.blankRatio,
+        c.qcRsd,
+        c.qcDetection,
+        c.qcTotal,
+        activeTest?.label,
+        t?.p,
+        t?.q,
+        lead?.count ?? 0,
+        r.refs[lead?.ref]?.name,
+        lead?.ref,
+        r.refs[rival?.ref]?.name,
+        rival?.ref,
+        lead?.reason || "No candidate",
+        matchReview.decision(f),
+        f.reference?.name,
+      ]);
+    }
+    csv("matching-features-" + r.mode, rows);
+  }
   function audit(r, strongOnly = false) {
     const s = r.screen;
     const header = [
@@ -1152,6 +1268,19 @@ const matching = (() => {
       "reverse_cosine",
       "reference_coverage",
       "combined_similarity",
+      ...(r.claims
+        ? [
+            "neutral_group",
+            "run_level",
+            "evidence_priority",
+            "explained_query_intensity",
+            "standard_id",
+            "rt_deviation_min",
+            "spectral_rival",
+            "rival_adduct",
+            "spectral_cosine_lead",
+          ]
+        : []),
       "ms2query_model_score",
       "ms2query_reference_mz",
       "mist_fingerprint_cosine",
@@ -1221,6 +1350,19 @@ const matching = (() => {
         ms?.reverse,
         ms?.coverage,
         ms?.integrated,
+        ...(r.claims
+          ? [
+              r.claims[key]?.neutralGroup,
+              r.claims[key]?.level,
+              row?.priority,
+              ms?.explained,
+              ms?.standardId,
+              sections(r, row)?.retention?.delta,
+              row?.spectralRival,
+              row?.rivalAdduct,
+              row?.spectralGap,
+            ]
+          : []),
         sections(r, row)?.ms2query?.score,
         sections(r, row)?.ms2query?.referenceMz,
         sections(r, row)?.mist?.score,
@@ -1412,6 +1554,16 @@ const matching = (() => {
       return;
     }
     prepare(result());
+    if ($("#am-features"))
+      $("#am-features").onclick = () => featureLedger(result());
+    for (const button of $$("[data-am-level]")) {
+      const level = button.dataset.amLevel;
+      button.onclick = () =>
+        showOverview(
+          false,
+          !overviewOpen && filter === level ? filters[0] : level,
+        );
+    }
     const average = $("#am-average");
     average.textContent = `All Average · ${number(groups.filter((g) => g.leaderGrade === "Average").length)}`;
     average.onclick = () =>
@@ -1485,7 +1637,7 @@ const matching = (() => {
       alternative = Math.max(
         0,
         rows?.findIndex((x) =>
-          leaderFilters.includes(filter)
+          leaderFilters.includes(filter) || levels.includes(filter)
             ? x.rank === 1
             : filter === humanFilter
               ? x.sources.HMDB
@@ -1672,8 +1824,17 @@ const matching = (() => {
       <label>Identification workflow<select id="am-opt-workflow" data-opt="workflow">
         <option value="combined">Combined evidence</option>
         <option value="classic" ${o.workflow === "classic" ? "selected" : ""}>Classic database workflow</option>
+        <option value="tiers" ${o.workflow === "tiers" ? "selected" : ""}>Evidence tiers</option>
       </select></label>
       <p class="small" id="am-workflow-note" aria-live="polite"></p>
+      <div id="am-tier-settings" hidden>
+      <div class="am-fields">
+      ${input("minExplained", "Min explained intensity (0–1)", 0, 1)}
+      ${input("minSpectralGap", "Min spectral cosine lead", 0, 1)}
+      ${input("tierBlankRatio", "Min median sample / blank", 0, 1e6)}
+      ${input("minQcDetection", "Pooled QC detection > (%)", 0, 99.99)}
+      </div>
+      <p class="small">For a paired standard, enter your LC method below. Link an authentic RT row to an experimental MSP with matching Method, StandardID, full key and ion form. Verify competing isomers before reporting.</p></div>
       <div class="am-fields">
       <label>Search scope${sel("am-scope", scopes, o.scope)}</label>
       ${input("alpha", "ASCA+ feature BH q", 1e-10, 1)}
@@ -1740,7 +1901,7 @@ const matching = (() => {
       <span class="small" id="am-name-${k}">${esc(files[k]?.name || "")}</span><button type="button" data-remove-file="${k}">Clear</button></div>`,
         )
         .join("")}
-      <p class="small">Use full InChIKey, chebi_id or neutral SMILES with rt_min and authentic (yes/no). For occurrence use database, matrix and evidence. MGF requires FEATURE_ID linked to your row ID. Classic needs SpectrumType set to experimental or measured in a study MSP. Study attachments are saved in the project. Standards up to 4 MiB, spectra up to 16 MiB per file.</p>
+      <p class="small">Use full InChIKey, chebi_id or neutral SMILES with rt_min and authentic (yes/no). For occurrence use database, matrix and evidence. MGF requires FEATURE_ID linked to your row ID. Classic and Evidence tiers need SpectrumType set to experimental or measured in a study MSP. Study attachments are saved in the project. Standards up to 4 MiB, spectra up to 16 MiB per file.</p>
       <button id="am-template" type="button">Standards CSV template</button></details>
       <div class="row wrap am-save"><button type="button" id="am-defaults">Restore defaults</button><b class="space"></b><button type="submit" class="accent">Save settings</button></div>
     </fieldset></form>`,
@@ -1748,22 +1909,39 @@ const matching = (() => {
     );
     for (const b of $$("[data-am-download]"))
       b.onclick = () => install(b.dataset.amDownload).catch(fail);
+    // Restore the user's free choices on leaving a workflow with fixed steps.
+    const locked = {
+      combined: {},
+      classic: { ms2: true, ms2query: true, sirius: false },
+      tiers: { ms2: true, retention: true, preview: false },
+    };
+    const freeChoices = ["ms2", "ms2query", "sirius", "retention", "preview"];
     function syncWorkflow() {
-      const classic = $("#am-opt-workflow").value === "classic";
-      $("#am-workflow-note").textContent = classic
-        ? "Mass search → local MS² comparison → MS2Query and positive-ion MIST → standard RT when available. Good requires a measured library match. SIRIUS is excluded. Without linked scans the result is a shortlist for review."
-        : "Combine mass, ion patterns, spectra, SIRIUS, models and standards. Choose Classic to require a local fragment comparison for every Good result.";
-      for (const key of ["ms2", "ms2query", "sirius"]) {
+      const workflow = $("#am-opt-workflow").value;
+      const classic = workflow === "classic",
+        tiered = workflow === "tiers";
+      $("#am-tier-settings").hidden = !tiered;
+      for (const field of $$("#am-tier-settings input"))
+        field.disabled = !tiered;
+      $("#am-opt-minBlankRatio").closest("label").hidden = tiered;
+      $("#am-opt-minBlankRatio").disabled = tiered;
+      $("#am-workflow-note").textContent = tiered
+        ? "Paired standards rank first, then experimental MS² matches, then other hypotheses. Only corroborated experimental matches can auto-pin. Close spectra stay unresolved. Scores order candidates within each tier."
+        : classic
+          ? "Mass search → local MS² comparison → MS2Query and positive-ion MIST → standard RT when available. Good requires a measured library match. SIRIUS is excluded. Without linked scans the result is a shortlist for review."
+          : "Combine mass, ion patterns, spectra, SIRIUS, models and standards. Choose Classic to require a local fragment comparison for every Good result.";
+      for (const key of freeChoices) {
         const node = $("#am-opt-" + key);
-        if (classic && !node.disabled)
+        const fixed = locked[workflow]?.[key];
+        if (fixed != null && !node.disabled)
           node.dataset.prior = String(
-            o.workflow === "classic" && node.dataset.prior == null
+            locked[o.workflow]?.[key] != null && node.dataset.prior == null
               ? (o.combinedToggles?.[key] ?? defaults[key])
               : node.checked,
           );
-        if (classic) node.checked = key !== "sirius";
+        if (fixed != null) node.checked = fixed;
         else if (node.disabled) node.checked = node.dataset.prior === "true";
-        node.disabled = classic;
+        node.disabled = fixed != null;
       }
       const weight = $("#am-opt-ms2queryWeight");
       weight.min = $('[data-slider="ms2queryWeight"]').min = classic ? 1 : 0;
@@ -1851,6 +2029,7 @@ const matching = (() => {
           "rt_min",
           "authentic",
           "method",
+          "standard_id",
           "matrix",
           "database",
           "evidence",
@@ -1876,12 +2055,11 @@ const matching = (() => {
             ? el.valueAsNumber
             : el.value.trim();
     }
-    if (o.workflow === "classic") {
+    if (o.workflow === "classic" || o.workflow === "tiers") {
       o.combinedToggles = Object.fromEntries(
-        ["ms2", "ms2query", "sirius"].map((key) => [
-          key,
-          $("#am-opt-" + key).dataset.prior === "true",
-        ]),
+        ["ms2", "ms2query", "sirius", "retention", "preview"]
+          .filter((key) => $("#am-opt-" + key).disabled)
+          .map((key) => [key, $("#am-opt-" + key).dataset.prior === "true"]),
       );
     }
     for (const k of Object.keys(labels)) {

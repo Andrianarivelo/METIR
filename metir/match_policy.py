@@ -7,6 +7,8 @@ distribution here, so neither the points nor the grade imply a probability.
 
 from collections import Counter
 
+from . import evidence_tiers
+
 SPECTRAL = ("ms2", "ms2query", "sirius", "mist")
 SPECTRAL_CAP = 44
 SIRIUS_LEADER = 0.65
@@ -46,6 +48,8 @@ def decision_path(lead, opts):
     independent replicates. In particular a singleton is never called a
     successful discrimination between structures.
     """
+    if opts.get("workflow") == "tiers":
+        return evidence_tiers.path(lead)
     ev = lead["evidence"]
     verified = ev["ms2"].get("verified") and ev["ms2"]["status"] == "support"
     classic = opts.get("workflow") == "classic"
@@ -129,7 +133,14 @@ def methods(report, library, ions):
     positive = report["mode"] == "POS"
     scope = report.get("screen")
     classic = opts.get("workflow") == "classic"
-    workflow = "Classic database workflow" if classic else "Combined evidence"
+    tiered = opts.get("workflow") == "tiers"
+    workflow = (
+        evidence_tiers.LABEL
+        if tiered
+        else "Classic database workflow"
+        if classic
+        else "Combined evidence"
+    )
     intro = ""
     if scope and not opts["reviewAll"]:
         intro = f"Matching was restricted to ASCA+ features at BH q ≤ {scope['alpha']:g} for {scope['term']}. "
@@ -137,10 +148,17 @@ def methods(report, library, ions):
         intro
         + f"METIR Auto-match {report['version']} ({workflow}) ranked {report['mode']} structure and adduct candidates within ±{ions.ppm:g} ppm. "
         f"Correlated spectral contributions were scaled proportionally to a maximum of {SPECTRAL_CAP} points. "
-        f"Good denoted a putative annotation with a score ≥ {opts['minScore']:g}/100, a lead ≥ {opts['margin']:g} points when alternatives existed, "
+        f"Good denoted a putative annotation with a score ≥ {opts['minScore']:g}/100, a lead ≥ {opts['margin']:g} points when {'same-tier ' if tiered else ''}alternatives existed, "
         "a plausible formula and no conflicting evidence or unresolved stereoisomers. "
     )
-    if classic:
+    if tiered:
+        text += (
+            "We ranked conflict-free paired standards before experimental MS² matches, then other candidates, sorting within each tier by points. "
+            f"Good required a local experimental MS² match (cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} paired fragments, "
+            f"≥ {opts['minExplained']:.1%} of query product-ion intensity) and a positive cosine lead ≥ {opts['minSpectralGap']:g} over any verified rival compatible with authentic RT. "
+            f"Corroboration required authentic RT (±{library.rt_tol:g} min), isotope or adduct support, separated MIST or compatible MS2Query. "
+        )
+    elif classic:
         text += (
             "Each Good annotation required local comparison of measured fragments to an ion-compatible library reference "
             f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments, coverage ≥ {opts['minLipidCoverage']:g}, "
@@ -152,15 +170,19 @@ def methods(report, library, ions):
             f"We required a corroborated authentic retention time (±{library.rt_tol:g} min) or a corroborated library match "
             f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments). "
         )
-    if positive:
+    if positive and not tiered:
         text += (
             f"For measured positive spectra without an authentic RT match the library route required MIST cosine ≥ {opts['minMistScore']:g} "
             f"with ≥ {opts['mistMinPeaks']} assigned fragments and a lead ≥ {opts['mistMargin']:g} "
             "over the best other scored connectivity for that formula and adduct when available. "
         )
     text += (
-        "Without a scored competitor or an authentic RT match, library hits needed additional ion or structure evidence. "
-        "Grades were independent of feature-test q values and did not estimate identification probabilities or false discovery rates."
+        (
+            "Without a scored competitor or an authentic RT match, library hits needed additional ion or structure evidence. "
+            if not tiered
+            else ""
+        )
+        + "Grades were independent of feature-test q values and did not estimate identification probabilities or false discovery rates."
     )
     # Keep the manuscript paragraph short. Export the exact fallback rules,
     # exclusions and tuning parameters alongside it for reproducibility.
@@ -172,7 +194,12 @@ def methods(report, library, ions):
         + "isotope or adduct support, or a leading full-key SIRIUS result.",
         "With no scored competitor or no measured positive spectrum, verified MS² required isotope or adduct support, a leading full-key SIRIUS result or a compatible MS2Query hit.",
     ]
-    if classic:
+    if tiered:
+        details[1:] = [
+            f"One-to-one product matching within ±{library.fragment_da:g} Da. Predicted references and reported scores could not qualify. "
+            "MS2Query, MIST and SIRIUS can use the same spectrum, so support from these tools is dependent.",
+        ]
+    elif classic:
         details[1:] = [
             f"Product ions were paired one-to-one within ±{library.fragment_da:g} Da. Imported hit tables and SIRIUS ranks did not count.",
             "Without an authentic RT match or a separated positive MIST result, compatible MS2Query, isotope or adduct support was required. A failed MIST comparison on measured positive ions blocked the route without a standard.",
@@ -201,7 +228,12 @@ def methods(report, library, ions):
     if positive:
         details.append(
             f"MIST used the {opts['mistInstrument']} profile and ±{opts['mistFragmentPpm']:g} ppm for fragments. "
-            f"The maximum before spectral scaling was {opts['mistWeight']:g} points. A missing MIST result blocked the library route for measured positive spectra."
+            f"The maximum before spectral scaling was {opts['mistWeight']:g} points. "
+            + (
+                f"A separated MIST result required cosine ≥ {opts['minMistScore']:g}, ≥ {opts['mistMinPeaks']} assigned fragments and lead ≥ {opts['mistMargin']:g} over a scored competitor."
+                if tiered
+                else "A missing MIST result blocked the library route for measured positive spectra."
+            )
         )
     if opts["ms2query"] and opts["ms2queryWeight"] > 0:
         details.append(
