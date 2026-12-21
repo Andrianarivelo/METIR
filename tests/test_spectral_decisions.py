@@ -292,7 +292,7 @@ def test_cancel_is_never_converted_to_missing_model(local, monkeypatch):
         local()
 
 
-def test_fingerprint_batches_keep_all_competitors_and_counts(local, monkeypatch):
+def test_fingerprint_batches_keep_all_competitors_and_counts(local, monkeypatch, tmp_path):
     """Exercise both many-query boundaries and a single oversized family."""
     from metir import match_batches
 
@@ -315,6 +315,9 @@ def test_fingerprint_batches_keep_all_competitors_and_counts(local, monkeypatch)
     full = local(p)
     assert max(calls) > 1
     model_evidence._CACHE.clear()
+    # Force both workers to run again under the smaller synthetic limit.
+    from metir.model_cache import ModelCache
+    ModelCache(tmp_path / "cache").path.unlink()
     calls.clear()
     monkeypatch.setattr(mist_tool, "MAX_CANDIDATES", 1)
     monkeypatch.setattr(match_batches, "REVIEW_TARGET", 2)

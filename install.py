@@ -56,10 +56,23 @@ def main():
     parser.add_argument(
         "--no-launch", action="store_true", help="Stop after the doctor check."
     )
+    setup = parser.add_mutually_exclusive_group()
+    setup.add_argument(
+        "--databases",
+        action="store_true",
+        help="Download missing databases for both polarities, including noncommercial HMDB.",
+    )
+    setup.add_argument(
+        "--all",
+        dest="all_tools",
+        action="store_true",
+        help="Include databases, SIRIUS, MIST and both MS2Query models where supported (several GB).",
+    )
     args = parser.parse_args()
     python = install_conda() if args.conda else install_venv()
     launch = [*python, ROOT / "run_metir.py"]
-    subprocess.run([*launch, "--doctor"], cwd=ROOT, check=True)
+    extra = ["--all"] if args.all_tools else ["--databases"] if args.databases else []
+    subprocess.run([*launch, "--doctor", *extra], cwd=ROOT, check=True)
     if args.conda:
         print(
             "To start METIR again, activate metir and run python run_metir.py.",
@@ -70,4 +83,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            "Setup stopped. Check the message above, then retry with the same options. "
+            "Completed downloads are reused."
+        ) from exc

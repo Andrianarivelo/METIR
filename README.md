@@ -7,9 +7,26 @@
 <h1 align="center">METIR Studio</h1>
 <p align="center"><strong>Metabolomics exploration, interpretation and review</strong><br>
 From LC-MS injections to biological questions. Compare metabolite sets, inspect ASCA+ effects and review molecular evidence on your desktop.</p>
-<p align="center"><a href="docs/MANUAL.md"><strong>Illustrated manual</strong></a> · <a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
+<p align="center"><a href="docs/MANUAL.md"><strong>Illustrated manual</strong></a> · <a href="#start-here"><strong>Install METIR</strong></a> · <a href="#install-with-conda">Conda</a> · <a href="#animated-tutorials">Animated tutorials</a> · <a href="#try-the-new-tools">New tools</a> · <a href="#your-first-five-minutes">Quick tour</a> · <a href="docs/TUTORIEL-FR.md">Tutoriel en français</a> · <a href="docs/METHODS.md">Methods</a> · <a href="#for-developers">Build</a></p>
 
 ## Start here
+
+**Version 0.6.0 on main** includes a study manager, linked file auto-save, Doctor, and the [animated tutorials](#animated-tutorials). For this version, [download the source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip), extract the folder and follow the steps below. The published v0.5.0 downloads further down predate these changes.
+
+### Set up this version
+
+1. On Windows, double-click **Install METIR.cmd** for the core app or **Install all.cmd** for the app, available reference libraries and local tools. From a terminal with Python 3.12, use `python install.py --databases` for the core app and databases, or `python install.py --all` to add the available tools.
+2. Open **File → Doctor and setup**. The first check is offline. Select **Databases** or **Select all**, check the estimated size, then choose **Install selected**. Retry after an interruption to skip completed components. **Doctor.cmd** and `python run_metir.py --doctor` also check the installation.
+3. Keep the desktop profile on a local NTFS volume on Windows. The private model environment needs directory links. Allow several GB for models and runtimes. Some tools require separate accounts. Import authorized METLIN and experimental HMDB spectra from **Search → Settings**. No spectra are submitted by Doctor.
+
+### Save and resume a study
+
+- Open **File → Study manager** or click the study name. Filter local studies and recent files, open a study, save a copy or restore a revision as a separate study.
+- **Save as** links a desktop file. **Ctrl+S** updates both `study.metir` and `study.metadata.json`. Open the `.metir` file to resume. The JSON companion records settings, input names, counts and a SHA-256 checksum. Treat both files as study information. Keep the original raw data for reprocessing.
+- **File → Auto-save linked studies** updates both files after edits. It starts off. Local recovery revisions continue independently for non-demo studies. File pickers remember the most recently used folder. In a browser, allow multiple downloads for the study and its metadata. The hosted preview cannot update local files.
+- Save after a job finishes and apply any open settings form. Studies retain both polarities, metadata, analysis results, candidate rankings, pins, notes, editable figure panels and plot styles. Use **Save as** if an external program has changed the linked file.
+
+### Previously published installers
 
 > **New in v0.5.0** · [Combine RPOS and RNEG](docs/MANUAL.md#combine-rpos-and-rneg), review adducts and isotopes, compare shared pathways and generate an illustrated French report.
 
@@ -95,6 +112,36 @@ For display problems, try `python run_metir.py --browser` in the active environm
 
 The Windows desktop uses software compositing for web content to avoid flashing dialogs. This setting affects the display only. Restart the app after updating. To compare the graphics driver's default behavior, use `python run_metir.py --compositing auto`. On other platforms, try `--compositing software` if dialogs flicker. The `--browser` option opens the same local study library in your browser. Keep the terminal open while using it.
 
+## Animated tutorials
+
+These short recordings use synthetic data in the current source version. Expand a tutorial to watch it. The gold outline marks the next control.
+
+<details>
+<summary><strong>From a peak table to Study PCA</strong> · 21 seconds</summary>
+
+1. In **Pipeline**, choose **Import MZmine table** and open [examples/areas.csv](examples/areas.csv).
+2. Check the eight sample rows in **Metadata**. This small practice table has no pooled controls. Leave QC screening off for this example.
+3. In **Processing**, select **Process + PCA**. Check that all six features remain and that a PCA fit is available.
+4. Open **Study PCA**. Inspect the sample scores for unusual points and check how much variation the displayed components explain.
+
+![Import the example table, inspect the sample sheet, process the features and view PCA scores](docs/tutorials/process-pca.gif)
+
+</details>
+
+<details>
+<summary><strong>Why did Auto-match pin this molecule?</strong> · 27 seconds</summary>
+
+1. This separate example includes simulated fragments, a reference spectrum and a retention-time standard. For your own data, attach the measured MGF, reference MSP and standards table under **Search → Settings → Study evidence**.
+2. Choose **Evidence tiers** and **Strong only**. Save the settings and run **Auto-match**. To inspect every feature while preserving existing assignments, choose **Review all**.
+3. Select **Strong only** in the results. Three ions have candidates in this recording. Only the caffeine example passes all checks for an exact pin.
+4. Compare **Ranked candidates**. Select **?** beside **MS² library** to read the fragment evidence in the right panel. A high score alone cannot identify a molecule.
+
+![Choose Evidence tiers, review the caffeine candidate and open the explanation for its fragment match](docs/tutorials/auto-match.gif)
+
+[Compare the three matching workflows and pinning policies](docs/AUTO_MATCH.md)
+
+</details>
+
 ## Try the new tools
 
 ### Which candidates agree across RPOS and RNEG?
@@ -138,7 +185,7 @@ In **Explore**, click **Style** below a plot. Choose a palette, adjust text and 
 
 ![Style two panels, switch layouts and download a figure with its plotted data](metir/static/guide-board.gif)
 
-Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** includes vector PDF, editable SVG, sized PNG and one CSV per panel. Export before switching studies. The board holds temporary snapshots. [See the styling and export tutorial](docs/MANUAL.md#style-a-plot).
+Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** includes vector PDF, editable SVG, sized PNG and one CSV per panel. Version 0.6.0 saves the board in the study. Re-add panels after rerunning the analysis to refresh their values. [See the styling and export tutorial](docs/MANUAL.md#style-a-plot).
 
 ### Work with other instruments and software
 
@@ -194,7 +241,7 @@ The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, 
 
 Choose **Search → Settings → Identification workflow**. **Combined evidence** is the default. **Classic database workflow** checks reference coverage and combined spectral similarity. **Evidence tiers** prioritizes paired standards and experimental spectra, tests competing structures and reports classes separately. All three support **ASCA+ → Match significant**. See [criteria, data formats and limitations](docs/AUTO_MATCH.md#evidence-tiers).
 
-The desktop fetches missing enabled HMDB and GNPS indexes (about 40 MB together), [LIPID MAPS structures](https://lipidmaps.org/databases/lmsd/download) (22 MB) and the [MS-DIAL lipid atlas](https://doi.org/10.5281/zenodo.10953284) for linked spectra (277 MB positive or 418 MB negative). METIR verifies and caches each file locally. Import authorized METLIN exports and the separate HMDB experimental MS² archive in Settings. Disable automatic downloads to work offline.
+The desktop fetches missing enabled HMDB and GNPS indexes (about 40 MB together), [LIPID MAPS structures](https://lipidmaps.org/databases/lmsd/download) (about 4 MB) and the [MS-DIAL lipid atlas](https://doi.org/10.5281/zenodo.10953284) for linked spectra (about 25 MB positive or 40 MB negative). METIR verifies both compressed and expanded [reference indexes](https://drive.google.com/drive/folders/1LockRNohtcdm29wR68Au63QKfKiqYLEo) and falls back to larger publisher downloads if needed. The lipid indexes are filtered conversions of LMSD and Hiroshi Tsugawa's Lipidblast VS69 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). METIR caches completed local MS2Query and MIST outputs under `~/.metir/cache`. Reruns check the spectrum, polarity, model release, model settings and MIST candidate set, then recompute scores and decisions. The cache contains model outputs and input hashes. Delete this cache with METIR closed to force fresh predictions. Import authorized METLIN exports and the separate HMDB experimental MS² archive in Settings. Disable automatic downloads to work offline.
 
 **HMDB searches human candidates for every species**, including rat and mouse. The HMDB button in Search shows features with a direct hit. Adjust the human bonus independently of [rodent evidence](metir/data/RODENT_NOTICE.txt). [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission.
 

@@ -19,6 +19,8 @@ from .catalogs import Catalog
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
+# Large two-mode studies may contain several full result tables.
+STUDY_LIMIT = 1024**3
 demo = functools.lru_cache(maxsize=2)(demo)
 
 
@@ -211,8 +213,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.headers.get("X-Injection"),
                 )
             else:
-                if not 0 < length <= LIMIT:
-                    raise ValueError("Request exceeds 128 MiB. Split your files.")
+                persistence = self.local() and self.path in (
+                    "/api/file/save",
+                    "/api/file/metadata",
+                    "/api/library/save",
+                )
+                limit = STUDY_LIMIT if persistence else LIMIT
+                if not 0 < length <= limit:
+                    raise ValueError(
+                        f"Request exceeds {limit // 1024**2} MiB. Split your files."
+                    )
                 req = json.loads(self.rfile.read(length))
                 if self.path == "/api/fragment-start":
                     result = self.server.fragments.begin(req)
@@ -262,12 +272,21 @@ class Handler(BaseHTTPRequestHandler):
                         result = files.open(req)
                     elif action == "save":
                         result = files.save(req)
+                    elif action == "metadata":
+                        from .study_metadata import study_metadata
+
+                        raw = req["text"].encode("utf-8")
+                        result = study_metadata(json.loads(raw), req["name"], raw)
                     elif action == "view":
                         result = files.set_preferences(req)
                     else:
                         raise ValueError("Unknown file action.")
                 elif self.path.startswith("/api/library/") and self.local():
                     result = self.server.library.request(self.path.split("/")[-1], req)
+                elif self.path == "/api/doctor" and self.local():
+                    from .doctor import report
+
+                    result = report(self.server.catalog)
                 elif self.path == "/api/match-sources":
                     result = self.server.catalog.status() if self.local() else {}
                 elif self.path == "/api/match-validation" and self.local():
@@ -284,6 +303,7 @@ class Handler(BaseHTTPRequestHandler):
                         in (
                             "match",
                             "index-library",
+                            "doctor-setup",
                             "sirius-install",
                             "sirius-run",
                             "spectra-check",

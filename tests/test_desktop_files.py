@@ -1,6 +1,8 @@
 """Study files from native dialogs: allowlist, atomic saves, recent list and view settings."""
 
 import json
+import os
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -31,7 +33,12 @@ def study(title="Plasma", **extra):
     return dict(
         version=1,
         title=title,
-        features={"POS/1": {"key": "POS/1", "reference": {"name": "Caffeine", "method": "manual"}}},
+        features={
+            "POS/1": {
+                "key": "POS/1",
+                "reference": {"name": "Caffeine", "method": "manual"},
+            }
+        },
         matching={"POS": {"rows": [{"key": "POS/1", "rank": 1, "score": 91.5}]}},
         **extra,
     )
@@ -74,7 +81,9 @@ def test_open_returns_original_bytes_and_remembers(tmp_path):
     assert reply["name"] == "given.metir" and reply["project"] == json.loads(text)
     assert [r["name"] for r in files.recent()] == ["given.metir"]
     # Reopening by path is now allowed.
-    assert json.loads(files.open(dict(path=reply["path"])))["project"]["title"] == "Given"
+    assert (
+        json.loads(files.open(dict(path=reply["path"])))["project"]["title"] == "Given"
+    )
 
 
 def test_open_rejects_non_studies_and_cancel(tmp_path):
@@ -133,3 +142,194 @@ def test_filename_is_safe():
     assert _filename('a/b:c*"d') == "a_b_c__d.metir"
     assert _filename("  ") == "study.metir"
     assert _filename("Plasma.metir") == "Plasma.metir"
+
+
+def test_full_snapshot_has_a_readable_settings_companion(tmp_path):
+    """Last-run settings, editable settings and view can differ and must survive."""
+    data = study(
+        "Essai LC-MS²",
+        workspace={"page": "search", "mode": "POS"},
+        processingSettings={"POS": {"minQC": 3}},
+        processing={"POS": {"settings": {"minQC": 5}, "matrix": [[100, 200]]}},
+        models={
+            "POS": [
+                {
+                    "term": "group",
+                    "seed": 42,
+                    "design": {
+                        "factors": ["group"],
+                        "blocks": ["subject"],
+                        "depth": 1,
+                    },
+                    "scores": [100, 200],
+                }
+            ]
+        },
+        pca={"NEG": {"settings": {"components": 4}, "seed": 21}},
+        matchSettings={"POS": {"pinPolicy": "shared", "matrix": "plasma"}},
+        matchFiles={"POS": {"msp": {"name": "local.msp", "text": "raw reference"}}},
+        files=[{"name": r"D:\private\sample.csv", "kind": "mzmine"}],
+        figures=[{"settings": {"color": "teal"}, "svg": "<svg></svg>"}],
+        samples={"POS": {"s1": {"subject": "private ID"}}},
+        history=[{"label": "Fit", "time": "2026-01-01"}],
+        siriusRuns={"POS": {"options": {"formula": True, "api_key": "do not copy"}}},
+        ms2Link={"POS": {"rtWindow": 0.1, "ppm": 5}},
+    )
+    data["matching"]["POS"]["settings"] = {"pinPolicy": "strong", "preview": False}
+    path = tmp_path / "plasma.run.metir"
+    files = StudyFiles(tmp_path)
+    files.bridge = Bridge(str(path))
+    raw = json.dumps(data, ensure_ascii=False, indent=1)
+    result = files.save(dict(project=raw))
+    assert path.read_text(encoding="utf-8") == raw
+    metadata = tmp_path / "plasma.run.metadata.json"
+    assert result["metadata"] == str(metadata)
+    summary = json.loads(metadata.read_bytes())
+    assert summary["studyFile"] == path.name and summary["title"] == data["title"]
+    assert (
+        summary["sha256"] == result["revision"] == sha256(path.read_bytes()).hexdigest()
+    )
+    assert summary["counts"]["manual"] == summary["counts"]["samples"]["POS"] == 1
+    assert summary["files"][0]["name"] == "sample.csv"
+    settings = summary["settings"]
+    assert settings["processingSettings"] == data["processingSettings"]
+    assert settings["processing"]["POS"] == {"settings": {"minQC": 5}}
+    assert settings["matchSettings"] == data["matchSettings"]
+    assert (
+        settings["matching"]["POS"]["settings"] == data["matching"]["POS"]["settings"]
+    )
+    assert settings["workspace"] == data["workspace"]
+    assert settings["pca"] == data["pca"]
+    assert settings["models"]["POS"][0]["design"]["blocks"] == ["subject"]
+    assert settings["figures"] == [{"settings": {"color": "teal"}}]
+    assert settings["siriusRuns"]["POS"]["options"] == {"formula": True}
+    assert settings["ms2Link"] == data["ms2Link"]
+    for private in ["private", "do not copy", "raw reference", "scores", "<svg>"]:
+        assert private not in json.dumps(summary)
+    restored = json.loads(files.open(dict(path=str(path))))
+    assert restored["project"] == data and restored["revision"] == result["revision"]
+
+
+def test_old_revision_and_external_changes_never_overwrite_a_study(tmp_path):
+    """A second writer must start from a current snapshot or save a copy."""
+    files = StudyFiles(tmp_path)
+    target = tmp_path / "study.metir"
+    files.bridge = Bridge(str(target))
+    first = files.save(dict(project=study()))
+    newer = files.save(
+        dict(project=study("Newer"), path=first["path"], revision=first["revision"])
+    )
+    assert newer["revision"] != first["revision"]
+    sidecar = Path(newer["metadata"])
+    snapshot = sidecar.read_bytes()
+    with pytest.raises(ValueError, match="changed or moved"):
+        files.save(
+            dict(project=study("Stale"), path=first["path"], revision=first["revision"])
+        )
+    assert json.loads(target.read_bytes())["title"] == "Newer"
+    target.write_bytes(b"edited outside")
+    with pytest.raises(ValueError, match="changed or moved"):
+        files.save(dict(project=study("Stale"), path=first["path"]))
+    assert target.read_bytes() == b"edited outside" and sidecar.read_bytes() == snapshot
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_conflicting_json_and_implicitly_added_extension_are_protected(tmp_path):
+    """Never claim a pre-existing, unrelated metadata file or unseen filename."""
+    target = tmp_path / "biology.metir"
+    json_file = tmp_path / "biology.metadata.json"
+    json_file.write_bytes(b'{"other":"project"}')
+    files = StudyFiles(tmp_path)
+    files.bridge = Bridge(str(target), str(json_file), str(tmp_path / "biology"))
+    with pytest.raises(ValueError, match="belongs to another file"):
+        files.save(dict(project=study()))
+    assert not target.exists()
+    with pytest.raises(ValueError, match="metadata"):
+        files.save(dict(project=study()))
+    assert json.loads(json_file.read_bytes()) == {"other": "project"}
+    target.write_bytes(b"existing")
+    with pytest.raises(ValueError, match="already exists"):
+        files.save(dict(project=study()))
+    assert target.read_bytes() == b"existing"
+
+
+@pytest.mark.parametrize("fail_file", ["new", "existing", "metadata"])
+def test_pair_rollback_on_write_error(tmp_path, monkeypatch, fail_file):
+    """A full disk or locked destination cannot leave a mixed-version pair."""
+    files = StudyFiles(tmp_path)
+    target = tmp_path / "out.metir"
+    companion = target.with_suffix(".metadata.json")
+    files.bridge = Bridge(str(target), str(target))
+    if fail_file != "new":
+        files.save(dict(project=study()))
+        original = (target.read_bytes(), companion.read_bytes())
+    real_replace = os.replace
+
+    def fail(source, destination):
+        if destination == (companion if fail_file == "metadata" else target):
+            raise PermissionError("locked")
+        real_replace(source, destination)
+
+    monkeypatch.setattr(os, "replace", fail)
+    with pytest.raises(PermissionError, match="locked"):
+        files.save(dict(project=study("New title")))
+    if fail_file == "new":
+        assert not target.exists() and not companion.exists()
+    else:
+        assert (target.read_bytes(), companion.read_bytes()) == original
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_last_folder_survives_restart_and_linked_save(tmp_path):
+    """Automatic saves keep the folder used for the last explicit pick."""
+    files = StudyFiles(tmp_path)
+    target = tmp_path / "study.metir"
+    files.bridge = Bridge(str(target))
+    files.save(dict(project=study()))
+    imported = tmp_path / "imported data"
+    imported.mkdir()
+    files.remember_folder(imported)
+    files.set_preferences({"autoSave": True})
+    files.save(dict(project=study("Auto"), path=str(target)))
+    reopened = StudyFiles(tmp_path)
+    assert reopened.preferences()["autoSave"] is True
+    assert reopened.start_folder() == str(imported)
+    with pytest.raises(ValueError, match="Choose the file again"):
+        reopened.known(str(imported / "raw.csv"))
+    imported.rmdir()
+    assert reopened.start_folder() == str(tmp_path)
+
+
+def test_native_imports_share_one_folder_without_authorizing_their_paths(
+    tmp_path, monkeypatch
+):
+    """Test Qt HTML picker handling without showing any GUI or opening real files."""
+    from metir.__main__ import _choose_files
+
+    page = pytest.importorskip("PySide6.QtWebEngineCore").QWebEnginePage
+    dialog = pytest.importorskip("PySide6.QtWidgets").QFileDialog
+    mode = page.FileSelectionMode
+    files = StudyFiles(tmp_path)
+    start = tmp_path / "folder"
+    start.mkdir()
+    files.remember_folder(start)
+    answers = [str(tmp_path / "1.raw"), str(tmp_path / "2.raw")]
+
+    def multiple(win, title, initial, extensions):
+        assert initial == str(start) and "*.raw" in extensions
+        return answers, ""
+
+    monkeypatch.setattr(dialog, "getOpenFileNames", multiple)
+    assert (
+        _choose_files(None, files, mode.FileSelectOpenMultiple, [], [".raw"]) == answers
+    )
+    assert files.start_folder() == str(tmp_path)
+    assert not files.recent()
+    monkeypatch.setattr(dialog, "getOpenFileName", lambda *args: ("", ""))
+    assert _choose_files(None, files, mode.FileSelectOpen, [], ["text/csv"]) == []
+    assert files.start_folder() == str(tmp_path)
+    monkeypatch.setattr(dialog, "getExistingDirectory", lambda *args: str(start))
+    assert _choose_files(None, files, mode.FileSelectUploadFolder, [], []) == [
+        str(start)
+    ]
+    assert files.start_folder() == str(start)

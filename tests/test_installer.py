@@ -70,3 +70,16 @@ def test_plain_install_runs_doctor_before_launch(monkeypatch):
     install.main()
     launch = ["local-python", install.ROOT / "run_metir.py"]
     assert calls == [[*launch, "--doctor"], launch]
+
+
+@pytest.mark.parametrize("flag", ["--databases", "--all"])
+def test_install_setup_modes_run_in_target_environment(monkeypatch, flag):
+    """Forward explicit downloads to the verified desktop interpreter."""
+    monkeypatch.setattr(sys, "argv", ["install.py", "--no-launch", flag])
+    monkeypatch.setattr(install, "install_venv", lambda: ["local-python"])
+    calls = []
+    monkeypatch.setattr(
+        install.subprocess, "run", lambda args, **kwargs: calls.append(args)
+    )
+    install.main()
+    assert calls == [["local-python", install.ROOT / "run_metir.py", "--doctor", flag]]

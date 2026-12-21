@@ -105,6 +105,145 @@ const figuresLab = (() => {
     loading,
     font;
   const styles = new Map();
+  // Store drawing primitives with their plotted rows. Rebuild only inert SVG
+  // geometry, never insert a project-supplied SVG fragment as markup.
+  const drawingTags = new Set([
+    "svg",
+    "g",
+    "path",
+    "line",
+    "circle",
+    "ellipse",
+    "rect",
+    "polyline",
+    "polygon",
+    "text",
+    "tspan",
+    "title",
+    "desc",
+  ]);
+  const drawingAttrs = new Set([
+    "viewBox",
+    "width",
+    "height",
+    "x",
+    "y",
+    "x1",
+    "x2",
+    "y1",
+    "y2",
+    "dx",
+    "dy",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "d",
+    "points",
+    "data-z",
+    "transform",
+    "opacity",
+    "fill",
+    "fill-rule",
+    "fill-opacity",
+    "stroke",
+    "stroke-width",
+    "stroke-opacity",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-anchor",
+    "dominant-baseline",
+  ]);
+  function geometry(node) {
+    if (node.nodeType === Node.TEXT_NODE) return node.data;
+    if (!drawingTags.has(node.localName)) return null;
+    const attrs = [...node.attributes]
+      .filter((a) => drawingAttrs.has(a.name))
+      .map((a) => [a.name, a.value]);
+    return [
+      node.localName,
+      attrs,
+      [...node.childNodes].map(geometry).filter(Boolean),
+    ];
+  }
+  const safeColor = (value) =>
+    typeof value === "string" &&
+    /^(#[0-9a-f]{3,8}|[a-z]+|rgba?\([\d., %]+\))$/i.test(value);
+  function drawing(spec, depth = 0) {
+    if (typeof spec === "string") return document.createTextNode(spec);
+    if (!Array.isArray(spec) || depth > 16 || !drawingTags.has(spec[0]))
+      return null;
+    const [tag, attrs, children] = spec;
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of attrs) {
+      if (!drawingAttrs.has(k) || typeof v !== "string") continue;
+      if (["fill", "stroke"].includes(k) && !safeColor(v)) continue;
+      node.setAttribute(k, v);
+    }
+    for (const item of children) {
+      const child = drawing(item, depth + 1);
+      if (child) node.append(child);
+    }
+    return node;
+  }
+  function readStyle(saved) {
+    const st = defaultStyle();
+    if (!saved) return st;
+    for (const [key, original] of Object.entries(st)) {
+      const value = saved[key];
+      if (typeof value !== typeof original || typeof value === "object")
+        continue;
+      if (["text", "background"].includes(key) && !safeColor(value)) continue;
+      if (key === "scale" && !Object.hasOwn(maps, value)) continue;
+      st[key] = value;
+    }
+    for (const [key, v] of Object.entries(saved.palette || {}))
+      if (safeColor(key) && safeColor(v)) st.palette[key] = v;
+    for (const [key, v] of Object.entries(saved.labels || {}))
+      if (
+        /^\d+$/.test(key) &&
+        typeof v?.text === "string" &&
+        Number.isFinite(v.dx) &&
+        Number.isFinite(v.dy)
+      )
+        st.labels[key] = v;
+    return st;
+  }
+  function saveFigureState(rebuild = false, commit = true) {
+    // Generate immutable geometry only on a board change, not each keystroke.
+    if (rebuild)
+      p.figureBoard = panels.map(({ title, key, pol, origin, rows, el }) => ({
+        title,
+        key,
+        pol,
+        origin,
+        rows,
+        geometry: geometry(el),
+      }));
+    p.figureSettings = {
+      columns,
+      width,
+      dpi,
+      template,
+      styles: Object.fromEntries(styles),
+      panels: panels.map((item) => item.style),
+    };
+    if (commit && !p.demo)
+      journal("Updated figure board", { preserveDual: true });
+  }
+  // The snapshot includes even a focused edit. Only committed changes create
+  // a library revision, so dragging a slider does not flood the history.
+  dialog.addEventListener("input", () => saveFigureState(false, false));
+  dialog.addEventListener("change", (event) => {
+    // Theme changes commit via refresh() when they recreate the controls.
+    if (event.target.id !== "fl-theme") saveFigureState();
+  });
   const safe = (s) =>
     s.replace(/[^\p{L}\d.-]+/gu, "-").slice(0, 90) || "Figure";
   function source(el) {
@@ -598,10 +737,10 @@ const figuresLab = (() => {
         panels
           .map(
             (item, i) =>
-              `<div class="fl-card"><b>${i + 1} · ${item.pol} · ${esc(item.style.caption || item.title)}</b><div class="row">${button("edit" + i, "Edit")}${i ? button("up" + i, "↑") : ""}${i < n - 1 ? button("down" + i, "↓") : ""}${button("delete" + i, "Remove", "ghost")}</div></div>`,
+              `<div class="fl-card"><b>${i + 1} · ${esc(item.pol)} · ${esc(item.style.caption || item.title)}</b><div class="row">${button("edit" + i, "Edit")}${i ? button("up" + i, "↑") : ""}${i < n - 1 ? button("down" + i, "↓") : ""}${button("delete" + i, "Remove", "ghost")}</div></div>`,
           )
           .join("") +
-        "<p>Snapshots stay in this window until you switch studies. Re-add panels after changing an analysis. Export a ZIP to keep figures and data together.</p>"
+        "<p>Panels, styles and plotted values are saved with the study. Re-add panels after changing an analysis to refresh their values.</p>"
       : field(
           "Panel title",
           input(
@@ -670,6 +809,7 @@ const figuresLab = (() => {
         });
         click("delete" + i, () => {
           panels.splice(i, 1);
+          saveFigureState(true);
           render();
         });
         for (const [name, j] of [
@@ -678,6 +818,7 @@ const figuresLab = (() => {
         ])
           click(name + i, () => {
             [panels[i], panels[j]] = [panels[j], panels[i]];
+            saveFigureState(true);
             render();
           });
       });
@@ -687,6 +828,7 @@ const figuresLab = (() => {
       };
       const refresh = () => {
         remember();
+        saveFigureState();
         render();
       };
       click("reset", () => {
@@ -696,6 +838,7 @@ const figuresLab = (() => {
       click("copy", () => {
         const { caption, notes, labels, ...visual } = st;
         template = structuredClone(visual);
+        saveFigureState();
         render();
         error("Style copied. Paste on another plot.");
       });
@@ -751,6 +894,7 @@ const figuresLab = (() => {
         if (!editing) {
           if (n >= 8) return error("Remove a panel before adding another.");
           panels.push(edit);
+          saveFigureState(true);
         }
         board();
       });
@@ -812,6 +956,43 @@ const figuresLab = (() => {
     panels = [];
     styles.clear();
     template = null;
+    const saved = p.figureSettings || {};
+    columns = [1, 2, 3].includes(saved.columns) ? saved.columns : 2;
+    dpi = [96, 150, 300, 600].includes(saved.dpi) ? saved.dpi : 300;
+    width =
+      Number.isFinite(saved.width) && saved.width >= 40 && saved.width <= 420
+        ? saved.width
+        : 170;
+    for (const [key, value] of Object.entries(saved.styles || {}))
+      styles.set(key, readStyle(value));
+    if (saved.template) {
+      const { caption, notes, labels, ...visual } = readStyle(saved.template);
+      template = visual;
+    }
+    if (Array.isArray(p.figureBoard))
+      p.figureBoard.slice(0, 8).forEach((item, i) => {
+        try {
+          const el = drawing(item.geometry);
+          if (
+            el?.localName !== "svg" ||
+            !el.viewBox.baseVal.width ||
+            !el.viewBox.baseVal.height ||
+            !Array.isArray(item.rows)
+          )
+            return;
+          panels.push({
+            title: String(item.title || ""),
+            pol: String(item.pol || ""),
+            key: String(item.key || ""),
+            origin: String(item.origin || ""),
+            rows: item.rows,
+            el,
+            style: readStyle(saved.panels?.[i]),
+          });
+        } catch {
+          // A damaged optional panel must never prevent access to the study.
+        }
+      });
     edit = null;
     dialog.close();
     dialog.replaceChildren();

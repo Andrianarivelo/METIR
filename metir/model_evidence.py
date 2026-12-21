@@ -53,7 +53,7 @@ def _oversized_ion(tool, key, scan, mode, cfg, progress):
     return dict(hits={key: hits}, stats=dict(stats), warnings=warnings)
 
 
-def _search(tool, name, scans, mode, opts, info, progress):
+def _search(tool, name, scans, mode, opts, info, progress, cache=None):
     """Batch uncached spectra. Never reuse an earlier result based on ID alone."""
     cfg = (
         {"ms2queryTopK": opts["ms2queryTopK"]}
@@ -80,8 +80,15 @@ def _search(tool, name, scans, mode, opts, info, progress):
             if digest in _CACHE:
                 hits[key] = _CACHE[digest]
                 _CACHE.move_to_end(digest)
+    # Disk cache lives under the local desktop library only. Its keys bind
+    # every model input, including full MIST candidate families. Recompute
+    # evidence, thresholds, rivals and all decisions from these raw outputs.
+    if cache is not None:
+        hits.update(cache.read({k: v for k, v in keys.items() if k not in hits}))
     missing = {key: scan for key, scan in scans.items() if key not in hits}
     cached = len(hits)
+    if cached and progress:
+        progress(0, f"Reusing {cached:,} verified {_NAMES[name]} inputs locally")
     stats, warnings = {}, []
     if missing:
         key, first = next(iter(missing.items()))
@@ -103,6 +110,8 @@ def _search(tool, name, scans, mode, opts, info, progress):
                     _CACHE[keys[key]] = rows
                     while len(_CACHE) > _MAX_ENTRIES:
                         _CACHE.popitem(last=False)
+        if cache is not None:
+            cache.write((keys[key], hits[key]) for key in missing)
     stats.update(
         requested=len(scans),
         cached=cached,
@@ -143,6 +152,7 @@ class Models:
         self.scans = {}
         self.ready = {}
         self.install_mist = None
+        self.cache = None
         for name, label in _NAMES.items():
             if not opts[name]:
                 continue
@@ -199,7 +209,7 @@ class Models:
             return {}
         try:
             hits, stats, warnings = _search(
-                tool, name, scans, self.mode, self.opts, info, progress
+                tool, name, scans, self.mode, self.opts, info, progress, self.cache
             )
         except InterruptedError:
             raise

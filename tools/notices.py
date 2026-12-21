@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import importlib.metadata
+import json
+import sys
 import shutil
 import sysconfig
 
@@ -38,3 +40,22 @@ for name in (
 stdlib = Path(sysconfig.get_path("stdlib")) / "LICENSE.txt"
 if stdlib.is_file():
     shutil.copyfile(stdlib, folder / "Python-LICENSE.txt")
+
+
+def conda_notices():
+    """Preserve notices for native Windows libraries from the build environment."""
+    if sys.platform != "win32":
+        return
+    manifests = Path(sys.base_prefix) / "conda-meta"
+    for package in ("bzip2", "libexpat", "libffi", "openssl", "sqlite", "xz", "zlib"):
+        for record in manifests.glob(package + "-*.json"):
+            meta = json.loads(record.read_text(encoding="utf-8"))
+            source = (meta.get("link") or {}).get("source")
+            if not source or meta.get("name") != package:
+                continue
+            notices = Path(source) / "info" / "licenses"
+            if notices.is_dir():
+                shutil.copytree(notices, folder / record.stem, dirs_exist_ok=True)
+
+
+conda_notices()

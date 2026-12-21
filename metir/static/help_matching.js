@@ -17,7 +17,7 @@ const evidenceHelp = {
   ms2query:
     "MS2Query finds similar library spectra. The default score cutoff is 0.70. Only a consistent full structure key, ion form and precursor within tolerance earn points. Analog hits stay visible with zero identity credit. The model score is a similarity, not a probability.",
   mist: "MIST predicts a 4,096-bit fingerprint from positive-ion fragments. Check the cosine, assigned fragment count and lead over the best other connectivity with the same formula and adduct. A single candidate cannot demonstrate separation. MIST cannot resolve stereochemistry or authorize a pin alone.",
-  ms2: "Compare the shared fragments and their relative intensity pattern. A cosine close to 1 means similar spectra. Check the fragment count too. An analog hit suggests a related structure. MS² earns up to 40 points.",
+  ms2: "MS² describes pieces of the measured ion after it breaks apart. METIR compares their masses and intensities with a reference spectrum. A cosine close to 1 means a similar pattern. Check how many fragments agree. A few shared peaks can give a high cosine.",
   retention:
     "Compare arrival time in minutes with an authentic standard measured using the same method. This can add up to 25 points. A predicted trend carries less weight. A conflicting standard blocks automatic pinning.",
   biology:
@@ -27,6 +27,65 @@ const evidenceHelp = {
   rodent:
     "METIR keeps the strongest rodent record. A different species earns half the bonus, the same species earns three quarters, and matching both species and specimen earns the full amount. Indirect links receive half of that credit.",
 };
+
+// Describe each workflow once. The form reads its draft while results use the
+// saved thresholds, even if a different workflow has since been selected.
+function workflowLesson(workflow) {
+  switch (workflow) {
+    case "tiers":
+      return [
+        "Evidence tiers",
+        "Use this when you have measured fragments and want to separate structure, class and unresolved results.",
+        "A qualifying paired standard ranks first, followed by experimental spectra, then other candidates. Points order candidates within each group. A structure needs a local fragment match plus support from a standard, an isotope pattern, another ion form, MIST separation or an exact MS2Query hit.",
+      ];
+    case "classic":
+      return [
+        "Classic database workflow",
+        "Use this to compare your fragments directly with a local reference library. You need a sample scan and a reference for the same ion form.",
+        "Classic checks the number and intensity of matching fragments and the fraction of reference peaks found. A reported score alone cannot pass. A same-method retention standard can corroborate the match. Otherwise, a measured positive spectrum also needs MIST support. SIRIUS is excluded.",
+      ];
+    default:
+      return [
+        "Combined evidence",
+        "Use this for mixed sources, including imported spectral matches, SIRIUS and retention-time standards.",
+        "A verified MS² hit needs corroboration. A measured positive scan normally needs MIST too. A second route uses an authentic retention-time standard with supporting fragments, a separated MIST result, isotope or adduct evidence, or a strong SIRIUS structure match. Mass alone cannot pass.",
+      ];
+  }
+}
+
+// Separate what a user sees in the plots from what the data support.
+function pinLesson(policy) {
+  if (policy === "shared")
+    return "MS² supported also allows a common name such as phenylalanine when only its spatial arrangement is uncertain. No exact structure is assigned to that shared name.";
+  if (policy === "review")
+    return "Ambiguous review includes shared names and can show alternatives as ? A / B. Neither alternative is pinned. Open the list to inspect both.";
+  return "Strong only pins the first candidate when it earns Good. A high score alone cannot resolve a tie or override a quality failure.";
+}
+
+// Show the same pair of hypothetical scores in the settings article and
+// the focused field. Only this small example changes while a slider moves.
+function leadExample(value) {
+  const lead = Number(value);
+  return Number.isFinite(lead) && lead > 0
+    ? `With scores of 82 and 77, the lead is 5. This ${lead <= 5 ? "passes" : "fails"} your ${lead}-point lead rule. Other checks still apply.`
+    : "Subtract the runner-up score from the leading score to get the lead.";
+}
+
+// A measured sample scan, a compatible reference and a passing comparison
+// are separate inputs. Give the user a next step for the missing part.
+function spectrumLesson(f, ms, cfg) {
+  if (!ms || ms.status === "disabled")
+    return "The MS² check was unavailable or switched off. Check the evidence settings saved with this run.";
+  if (ms.verified && ms.local)
+    return "The sample fragments passed a local reference comparison. Check whether a competing molecule produces the same fragments.";
+  if (ms.verified)
+    return "This is a reported match. For a local comparison, attach both your measured scan and an experimental reference.";
+  if (ms.status === "conflict")
+    return "The fragments disagree with the candidate. Verify the selected precursor, polarity and ion form before considering the name.";
+  if (ms.status === "missing" && !f.fragment?.peaks?.length)
+    return "Check the sample scan first. An area table often lacks fragments. Link a measured MGF in Study evidence, then check for an experimental reference with the same ion form.";
+  return `Check the reference ion and measured peaks. The run required ≥ ${cfg.minFragments} shared fragments and cosine ≥ ${cfg.minCosine}. Open MS² library for the recorded reason.`;
+}
 
 function matchGuide() {
   const {
@@ -39,6 +98,7 @@ function matchGuide() {
     advice,
   } = matching.reviewContext();
   const settings = '[data-act="match-settings"]';
+  const [workflow, purpose, rule] = workflowLesson((r?.settings || o).workflow);
   const review = [
     "Keep an audit trail",
     "Strong only and Strong CSV select Good leaders, even if unpinned. Evidence CSV includes saved alternatives, original ranks and total candidate counts. Large searches score every rival before trimming review rows. Open Methods & validation for the exact rule and a blinded check.",
@@ -60,13 +120,19 @@ function matchGuide() {
   ];
   if (!r)
     return {
-      goal: "Start with a measured ion. Auto-match ranks possible molecules for each feature in the selected polarity.",
+      goal: "What could each peak be? A match is a possible molecule. A pin puts its name on live plots and tables. The original feature ID stays in your study.",
       steps: [
         [
           "Choose which ions to search",
-          `Settings currently specifies “${o.scope}” in ${mode}. Evidence tiers prioritizes experimental spectra and paired standards. Classic tests reference coverage. Use Match significant in ASCA+ to restrict the search to one effect.`,
+          `The scope is “${o.scope}” in ${mode}. Use Settings to narrow it. To search only features passing a statistical test, choose ASCA+ → Match significant for your effect.`,
           settings,
           "For a quick trial, select an ion in Explore, choose Research, then set the scope to Current ion. Retained uses the processing filters. Selected for MS² uses the follow-up list.",
+        ],
+        [
+          `Choose a workflow · ${workflow}`,
+          purpose,
+          settings,
+          rule,
         ],
         [
           "Set the instrument limits",
@@ -81,8 +147,8 @@ function matchGuide() {
           evidenceHelp.rodent,
         ],
         [
-          "Add confirming evidence",
-          "In SIRIUS & MS² link the original injections or attach an MGF. Install local models there or import existing results here. Add reference spectra and same-method standards in Settings.",
+          "Link your measured fragments",
+          "A peak table gives masses and areas. To compare fragments, link the original injections in SIRIUS & MS² or add your measured MGF in Settings → Study evidence. Import evidence accepts existing results.",
           '.am-start [data-act="import"]',
           "A spectrum needs FEATURE_ID matching the aligned row and PEPMASS for the measured precursor. A GNPS reference spectrum alone cannot establish that the sample contains the compound.",
         ],
@@ -90,17 +156,17 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "First-use downloads include GNPS and HMDB (40 MB), LIPID MAPS (22 MB), MS-DIAL for linked spectra (277 MB positive or 418 MB negative) and MIST for compatible positive ions (about 480 MB). Review search notes for missing sources.",
+            : "First-use downloads include GNPS and HMDB (40 MB), LIPID MAPS (4 MB), MS-DIAL for linked spectra (25 MB positive or 40 MB negative) and MIST for compatible positive ions (about 480 MB). Review search notes for missing sources.",
           '[data-act="match-run"]',
-          "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
+          "Choose Review all to search the full polarity and preserve existing names. Auto-match can replace earlier automatic pins in the selected scope. Both keep manual decisions and explicit unpins.",
         ],
         [
           "Review the leading names",
           o.autoPin
-            ? `Automatic pins need ${o.minScore}/100, a lead of at least ${o.margin} points when there is a runner-up, and supporting structure evidence. A ? marks a tentative name.`
+            ? `An exact pin needs ${o.minScore}/100, at least ${o.margin} points over a ${o.workflow === "tiers" ? "same-tier " : ""}runner-up and supporting measurements. ${pinLesson(o.pinPolicy)}`
             : "Review only keeps existing pins. Inspect the leading names and choose Pin manually to use a hypothesis in the live plots.",
           ".am-start",
-          "Good needs a verified library hit with supporting evidence or a corroborated authentic retention time. Conflicts block auto-pinning. Unresolved stereoisomers block an exact pin. MS² supported can assign a shared name, and Ambiguous review can display alternatives with a question mark.",
+          "A question mark marks a tentative label. A shared name requires a verified local MS² match, a database name without specific stereochemistry and the same underlying chemical structure. A quality failure still blocks automatic assignment.",
         ],
         ...lookups,
       ],
@@ -113,8 +179,14 @@ function matchGuide() {
       steps: [
         [
           "Open a review list",
-          "Select a confidence level, status or feature test to see those ions. The dashboard always uses the complete run.",
+          "Select a count to see the matching ions. Matched means at least one candidate was found. Pinned counts assignments, including earlier decisions. The dashboard always uses the complete run.",
           "#am-overview",
+        ],
+        [
+          "Read the confidence chart",
+          "Good passes every exact-pin check. Average has supporting evidence but still needs review. Poor includes weak, conflicting and unmatched results. A manual pin keeps its original grade.",
+          "#am-overview",
+          "For each ion the chart uses the pinned candidate if it is in this run, otherwise rank 1. Strong only lists qualifying leaders even when the study has a different manual pin.",
         ],
         [
           "Compare evidence with significance",
@@ -220,21 +292,38 @@ function matchGuide() {
       ? cfg.workflow==="tiers" ? "No runner-up in the same tier. Check other tiers for alternatives." : "There was no runner-up to compare."
       : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
   const points = (key) => evidence[key]?.points ?? 0;
+  const reason = row.rank > 1
+    ? "Only rank 1 can be pinned automatically. Compare this candidate with the leader before a manual choice."
+    : row.eligible
+      ? "The leader passed all checks for an exact pin."
+      : row.reason || "The leader needs more evidence.";
+  const grade = row.confidence || (row.eligible ? "Good" : "Review");
+  const gradeNote = grade === "Average"
+    ? "Average requires at least 45 points and supporting evidence, with no conflict or isotope flag. The candidate still needs review."
+    : grade === "Poor"
+      ? "A low score, missing corroboration, a conflict or a suspected isotope can leave a candidate Poor. Inspect the individual checks below."
+      : "Good means this leader passed the recorded rules. The score ranks evidence and cannot tell you the probability of a correct identification.";
   return {
     goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
     steps: [
+      [
+        `${grade} · ${fmt(row.score, 1)}/100`,
+        `This run used a pin threshold of ${cfg.minScore}. ${reason}`,
+        ".am-verdict",
+        `${gradeNote} Missing or disabled checks earn zero. Conflicts can subtract points. The total is limited to 0 through 100.`,
+      ],
+      [
+        "What to check next",
+        advice,
+        "#am-detail",
+        `${workflow}. ${rule}`,
+      ],
       ...(r.claims?.[f.key] ? [[
         "Read the evidence level",
         `${r.claims[f.key].level} describes the run for this ion. A paired authentic standard uses the same method for RT and MS². A class or formula can remain useful when no exact structure qualifies.`,
         ".am-tier-note",
         "Use Features CSV to inspect QC and the leader. Join Evidence CSV by feature_key to see each retained alternative. Check isomers experimentally before claiming confirmation. Manual pins preserve the original level.",
       ]] : []),
-      [
-        "Understand this decision",
-        `${fmt(row.score, 1)}/100 with a pin threshold of ${cfg.minScore}. ${advice}`,
-        ".am-verdict",
-        "Support adds points and conflicts can subtract them. Missing or disabled checks earn zero. The total is limited to 0 through 100. Even a high score can leave several structures unresolved.",
-      ],
       [
         "Compare alternatives",
         `${gap} Use Ranked candidates to compare structures, ion forms and full keys. Checking another rank leaves the pin unchanged.`,
@@ -243,7 +332,7 @@ function matchGuide() {
       ],
       [
         "Check the measured evidence",
-        `MS² contributed ${points("ms2")} points and retention time contributed ${points("retention")}. Select ? beside any check to see what it measures and how to interpret it.`,
+        `${spectrumLesson(f, evidence.ms2, cfg)} MS² added ${points("ms2")} points and retention time added ${points("retention")}. Select ? beside a check for its calculation.`,
         '[data-check="ms2"]',
         cfg.workflow==="tiers" ? `At least ${fmt(cfg.minExplained*100,1)}% of measured product-ion intensity must match. Review the strongest experimental rival. A tied spectrum or cosine lead below ${cfg.minSpectralGap} blocks a pin.` : cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
       ],
@@ -278,9 +367,11 @@ function matchGuide() {
             : "Choose the displayed name",
         f.matchLocked
           ? "Allow auto-pin releases the lock for a future run. You can also pin the reviewed structure manually. The original feature ID stays in the study."
-          : "A manual pin sets the name across live plots and exports. Remove pin protects the feature from automatic reassignment until you choose Allow auto-pin.",
+          : f.reference?.kind === "shared"
+            ? "Replace pin assigns the specific structure you are viewing. Use it only if the measurements distinguish that structure. Remove existing pin locks the ion against future automatic assignment."
+            : "A manual pin sets the displayed name across live plots and exports. Remove pin protects the feature from automatic reassignment until you choose Allow auto-pin.",
         f.matchLocked ? "#am-release" : "#am-pin",
-        "Open Explore to review peak areas and document the reason for an assignment. A saved notebook figure or chart board is a snapshot. Re-add the chart to capture a name change.",
+        `${cfg.autoPin ? pinLesson(cfg.pinPolicy) : "This run preserved existing pins."} Open Explore to document the reason for your choice. Saved figures are snapshots. Re-add a chart to capture a name change.`,
       ],
       [
         "Pin several leads",
@@ -353,22 +444,32 @@ function matchingDialog(root) {
     const value = (key) => root.querySelector("#am-opt-" + key).value || "…";
     const screen = page === "asca";
     const tiered = value("workflow") === "tiers";
+    const [workflow, purpose, rule] = workflowLesson(value("workflow"));
+    const policy = root.querySelector('[name="pinPolicy"]:checked')?.value;
+    const autoPin = root.querySelector("#am-opt-autoPin").checked;
+    const example = leadExample(value("margin"));
     return {
       terms: "search",
       title: "Auto-match settings",
       goal: "Choose the evidence to use in this polarity. Select a field to see how changing it affects the next run.",
       steps: [
         [
-          "Choose the workflow",
-          "Evidence tiers checks measured signals, unresolved alternatives and QC. Classic database workflow checks reference coverage. Combined evidence also accepts reported spectral hits or corroborated standards.",
+          `Workflow · ${workflow}`,
+          purpose,
           "#am-opt-workflow",
-          tiered ? "Points order candidates within a tier. Paired standards come before experimental matches, followed by other hypotheses. Separate evidence levels record structure, class and unresolved results." : "Classic uses MS2Query and positive-ion MIST. The reverse cosine focuses on matching peaks, while reference coverage penalizes missing fragments. Tune both thresholds with known controls.",
+          rule,
         ],
         ...(tiered ? [[
           "Set evidence checks",
-          `Require a matched share of ${value("minExplained")} of measured intensity and a positive cosine lead of at least ${value("minSpectralGap")} over passing rival spectra. Compare alternative isomers on your method.`,
+          `Matching peaks must account for at least ${fmt(Number(value("minExplained")) * 100, 1)}% of the measured fragment signal. The spectral similarity must beat the best passing rival by at least ${value("minSpectralGap")}. A tie stays unresolved.`,
           "#am-tier-settings",
           `Flag median sample / blank below ${value("tierBlankRatio")} and positive pooled QC detections at or below ${value("minQcDetection")}%. Enable Require both if missing blanks or precision should block pins.`,
+        ]] : []),
+        ...(value("workflow") === "classic" ? [[
+          "Check reference coverage",
+          `The sample must contain at least ${fmt(Number(value("minLipidCoverage")) * 100, 1)}% of prepared reference peaks. Combined similarity must reach ${value("minLipidScore")}.`,
+          "#am-opt-minLipidCoverage",
+          "Three matched fragments out of ten reference peaks give 30% coverage. A high cosine can occur with only a few intense peaks. Coverage checks how much of the reference is present.",
         ]] : []),
         [
           "Choose the features",
@@ -386,7 +487,7 @@ function matchingDialog(root) {
         ],
         [
           "Set a decision rule",
-          `The leading candidate needs ${value("minScore")}/100 and a lead of ${value("margin")} over the ${tiered ? "same-tier " : ""}runner-up. A score of 82 versus 77 gives a lead of 5. A tie stays in review.`,
+          `The leader needs ${value("minScore")}/100 and enough separation from the ${tiered ? "same-tier " : ""}runner-up. ${example}`,
           "#am-opt-minScore",
           "Strict narrows the mass window and raises the score, lead, cosine and fragment requirements. Exploratory admits more hypotheses for review. Presets also change feature q. The database bonus sliders stay as set.",
         ],
@@ -398,7 +499,7 @@ function matchingDialog(root) {
         ],
         [
           "Choose how names appear",
-          "Strong only pins Good leaders. MS² supported adds shared names such as phenylalanine when stereochemistry alone is unclear. Ambiguous review adds ? A / B labels without selecting either structure.",
+          autoPin ? pinLesson(policy) : "Automatic pins are off. Existing pins stay in place, and you can assign a structure manually after review.",
           "#am-opt-pinPolicy",
           "Only verified local spectra can support extra labels. Scores and evidence levels stay unchanged. Turn off automatic pins for manual review. Save settings and run Auto-match or Match significant to apply your choice.",
         ],

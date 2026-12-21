@@ -17,7 +17,10 @@ import os
 import tempfile
 import threading
 from datetime import datetime, timezone
+from hashlib import file_digest, sha256
 from pathlib import Path
+
+from .study_metadata import SCHEMA, study_metadata
 
 # --- Configuration ---------------------------------------------------------
 MAX_RECENT = 12  # entries kept in File > Open recent
@@ -57,6 +60,9 @@ class StudyFiles:
         # One dialog at a time. Two windows racing for a dialog would be confusing.
         self.dialog_lock = threading.Lock()
         self.lock = threading.Lock()
+        # Serialize opens and saves without holding a lock across the GUI dialog.
+        self.io_lock = threading.Lock()
+        self._revisions = {}
 
     # ------------------------------------------------------------------ store
     def _read(self) -> dict:
@@ -72,7 +78,7 @@ class StudyFiles:
         self.store.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         _atomic_write(self.store, json.dumps(data, indent=1).encode("utf-8"))
 
-    def remember(self, path: Path, title: str = "") -> None:
+    def remember(self, path: Path, title: str = "", *, update_folder=True) -> None:
         """Move a dialog-chosen path to the top of the recent list."""
         key = str(Path(path).resolve())
         with self.lock:
@@ -88,13 +94,46 @@ class StudyFiles:
                 ),
             )
             data["recent"] = rows[:MAX_RECENT]
+            if update_folder:
+                data["lastFolder"] = str(Path(key).parent)
             self._write(data)
+
+    def start_folder(self) -> str:
+        """Use the last directory chosen for any file, including imports."""
+        state = self._read()
+        candidates = [state.get("lastFolder")]
+        candidates += [
+            str(Path(row["path"]).parent)
+            for row in state.get("recent", [])
+            if isinstance(row, dict) and isinstance(row.get("path"), str)
+        ]
+        for folder in candidates:
+            if (
+                isinstance(folder, str)
+                and Path(folder).is_absolute()
+                and Path(folder).is_dir()
+            ):
+                return folder
+        return str(Path.home())
+
+    def remember_folder(self, directory: Path) -> None:
+        """Remember a GUI choice without granting read/write access to the files."""
+        folder = Path(directory).absolute()
+        if not folder.is_dir():
+            return
+        with self.lock:
+            state = self._read()
+            if state.get("lastFolder") != str(folder):
+                state["lastFolder"] = str(folder)
+                self._write(state)
 
     def forget(self, path: str) -> None:
         """Remove one entry, for example after the file was deleted."""
         with self.lock:
             data = self._read()
-            data["recent"] = [r for r in data.get("recent", []) if r.get("path") != path]
+            data["recent"] = [
+                r for r in data.get("recent", []) if r.get("path") != path
+            ]
             self._write(data)
 
     def recent(self) -> list[dict]:
@@ -125,6 +164,8 @@ class StudyFiles:
             clean["zoom"] = min(max(zoom, ZOOM_RANGE[0]), ZOOM_RANGE[1])
         if "compactNav" in view:
             clean["compactNav"] = bool(view["compactNav"])
+        if "autoSave" in view:
+            clean["autoSave"] = bool(view["autoSave"])
         with self.lock:
             data = self._read()
             data["view"] = {**data.get("view", {}), **clean}
@@ -152,23 +193,39 @@ class StudyFiles:
                 return b'{"cancelled":true}'
         if path.suffix.lower() not in SUFFIXES:
             raise ValueError("Choose a .metir study file.")
-        if not path.is_file():
-            self.forget(str(path))
-            raise ValueError(f"{path.name} no longer exists.")
-        raw = path.read_bytes()
-        project = json.loads(raw)
-        if not isinstance(project, dict) or project.get("version") != 1:
-            raise ValueError("Choose a METIR v1 project.")
-        self.remember(path, project.get("title", ""))
-        head = json.dumps(dict(path=str(path), name=path.name))[:-1]
-        return head.encode("utf-8") + b',"project":' + raw + b"}"
+        with self.io_lock:
+            if not path.is_file():
+                self.forget(str(path))
+                raise ValueError(f"{path.name} no longer exists.")
+            raw = path.read_bytes()
+            project = json.loads(raw)
+            if not isinstance(project, dict) or project.get("version") != 1:
+                raise ValueError("Choose a METIR v1 project.")
+            self.remember(path, project.get("title", ""))
+            revision = self._revisions[path] = sha256(raw).hexdigest()
+        head = json.dumps(dict(path=str(path), name=path.name, revision=revision))[:-1]
+        # A leading UTF-8 BOM is valid at file start only, not inside a JSON object.
+        return (
+            head.encode("utf-8")
+            + b',"project":'
+            + raw.removeprefix(b"\xef\xbb\xbf")
+            + b"}"
+        )
 
     def save(self, data: dict) -> dict:
         """Write the study to its known path, or ask for one with Save as."""
         project = data["project"]
+        if isinstance(project, str):
+            raw = project.encode("utf-8")
+            project = json.loads(raw)
+        else:
+            raw = json.dumps(
+                project, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+            ).encode("utf-8")
         if not isinstance(project, dict) or project.get("version") != 1:
             raise ValueError("Incomplete project snapshot.")
-        if data.get("path") and not data.get("saveAs"):
+        linked = bool(data.get("path") and not data.get("saveAs"))
+        if linked:
             path = self.known(data["path"])
         else:
             suggested = _filename(data.get("name") or project.get("title") or "study")
@@ -177,10 +234,34 @@ class StudyFiles:
                 return dict(cancelled=True)
             if path.suffix.lower() not in SUFFIXES:
                 path = path.with_name(path.name + ".metir")
-        content = json.dumps(project, separators=(",", ":"), ensure_ascii=False)
-        _atomic_write(path, content.encode("utf-8"))
-        self.remember(path, project.get("title", ""))
-        return dict(path=str(path), name=path.name, bytes=path.stat().st_size)
+                if path.exists() or path.is_symlink():
+                    raise ValueError(
+                        f"{path.name} already exists. Select that file explicitly."
+                    )
+        if path.name.lower().endswith(".metadata.json") or path == self.store.resolve():
+            raise ValueError(
+                "Choose a study name other than a metadata or preferences file."
+            )
+        companion = path.with_suffix(".metadata.json")
+        metadata = study_metadata(project, path.name, raw)
+        detail = json.dumps(
+            metadata, indent=2, ensure_ascii=False, allow_nan=False
+        ).encode("utf-8")
+        with self.io_lock:
+            revision = (
+                (data.get("revision") or self._revisions.get(path)) if linked else None
+            )
+            _save_pair(path, raw, companion, detail, revision)
+            self._revisions[path] = metadata["sha256"]
+            # A background save must not undo the most recent import folder.
+            self.remember(path, project.get("title", ""), update_folder=not linked)
+        return dict(
+            path=str(path),
+            name=path.name,
+            bytes=len(raw),
+            metadata=str(companion),
+            revision=metadata["sha256"],
+        )
 
     def _ask(self, call) -> Path | None:
         """Run one native dialog through the bridge, serialised across requests."""
@@ -200,23 +281,95 @@ def _filename(title: str) -> str:
     for suffix in SUFFIXES:
         if title.lower().endswith(suffix):
             title = title[: -len(suffix)]
-    keep = "".join(c if c.isalnum() or c in " -_.()" else "_" for c in title).strip(" .")
+    keep = "".join(c if c.isalnum() or c in " -_.()" else "_" for c in title).strip(
+        " ."
+    )
     return (keep or "study")[:80] + ".metir"
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
     """Write next to the target, flush to disk, then replace in one step."""
+    staged = _stage(path, content)
+    try:
+        os.replace(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _stage(path: Path, content: bytes) -> Path:
+    """Fully materialize one new file before replacing either of the originals."""
     path = Path(path)
-    handle, temp = tempfile.mkstemp(prefix="." + path.name, suffix=".tmp", dir=path.parent)
+    handle, temp = tempfile.mkstemp(
+        prefix="." + path.name, suffix=".tmp", dir=path.parent
+    )
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        return Path(temp)
     except BaseException:
         try:
             os.unlink(temp)
         except OSError:
             pass
         raise
+
+
+def _previous_metadata(path: Path, companion: Path) -> bytes | None:
+    """Do not overwrite a foreign, user-authored or symlinked JSON file."""
+    if not companion.is_symlink():
+        if not companion.exists():
+            return None
+        if companion.is_file():
+            previous = companion.read_bytes()
+            try:
+                record = json.loads(previous)
+            except ValueError:
+                record = None
+            if (
+                isinstance(record, dict)
+                and record.get("schema") == SCHEMA
+                and record.get("studyFile") == path.name
+            ):
+                return previous
+    raise ValueError(
+        f"{companion.name} belongs to another file. Choose Save as and a different study name."
+    )
+
+
+def _matches_revision(path: Path, revision: str) -> bool:
+    """Check edits by another window or program without loading a second study."""
+    if not path.is_file() or path.is_symlink():
+        return False
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest() == revision
+
+
+def _save_pair(
+    path: Path, raw: bytes, companion: Path, detail: bytes, revision: str | None
+) -> None:
+    """Publish the study last, with rollback if the second replace fails.
+
+    The study is a complete snapshot even if the device loses power between
+    renames. The sidecar hash identifies exactly which snapshot it describes.
+    """
+    previous = _previous_metadata(path, companion)
+    staged = _stage(path, raw)
+    try:
+        if revision is not None and not _matches_revision(path, revision):
+            raise ValueError(
+                f"{path.name} changed or moved since it was opened. "
+                "Choose Save as to preserve your changes in another file."
+            )
+        _atomic_write(companion, detail)
+        try:
+            os.replace(staged, path)
+        except BaseException:
+            if previous is None:
+                companion.unlink(missing_ok=True)
+            else:
+                _atomic_write(companion, previous)
+            raise
+    finally:
+        staged.unlink(missing_ok=True)

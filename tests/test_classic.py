@@ -219,7 +219,9 @@ def test_lipidmaps_neutral_retrieval_and_download(tmp_path, monkeypatch):
         assert not r["warnings"]
         assert r["rows"][0]["sources"] == {"LIPID MAPS": "LMFA01010001"}
         assert not r["rows"][0]["eligible"]
-    assert len(calls) == 1
+    # Synthetic SDF is not a valid gzip mirror. Fall back to the publisher
+    # once, then ensure the second search uses only the installed index.
+    assert calls == ["LIPIDMAPS", catalogs.PUBLIC["lipidmaps"][3]]
     assert not run(c, "NEG", 255.23295, None, lipidmaps=False)["rows"]
 
 

@@ -1,4 +1,8 @@
-# Unreleased
+# 0.6.0
+
+- Manage local studies and recent files in one window. Save metadata JSON alongside desktop studies, enable linked auto-save and resume completed comparisons, figure boards and reference searches.
+- Reuse local model outputs for identical inputs and skip empty database queries. Doctor checks and installs missing supported resources, including verified LIPID MAPS and MS-DIAL indexes.
+- Follow two animated walkthroughs and step-by-step Auto-match help. Choose strict pins, shared MS² names or unpinned alternatives.
 
 - Add **File** and **View** menus: new study, open, open recent, projects library, revision history, save, save as, save a copy, rename, import, export; polarity, help panel, compact navigation, zoom and full screen. On the desktop, Open and Save as use native dialogs and Save overwrites the chosen file. Ctrl+S now also works while a field or checkbox has focus. The saved file contains Auto-match results and pins; `tools/check_save_menus.py` verifies this after an Auto-match run and bulk pinning.
 - Fit ASCA+ on matrices with undetected peaks: replace gaps with a fraction of each feature's smallest area up to a chosen missing share, or keep complete features only. The dialog counts kept features and filled cells before the run, and Match significant reuses the saved policy. The design check names every factor level and combination with its sample count.

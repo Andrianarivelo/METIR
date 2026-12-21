@@ -4,7 +4,7 @@
 // the form. Never copy a user's notes, filenames or sample labels into help.
 const settingHelp = (() => {
   const matchFields = {
-    workflow: "Evidence tiers prioritizes paired standards and measured fragments, with separate unresolved, class and unknown results. Classic tests reference coverage and combined similarity. Combined evidence also accepts reported hits and corroborated standards.",
+    workflow: "Choose Combined evidence for mixed sources and imported results, Classic for direct sample-to-library comparisons, or Evidence tiers to prioritize measured spectra and standards. The steps below describe the selected rule.",
     minExplained: "Share of the measured product-ion signal paired to experimental peaks. At 0.50 at least half the intensity must match. A high value can reject spectra with co-isolated compounds.",
     minSpectralGap: "Compare the leader’s cosine with the strongest passing rival. A 0.92 versus 0.89 match fails a 0.05 minimum. An exact tie always stays unresolved.",
     tierBlankRatio: "Median sample area divided by the median process blank. Below 5 is flagged by default. A zero denominator is unavailable. Use Require both to block pins when controls are missing.",
@@ -25,11 +25,11 @@ const settingHelp = (() => {
       "The ASCA+ screen keeps features at or below this adjusted q value. At 0.05, a feature with q = 0.03 passes and one with q = 0.08 stays out. Full Auto-match uses this cutoff for imported feature labels only.",
     nearPercent:
       "An extra review window above the feature q cutoff. At 20% and a 0.05 cutoff, values through 0.06 are flagged for inspection. Use 0 to turn it off. This cannot make a result significant or improve an identity score.",
-    ppm: "A smaller mass window rejects more candidates. If it is too narrow, calibration error can exclude the correct structure. Check a measured standard at a comparable m/z.",
+    ppm: "This sets the allowed mass error in parts per million. At m/z 200, ±5 ppm allows 199.999 to 200.001. Check a measured standard at a similar mass before widening the window.",
     minScore:
-      "Raising the threshold leaves more names for manual review. A qualifying score still needs enough separation, a plausible formula and independent structure evidence.",
+      "Raising the threshold leaves more names for manual review. At 75, a score of 74 fails. A score of 80 clears this step but still needs a plausible formula, a sufficient lead and supporting measurements.",
     margin:
-      "Subtract the runner-up score from the top score. Scores of 82 and 77 give a lead of 5. Evidence tiers compares points within the same tier and checks rival spectra separately.",
+      "Subtract the runner-up score from the top score. Evidence tiers compares points within the same tier and checks rival spectra separately.",
     hmdbWeight: evidenceHelp.human,
     rodentWeight: evidenceHelp.rodent,
     ms2queryWeight: "A qualifying neighbor earns this maximum times its model score. An analog receives zero identity points. Combined spectral support cannot exceed 44.",
@@ -52,11 +52,11 @@ const settingHelp = (() => {
     "am-form":
       "Choose forms compatible with your mobile phase and polarity. Adding an implausible adduct increases the number of unrelated candidates. At least one form must remain checked.",
     autoDownload:
-      "Desktop downloads include GNPS and HMDB indexes (40 MB), LIPID MAPS (22 MB), MS-DIAL spectra (277 MB positive or 418 MB negative) and MIST (about 480 MB) on first compatible use. Turn downloads off for offline work. No study data is sent.",
+      "Desktop downloads include GNPS and HMDB indexes (40 MB), LIPID MAPS (4 MB), MS-DIAL spectra (25 MB positive or 40 MB negative) and MIST (about 480 MB) on first compatible use. Turn downloads off for offline work. No study data is sent.",
     chebi:
       "Use the bundled neutral structures to find candidates by accurate mass. A reference can also link to HMDB. Matching the mass does not resolve isomers.",
     rodents: evidenceHelp.rodent,
-    gnps: "A reference MGF contains known spectra. To compare fragments you also need a measured spectrum linked to the feature, or an imported spectral hit.",
+    gnps: "GNPS supplies known fragment patterns. To match one locally, attach your own measured scan by feature ID. A reference library cannot recreate fragments that the instrument never recorded.",
     hmdb: "Search the installed human database by mass for every species, even without a rodent hit. A ChEBI link alone can earn partial credit. Only direct HMDB hits count in the results filter.",
     ...evidenceHelp,
     rtWindow:
@@ -169,13 +169,33 @@ const settingHelp = (() => {
   return (el) => {
     const key = el.dataset.explain;
     if (key) {
-      const { names, evidence } = matching.reviewContext();
+      const { names, evidence, r, feature } = matching.reviewContext();
       const section = evidence?.[key];
       if (!section || !evidenceHelp[key]) return;
       const score = section.points;
+      // Explain the recorded result first. A threshold in today's settings
+      // must never be shown as the reason for an earlier decision.
+      const cfg = r.settings;
+      const guidance = {
+        disabled: "This check was switched off for this run.",
+        missing: "No usable comparison was available. Missing evidence adds no points.",
+        conflict: "This check disagrees with the candidate and blocks an automatic pin.",
+        support: "This check supports the candidate.",
+      };
+      let action = guidance[section.status] || "Review this comparison.";
+      if (key === "ms2") action = spectrumLesson(feature, section, cfg);
+      if (key === "ms2query" && section.status !== "disabled" && cfg.minQueryScore != null)
+        action += ` This run required an MS2Query score of at least ${cfg.minQueryScore}.`;
+      if (key === "retention" && section.status === "missing")
+        action += " Add an authentic standard in Study evidence and match the LC method label.";
+      if (key === "quality" && section.status === "missing")
+        action += " Check the blank and pooled QC labels in Metadata.";
+      const explanation = key === "ms2query"
+        ? "Similar molecules can fragment alike. A matching structure key, ion form and precursor mass are all required for identity credit. An analog suggests a related structure."
+        : evidenceHelp[key];
       return [
         `${names[key]} · ${score > 0 ? "+" : ""}${score} pts`,
-        `${evidenceHelp[key]} ${section.detail}`,
+        [action, section.detail, explanation].filter(Boolean).join(" "),
       ];
     }
     const option =
@@ -202,6 +222,8 @@ const settingHelp = (() => {
         label,
         `Enter a value between ${el.min} and ${el.max}${el.step === "1" ? " in whole numbers" : ""}. ${text}`,
       ];
+    if (isOption && option === "margin")
+      return [label, `${text} ${leadExample(el.value)}`];
     return [label, text];
   };
 })();

@@ -44,7 +44,7 @@ const analysisGuide = (root) => {
           ],
         ],
         takeaway:
-          "The board stays in this window until you switch studies. Re-add changed plots after a new analysis or a name change. Export before leaving.",
+          "Save the study to keep editable panels and plotted values. Re-add changed plots after a new analysis or a name change.",
       };
     }
     if (find("#fl-caption"))

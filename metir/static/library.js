@@ -14,6 +14,7 @@ const newBook = () => ({
   cache: new Map(),
 });
 function saveState() {
+  if (studyFiles.status()) return studyFiles.status();
   if (!localLibrary) return dirty ? "Save a copy" : "Portable study";
   if (activeBook?.error) return "Save failed";
   if (activeBook?.pending || savingNote) return "Saving…";
@@ -25,11 +26,19 @@ function refreshSave() {
   const button = $("#save-state");
   if (button) {
     button.textContent = saveState();
-    button.classList.toggle("warn", !!activeBook?.error);
-    button.title = activeBook?.error || "Study revisions";
+    button.classList.toggle(
+      "warn",
+      !!(activeBook?.error || studyFiles.error()),
+    );
+    button.title =
+      studyFiles.error() ||
+      activeBook?.error ||
+      studyFiles.linked()?.path ||
+      "Study revisions";
   }
 }
 function selectBook(id = null, revision = 0) {
+  studyFiles.detach();
   activeBook = Object.assign(newBook(), { id, revision });
   resetGrid();
   resetProcessingView();
@@ -74,8 +83,27 @@ function snapshot(project) {
   }
   return blocks;
 }
-function journal(label, { historyOnly = false } = {}) {
-  dual.invalidate();
+// Store navigation separately from the measurements, even in a portable study.
+function rememberWorkspace() {
+  p.workspace = {
+    page,
+    mode,
+    term,
+    selected,
+    statsTab,
+    reviewTab,
+    fig,
+    autoSave: studyFiles.auto(),
+  };
+}
+function journal(label, { historyOnly = false, preserveDual = false } = {}) {
+  if (
+    !preserveDual &&
+    !/^(Renamed study|Copied study|Restored v|Review notes)/.test(label)
+  )
+    dual.invalidate();
+  rememberWorkspace();
+  studyFiles.edited();
   // Mark the frozen comparison if assignments or evidence change. Reopening
   // a previously saved snapshot alone must never change its provenance.
   if (
@@ -94,8 +122,14 @@ function journal(label, { historyOnly = false } = {}) {
   // An unchanged workbook check adds just one history entry. Reuse an
   // acknowledged snapshot only when there are no edits or queued writes
   // that would be lost by basing the new revision on that snapshot.
-  const reuse = historyOnly && book?.id && book.last.size && !dirty &&
-    !book.pending && !book.error && !savingNote;
+  const reuse =
+    historyOnly &&
+    book?.id &&
+    book.last.size &&
+    !dirty &&
+    !book.pending &&
+    !book.error &&
+    !savingNote;
   const event = { label, mode, time: new Date().toISOString() };
   (p.history ??= []).push(event);
   dirty = true;
@@ -104,7 +138,9 @@ function journal(label, { historyOnly = false } = {}) {
     return;
   }
   const blocks = reuse
-      ? new Map(book.last).set("history", JSON.stringify(p.history))
+      ? new Map(book.last)
+          .set("history", JSON.stringify(p.history))
+          .set("workspace", JSON.stringify(p.workspace))
       : snapshot(p),
     title = p.title;
   book.pending++;
@@ -154,6 +190,7 @@ function flushNote() {
 }
 async function finishWrites() {
   flushNote();
+  await studyFiles.flush();
   await activeBook?.queue;
   if (activeBook?.error) throw Error(activeBook.error);
 }
@@ -161,6 +198,8 @@ function desktopCloseState() {
   document.activeElement?.blur();
   flushNote();
   if (activeBook?.pending) return "saving";
+  const state = studyFiles.closing();
+  if (state) return state;
   if (activeBook?.error) return "Autosave failed. " + activeBook.error;
   if (pendingJob || rawBusy)
     return "A calculation is still running. Its unfinished results will be lost.";
@@ -191,46 +230,15 @@ function studyRows(rows, revisions = false) {
 async function libraryDialog(revisions = false) {
   flushNote();
   await activeBook.queue;
-  const history = revisions && activeBook.id;
-  const rows = localLibrary
-    ? await api("library/" + (history ? "history" : "list"), {
-        id: activeBook.id,
-      })
-    : [];
-  const input = `<label>Project name<input id="newtitle" maxlength="100" value="${p.demo ? "Plasma study" : esc(p.title)}"></label>`;
-  const actions =
-    btn("new", "plus", "New study", "accent") +
-    (p.demo ? "" : action("rename", "Rename") + action("fork", "Save a copy")) +
-    btn("open", "files", "Open .metir") +
-    action("demo", "Example");
+  if (!revisions || !activeBook.id) return studyManager.open();
+  const rows = await api("library/history", { id: activeBook.id });
   overlay(
-    history ? "Study revisions" : "Projects",
-    history
-      ? `<p>Open any revision as a new study. The original history stays intact.</p>${studyRows(rows, true)}${action("project", "All projects")}`
-      : input +
-          `<div class="row wrap">${actions}</div>
-    ${activeBook.error ? `<p class="warn">${esc(activeBook.error)}</p>` : ""}
-    ${localLibrary ? `<div class="row bookhead"><h3>On this computer</h3><b class="space"></b>${activeBook.id ? action("history", "Revision history") : ""}</div>${studyRows(rows)}<p>Local studies and edits are stored in your home folder under .metir. Save a portable copy for backup.</p>` : "<p>Use Save for a portable project before switching. Local autosave is unavailable in this preview.</p>"}
-    ${btn("save", "save", "Save .metir")}`,
+    "Study revisions",
+    `<p>Open any revision as a new study. The original history stays intact.</p>${studyRows(rows, true)}${action("project", "Study manager")}`,
     true,
   );
-  $$("#modal [data-book]").forEach(
-    (el) =>
-      (el.onclick = async () => {
-        const row = rows[+el.dataset.book];
-        try {
-          await finishWrites();
-          const study = await api("library/open", {
-            id: row.id,
-            revision: row.revision,
-          });
-          if (history) study.title += " · v" + row.revision;
-          await resetStudy(study, history ? null : row);
-          if (history) journal("Restored v" + row.revision + " as a copy");
-          else activeBook.last = snapshot(study);
-        } catch (e) {
-          fail(e);
-        }
-      }),
-  );
+  $$("#modal [data-book]").forEach((el) => {
+    el.onclick = () =>
+      studyManager.restore(rows[+el.dataset.book], true).catch(fail);
+  });
 }

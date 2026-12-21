@@ -41,7 +41,7 @@ HMDB_URLS = (
 HMDB_SIZE = 953913010
 HMDB_SHA256 = "260ffcfa1e284de1390866aaaf5694b13a6dd68f7b77a6587669c6fffb59340b"
 USER_AGENT = (
-    "METIR/0.5.0 (desktop mass spectrometry; https://github.com/Andrianarivelo/METIR)"
+    "METIR/0.6.0 (desktop mass spectrometry; https://github.com/Andrianarivelo/METIR)"
 )
 # Publisher releases only. METLIN and experimental HMDB spectra are
 # user-supplied. Keep each MS-DIAL polarity in a separate replaceable index.
@@ -103,6 +103,36 @@ INDEXES = {
         58667008,
         "d132cfaaf7dd2529c676f36d2cbf3dbcbd4883875936113c4cf0624d76c442b0",
         2,
+    ),
+}
+
+
+# Public, attributed indexes built by tools/build_lipid_mirrors.py.
+# Mirrors must never implicitly enable an additional source.
+LIPID_INDEXES = {
+    "msdial_pos": IndexRelease(
+        drive_url("1AbiEVddEUF5Q7mErpo2eSkAg4gnskrh2"),
+        24748387,
+        "3edca44fdd225cd2fd09420174d7549b0f4a40627ee6446f842467323a303037",
+        105758720,
+        "e5996d299e20ea8b089629890b8b234a47f22c982f3851b38582813ae1290f19",
+        1,
+    ),
+    "msdial_neg": IndexRelease(
+        drive_url("1QAfrork-SZU2so10-uoq1kuo_W60-whn"),
+        39081016,
+        "d1be223d586bbadccec9b8d71f43ba0e658ba10891ae0b2571ac9de606a25b2b",
+        182235136,
+        "01900683dd9e118e32f304e1d5574aeea1142a5252c9d550c2d220e4f7d4fe44",
+        1,
+    ),
+    "lipidmaps": IndexRelease(
+        drive_url("1r8JMpnrGAB1BtUFlrHswXxq2DdF17K0E"),
+        3467293,
+        "04d229709fd01d351955e319c438e615b0bd77eced3018cac03091605cc91511",
+        21348352,
+        "df604214aaf08d403c78fbf7514588cdb17858707b47dfe731cd206a8494dcdc",
+        1,
     ),
 }
 
@@ -201,7 +231,7 @@ def _download_gnps(path, progress):
 
 def _ready_index(kind, archive, output, progress):
     """Stage an exact snapshot. A failed transfer must never become a live index."""
-    spec = INDEXES[kind]
+    spec = LIPID_INDEXES[kind] if kind in PUBLIC else INDEXES[kind]
     label = kind.upper()
     if progress:
         progress(1, f"Connecting to the {label} search index")
@@ -220,7 +250,11 @@ def _ready_index(kind, archive, output, progress):
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
             raise ValueError(f"Invalid {label} database.")
         info = json.loads(db.execute("SELECT manifest FROM metir_source").fetchone()[0])
-    expected = GNPS_SHA256 if kind == "gnps" else HMDB_SHA256
+    expected = (
+        PUBLIC[kind][2]
+        if kind in PUBLIC
+        else (GNPS_SHA256 if kind == "gnps" else HMDB_SHA256)
+    )
     if info.get("sha256") != expected or info.get("version") != spec.version:
         raise ValueError(f"Unexpected {label} source or index version.")
     info["indexSha256"] = fingerprint
@@ -276,8 +310,10 @@ class Catalog:
         try:
             automatic = settings.get("missingOnly") is True
             if settings.get("download") is True:
-                if automatic and kind in (installed := self.status()):
-                    return installed[kind]
+                if automatic:
+                    with self.open({k: k == kind for k in SOURCES}) as active:
+                        if kind in active:
+                            return active[kind][1]
                 tmp = self._folder()
                 fingerprint = None
             else:
@@ -308,19 +344,9 @@ class Catalog:
                 )
                 if fingerprint:
                     label = Path(str(settings.get("filename") or kind)).name[:180]
-                elif kind in PUBLIC:
-                    url, size, digest, label = PUBLIC[kind]
-                    try:
-                        fingerprint = _verified_download(
-                            url, source, size, digest, report, label
-                        )
-                    except InterruptedError:
-                        raise
-                    except (OSError, ValueError, HTTPException) as exc:
-                        raise ValueError(
-                            f"{label} could not be verified. Import a local publisher file in Settings."
-                        ) from exc
-                elif automatic or settings.get("preferIndex") is True:
+                elif automatic or settings.get("preferIndex") is True or kind in PUBLIC:
+                    if kind in PUBLIC:
+                        label = PUBLIC[kind][3]
                     try:
                         info = _ready_index(kind, source, output, report)
                         fingerprint = info["sha256"]
@@ -337,6 +363,18 @@ class Catalog:
                         output.unlink(missing_ok=True)
                         report(1, f"Trying the full {kind.upper()} reference file")
                 if info is None:
+                    if not fingerprint and kind in PUBLIC:
+                        url, size, digest, label = PUBLIC[kind]
+                        try:
+                            fingerprint = _verified_download(
+                                url, source, size, digest, report, label
+                            )
+                        except InterruptedError:
+                            raise
+                        except (OSError, ValueError, HTTPException) as exc:
+                            raise ValueError(
+                                f"{label} could not be verified. Import a local publisher file in Settings."
+                            ) from exc
                     if not fingerprint:
                         fetch = _download_gnps if kind == "gnps" else _download_hmdb
                         fingerprint = fetch(source, report)

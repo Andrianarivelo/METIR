@@ -16,13 +16,18 @@ const studyFiles = (() => {
   // ---- Configuration --------------------------------------------------------
   const RECENT_STUDIES = 8; // local library studies listed in Open recent
   const ZOOM_STEPS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
-  const MAX_REQUEST = 128 * 1024 ** 2; // server request limit for one study
+  const AUTO_DELAY = 1800; // coalesce bursts of edits to large portable studies
+  let timer,
+    writing,
+    changed = 0,
+    saved = 0,
+    fileError = "";
 
   const number = (n) => Number(n).toLocaleString("en-US");
 
   let native = false, // desktop dialogs available
     linked = null, // {book, path, name}: the file behind the active study
-    view = { zoom: 1, compactNav: false },
+    view = { zoom: 1, compactNav: false, autoSave: false },
     openMenu = "";
 
   // ---- Start-up -------------------------------------------------------------
@@ -66,8 +71,9 @@ const studyFiles = (() => {
       (f) => f.reference,
     ).length;
     return (
-      (runs.length ? "Auto-match " + runs.join(", ") : "No Auto-match results") +
-      ` · ${number(pins)} pinned`
+      (runs.length
+        ? "Auto-match " + runs.join(", ")
+        : "No Auto-match results") + ` · ${number(pins)} pinned`
     );
   }
 
@@ -93,42 +99,160 @@ const studyFiles = (() => {
     return false;
   }
 
+  // A local recovery revision is independent of writing the linked study.
+  // Never reuse a previous path for another book, even when titles agree.
+  function detach() {
+    clearTimeout(timer);
+    timer = linked = null;
+    saved = changed = 0;
+    fileError = "";
+  }
+  function status() {
+    if (writing) return "Saving file…";
+    if (fileError) return "File save failed";
+    if (view.autoSave && current())
+      return changed > saved ? "File save queued" : "File saved";
+    return "";
+  }
+  function schedule() {
+    if (!native || !current() || !view.autoSave || fileError) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      if (pendingJob || rawBusy || writing || activeBook.pending || savingNote)
+        return schedule();
+      if (changed > saved) save(false, true).catch(fail);
+    }, AUTO_DELAY);
+  }
+  function edited() {
+    changed++;
+    schedule();
+  }
+  async function flush() {
+    clearTimeout(timer);
+    timer = null;
+    if (writing) await writing;
+    if (!current() || !view.autoSave) return;
+    if (fileError) throw Error(fileError);
+    if (changed > saved && !busy()) await save(false, true);
+  }
+  function closing() {
+    if (writing) return "saving";
+    if (!current() || !view.autoSave) return "";
+    if (fileError) return fileError;
+    if (changed > saved && !pendingJob && !rawBusy) {
+      flush().catch(fail);
+      return "saving";
+    }
+    return "";
+  }
+  async function toggleAuto() {
+    if (!native || busy()) return;
+    if (!view.autoSave && !current()) {
+      await save(true);
+      if (!current()) return;
+    }
+    await setView({ autoSave: !view.autoSave });
+    if (view.autoSave) {
+      fileError = "";
+      schedule();
+    } else {
+      clearTimeout(timer);
+      timer = null;
+    }
+    refreshSave();
+    notify(
+      view.autoSave
+        ? "Auto-save on for linked studies"
+        : "File auto-save off · Local revisions continue",
+    );
+  }
+
   // ---- File actions ---------------------------------------------------------
   /**
    * Save the whole study. `as` forces a new file choice. On the desktop the
    * file is written in place. In a browser a .metir copy is downloaded.
    */
-  async function save(as = false) {
+  async function save(as = false, auto = false) {
     if (busy()) return;
-    await settle();
-    const text = JSON.stringify(p);
+    if (writing) {
+      await writing;
+      if (auto || (!as && changed === saved)) return;
+    }
+    const book = activeBook;
+    writing = writeStudy(as, auto, book);
+    try {
+      return await writing;
+    } catch (e) {
+      if (book === activeBook && current()) {
+        fileError = "File save failed. " + e.message + " Try Save as.";
+        clearTimeout(timer);
+      }
+      throw e;
+    } finally {
+      writing = null;
+      refreshSave();
+    }
+  }
+
+  async function writeStudy(as, auto, book) {
+    if (auto) await book.queue;
+    else await settle();
+    if (activeBook !== book || (auto && (!current() || !view.autoSave))) return;
     const link = current();
-    if (native && text.length < MAX_REQUEST - 1024) {
+    const snapshotVersion = changed;
+    rememberWorkspace();
+    if (native) {
       const r = await api("file/save", {
         project: p,
         path: link?.path || "",
+        revision: link?.revision || "",
         saveAs: as || !link,
         name: fileName(),
       });
       if (r.cancelled) return;
-      linked = { book: activeBook, path: r.path, name: r.name };
-      leaveDialog();
-      header();
-      notify(`Saved ${r.name} · ${summary()}`);
+      if (activeBook !== book) return;
+      linked = {
+        book,
+        path: r.path,
+        name: r.name,
+        revision: r.revision,
+        metadata: r.metadata,
+      };
+      saved = snapshotVersion;
+      fileError = "";
+      if (changed > saved) schedule();
+      if (!auto) {
+        leaveDialog();
+        header();
+        notify(`Saved ${r.name} + metadata JSON · ${summary()}`);
+      }
       return;
     }
-    // Browser download. Large studies on the desktop also take this route.
-    window.save(link?.name || fileName(), text, "application/json");
+    // Browsers cannot choose the destination or silently overwrite a file.
+    // Offer a second, explicit download if multiple files are blocked.
+    const text = JSON.stringify(p),
+      name = fileName();
+    window.save(name, text, "application/json");
+    if (localLibrary) {
+      const metadata = await api("file/metadata", { text, name });
+      window.save(
+        name.replace(/\.metir$/i, ".metadata.json"),
+        JSON.stringify(metadata, null, 2),
+        "application/json",
+      );
+    }
     if (!localLibrary) dirty = false;
     leaveDialog();
     notify(`Saved a copy · ${summary()}`);
   }
 
   /** Load a study object returned from a file and link it to that file. */
-  async function load(project, name, path = "") {
-    await resetStudy(project, null, "pipeline");
-    journal("Opened " + name);
-    linked = path ? { book: activeBook, path, name } : null;
+  async function load(project, name, path = "", revision = "") {
+    await resetStudy(project, null, project.workspace?.page ? "" : "pipeline");
+    journal("Opened " + name, { preserveDual: true });
+    linked = path ? { book: activeBook, path, name, revision } : null;
+    saved = changed;
     header();
     notify(`Opened ${name} · ${summary()}`);
   }
@@ -137,10 +261,11 @@ const studyFiles = (() => {
   async function open(path = "") {
     if (busy()) return;
     await settle();
+    await flush();
     if (native || path) {
       const r = await api("file/open", path ? { path } : {});
       if (r.cancelled) return;
-      return load(r.project, r.name, r.path);
+      return load(r.project, r.name, r.path, r.revision);
     }
     choose(".metir,.json", async (file) =>
       load(JSON.parse(await file.text()), file.name),
@@ -223,11 +348,13 @@ const studyFiles = (() => {
         ["new", "New study…", "Ctrl+N"],
         ["open", "Open…", "Ctrl+O"],
         ["recent", "Open recent", "▸", localLibrary || native],
-        ["library", "Projects library…", ""],
+        ["library", "Study manager…", ""],
+        ["doctor", "Doctor and setup…", "", localLibrary],
         ["history", "Revision history…", "", local && !!activeBook?.id],
         "-",
         ["save", "Save", "Ctrl+S"],
         ["saveas", "Save as…", "Ctrl+Shift+S"],
+        ["auto-save", "Auto-save linked studies", "", native, !!view.autoSave],
         ["copy", "Save a copy in library…", "", local],
         ["rename", "Rename…", "", !p.demo],
         "-",
@@ -245,7 +372,11 @@ const studyFiles = (() => {
       "-",
       ["zoom-in", "Zoom in", "Ctrl+=", true],
       ["zoom-out", "Zoom out", "Ctrl+−", true],
-      ["zoom-reset", `Actual size · ${Math.round((view.zoom || 1) * 100)}%`, "Ctrl+0"],
+      [
+        "zoom-reset",
+        `Actual size · ${Math.round((view.zoom || 1) * 100)}%`,
+        "Ctrl+0",
+      ],
       ["fullscreen", "Full screen", "F11", true, !!document.fullscreenElement],
       "-",
       ["tour", "Guided tour", ""],
@@ -276,7 +407,9 @@ const studyFiles = (() => {
   function closeMenus() {
     openMenu = "";
     $$(".menu-pop").forEach((el) => el.remove());
-    $$("[data-menu]").forEach((el) => el.setAttribute("aria-expanded", "false"));
+    $$("[data-menu]").forEach((el) =>
+      el.setAttribute("aria-expanded", "false"),
+    );
   }
 
   function show(name) {
@@ -354,12 +487,21 @@ const studyFiles = (() => {
         return act("project");
       case "history":
         return act("history");
+      case "auto-save":
+        return toggleAuto();
+      case "doctor":
+        return setupDoctor.open();
       case "save":
         return save(false);
       case "saveas":
         return save(true);
       case "copy":
-        return titleDialog("Save a copy in library", "fork", "Save copy", p.title);
+        return titleDialog(
+          "Save a copy in library",
+          "fork",
+          "Save copy",
+          p.title,
+        );
       case "rename":
         return titleDialog("Rename study", "rename", "Rename", p.title);
       case "import":
@@ -419,9 +561,13 @@ const studyFiles = (() => {
         return $(`[data-menu="${name}"]`)?.focus();
       }
       if (openMenu && ["ArrowDown", "ArrowUp"].includes(e.key)) {
-        const items = $$(".menu-pop:not(.menu-sub) [data-menu-item]:not([disabled])");
+        const items = $$(
+          ".menu-pop:not(.menu-sub) [data-menu-item]:not([disabled])",
+        );
         const i = items.indexOf(document.activeElement);
-        items.at((i + (e.key === "ArrowDown" ? 1 : -1)) % items.length)?.focus();
+        items
+          .at((i + (e.key === "ArrowDown" ? 1 : -1)) % items.length)
+          ?.focus();
         return e.preventDefault();
       }
       if (e.target.closest("#figure-editor")) return;
@@ -431,7 +577,10 @@ const studyFiles = (() => {
         else if (k === "o") command = "open";
         else if (k === "n" && !e.shiftKey) command = "new";
         // Physical keys too, so AZERTY and other layouts work without Shift.
-        else if (["=", "+"].includes(e.key) || ["Equal", "NumpadAdd"].includes(e.code))
+        else if (
+          ["=", "+"].includes(e.key) ||
+          ["Equal", "NumpadAdd"].includes(e.code)
+        )
           command = "zoom-in";
         else if (e.key === "-" || ["Minus", "NumpadSubtract"].includes(e.code))
           command = "zoom-out";
@@ -453,5 +602,21 @@ const studyFiles = (() => {
     true,
   );
 
-  return { init, bar, save, open, linked: current };
+  return {
+    init,
+    bar,
+    save,
+    open,
+    linked: current,
+    edited,
+    detach,
+    flush,
+    closing,
+    status,
+    toggleAuto,
+    native: () => native,
+    auto: () => !!view.autoSave,
+    error: () => fileError,
+    summary,
+  };
 })();

@@ -1,5 +1,6 @@
 """Build the native distribution on each target platform using PyInstaller."""
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +12,31 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 root = Path(__file__).resolve().parents[1]
+
+
+def include_conda_runtime():
+    """Copy the Windows stdlib dependencies missing in unactivated Conda venvs.
+
+    PyInstaller can find the extension modules without discovering their DLLs.
+    Use the base interpreter's binaries exclusively. Preserve any bundled
+    copies already selected by PyInstaller for this exact environment.
+    """
+    prefix = Path(sys.base_prefix)
+    if sys.platform != "win32" or not (prefix / "conda-meta").is_dir():
+        return
+    target = root / "dist" / "METIR" / "_internal"
+    for name in (
+        "liblzma.dll",
+        "libbz2.dll",
+        "libcrypto-3-x64.dll",
+        "libssl-3-x64.dll",
+        "ffi.dll",
+        "libexpat.dll",
+        "sqlite3.dll",
+    ):
+        source = prefix / "Library" / "bin" / name
+        if source.is_file() and not (target / name).exists():
+            shutil.copy2(source, target / name)
 
 
 def make_icon():
@@ -73,6 +99,9 @@ subprocess.run(
         str(Path(jpype.__file__).resolve().parent.parent / "org.jpype.jar") + ":.",
         "--collect-data",
         "metir",
+        # The isolated MIST environment executes this worker as Python source.
+        "--add-data",
+        str(root / "metir/mist_worker.py") + ":metir",
         "--hidden-import",
         "PySide6.QtWebEngineWidgets",
         "--hidden-import",
@@ -92,3 +121,4 @@ subprocess.run(
     cwd=root,
     check=True,
 )
+include_conda_runtime()

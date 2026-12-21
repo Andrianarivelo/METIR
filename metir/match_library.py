@@ -347,6 +347,7 @@ class MatchLibrary:
         self._last = None
         self._imported = defaultdict(list)
         self._gnps = None
+        self._gnps_keys = None
         self._metlin = self._hmdb_ms = None
         self._queries = None
         self._trend = None
@@ -369,6 +370,13 @@ class MatchLibrary:
     def add_gnps(self, db):
         """Attach the caller's read-only SQLite snapshot for lazy fragment lookup."""
         self._gnps = db
+        self._gnps_keys = None
+
+    def index_gnps_keys(self):
+        """Avoid repeated negative SQLite probes in large, spectrum-rich runs."""
+        self._gnps_keys = {
+            row[0] for row in self._gnps.execute("SELECT DISTINCT key FROM spectra")
+        }
 
     def attach_indexes(self, active):
         """Use only the reference libraries enabled for this polarity and run."""
@@ -917,7 +925,9 @@ class MatchLibrary:
                         scores[-1]["detail"] += f" Paired RT and MS² standard {sid}."
             # Query the disk index only when both an identity and an explicitly
             # linked measured spectrum exist. Never join empirical RT from GNPS.
-            if self._gnps is not None:
+            if self._gnps is not None and (
+                self._gnps_keys is None or key in self._gnps_keys
+            ):
                 for accession, precursor, peaks in gnps.spectra(
                     self._gnps, key, self.mode, adduct
                 ):
@@ -1040,10 +1050,14 @@ class MatchLibrary:
             # distinguishes a different ion form from an absent structure.
             has_key = key in self._hits or (
                 self._gnps is not None
-                and self._gnps.execute(
-                    "SELECT 1 FROM spectra WHERE key=? LIMIT 1", (key,)
-                ).fetchone()
-                is not None
+                and (
+                    key in self._gnps_keys
+                    if self._gnps_keys is not None
+                    else self._gnps.execute(
+                        "SELECT 1 FROM spectra WHERE key=? LIMIT 1", (key,)
+                    ).fetchone()
+                    is not None
+                )
             )
             if has_key:
                 reason = "incompatibleReference"

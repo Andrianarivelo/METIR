@@ -163,7 +163,7 @@ function sorted() {
 function header() {
   $("#head").innerHTML =
     `<div class="logo"><img src="mark.svg" alt="">METIR</div>${studyFiles.bar()}<div class="divider"></div>
- <button class="ghost title" data-act="project" title="${esc(studyFiles.linked()?.path || "Projects")}">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
+ <button class="ghost title" data-act="project" title="${esc(studyFiles.linked()?.path || "Study manager")}">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
  ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<button id="save-state" class="ghost small" data-act="history">${esc(saveState())}</button>`}
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
  ${action("tour", icon("compass") + "Tour", "ghost", "Guided tour: explains this page and every analysis step")}${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
@@ -647,7 +647,7 @@ function transfer() {
 function files() {
   let d = all();
   return (
-    pageTop("Study files", btn("project", "files", "Switch project")) +
+    pageTop("Study files", btn("project", "files", "Study manager") + (localLibrary ? btn("doctor","settings","Doctor and setup") : "")) +
     wrap(
       `<div class="metrics large">${metric("Aligned", d.filter((f) => f.aligned).length)}${metric("Samples", Object.keys(p.samples[mode]).length)}${metric("Structures", d.filter(compound).length)}${metric("Unmatched IDs", d.filter((f) => !f.aligned).length)}${metric("Selected", d.filter((f) => f.target).length)}</div>` +
         card(
@@ -839,7 +839,8 @@ async function resetStudy(newp, book = null, destination = "") {
     !newp.figures
   )
     throw Error("Choose a METIR v1 project.");
-  if (book !== activeBook) {
+  const switching = book !== activeBook;
+  if (switching) {
     await finishWrites();
     selectBook(book?.id, book?.revision);
   }
@@ -872,6 +873,18 @@ async function resetStudy(newp, book = null, destination = "") {
   if (book?.id && !destination) page = "pipeline";
   fig = 0;
   lastSearch = "";
+  // Restore only known navigation targets. Imported files cannot control
+  // local save preferences, file paths or external programs.
+  const resume = switching && !destination && p.workspace;
+  if (resume) {
+    if (["POS","NEG"].includes(resume.mode)) mode = resume.mode;
+    if (["pipeline","mzmine","metadata","processing","pca","explore","search","results","asca","fit","insights","pathways","dual","blocks","classes","figures","transfer","files","help"].includes(resume.page)) page = resume.page;
+    term = sources().includes(resume.term) ? resume.term : sources()[0] || "";
+    if (p.features[resume.selected]?.mode === mode) selected = resume.selected;
+    if (["PCA","Volcano","Heatmap"].includes(resume.statsTab)) statsTab = resume.statsTab;
+    if (["Overview","Evidence","Review"].includes(resume.reviewTab)) reviewTab = resume.reviewTab;
+    if (Number.isInteger(resume.fig) && p.figures[resume.fig]) fig = resume.fig;
+  }
   figuresLab.reset();
   dual.reset();
   blocks.reset();
@@ -1215,11 +1228,14 @@ async function act(a) {
       );
     case "import":
       return importDialog();
+    case "doctor":
+      return setupDoctor.open();
     case "project":
       return libraryDialog();
     case "history":
       return libraryDialog(true);
     case "fork":
+      await finishWrites();
       p.title = ($("#newtitle").value || p.title) + " · copy";
       selectBook();
       journal("Copied study");

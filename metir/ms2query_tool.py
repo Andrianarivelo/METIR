@@ -5,6 +5,7 @@ and credentials never enter the isolated inference process. The output score
 is a structural similarity prediction, not a probability of identification.
 """
 
+from contextlib import contextmanager
 from functools import lru_cache
 import hashlib
 import http.client
@@ -295,7 +296,7 @@ def _stop(proc):
     proc.wait()
 
 
-def _run(args, work, heartbeat, timeout=1800):
+def _run(args, work, heartbeat, timeout=1800, *, tool="MS2Query"):
     """Keep the desktop responsive and stop the private child on cancellation."""
     env = {
         k: v
@@ -324,7 +325,7 @@ def _run(args, work, heartbeat, timeout=1800):
             while proc.poll() is None:
                 seconds = time.monotonic() - start
                 if seconds > timeout:
-                    raise ValueError("MS2Query timed out. Retry with fewer spectra.")
+                    raise ValueError(f"{tool} timed out. Retry the operation.")
                 heartbeat(int(seconds))
                 time.sleep(0.35)
         finally:
@@ -334,16 +335,18 @@ def _run(args, work, heartbeat, timeout=1800):
             log.seek(max(0, log.tell() - 1500))
             lines = log.read().decode("utf-8", "replace").strip().splitlines()
             hint = lines[-1][:280] if lines else f"Process exit {proc.returncode}."
-            raise ValueError(f"MS2Query could not finish. {hint}")
+            if os.name == "nt" and any(
+                "Python minor version link directory" in line for line in lines
+            ):
+                hint = "Use an NTFS Windows user profile. This folder does not support Python directory links."
+            raise ValueError(f"{tool} could not finish. {hint}")
 
 
-def _engine(mode, progress):
-    """Provision one private interpreter shared by both ionization modes."""
-    env, python, _ = _paths(mode)
-    if status(mode)["engineInstalled"]:
-        return
+@contextmanager
+def verified_installer(root, progress):
+    """Share only a short-lived, verified uv executable across model installers."""
     url, size, digest = UV[_platform()]
-    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+    with tempfile.TemporaryDirectory(dir=root) as temp:
         work = Path(temp)
         wheel = work / "uv.whl"
         _download(
@@ -365,6 +368,15 @@ def _engine(mode, progress):
             with archive.open(script) as source, uv.open("xb") as target:
                 shutil.copyfileobj(source, target)
         uv.chmod(0o700)
+        yield uv, work
+
+
+def _engine(mode, progress):
+    """Provision one private interpreter shared by both ionization modes."""
+    env, python, _ = _paths(mode)
+    if status(mode)["engineInstalled"]:
+        return
+    with verified_installer(ROOT, progress) as (uv, work):
         if not python.is_file():
             _run(
                 [uv, "venv", "--no-config", "--no-project", "--python", "3.11", env],

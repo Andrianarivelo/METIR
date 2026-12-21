@@ -51,6 +51,12 @@ MAX_CANDIDATES = 120_000
 _INSTALL = threading.Lock()
 
 
+def _managed_python():
+    """A frozen app executable cannot run 'python -m venv'."""
+    compatible_python = (3, 11) <= sys.version_info[:2] <= (3, 13)
+    return getattr(sys, "frozen", False) or not compatible_python
+
+
 def _verified(path, filename):
     """Verify exact bytes before importing code or reading a checkpoint."""
     _, size, digest = FILES[filename]
@@ -68,13 +74,13 @@ def status(mode):
     reason = ""
     if mode != "POS":
         reason = "MIST supports positive, singly charged ions only."
-    elif (
-        sys.platform not in {"win32", "linux"}
-        or platform.machine().lower() not in {"amd64", "x86_64"}
-        or not (3, 11) <= sys.version_info[:2] <= (3, 13)
-        or getattr(sys, "frozen", False)
-    ):
-        reason = "The MIST CPU installer needs 64-bit Windows or Linux and Python 3.11 to 3.13."
+    elif sys.platform not in {"win32", "linux"} or platform.machine().lower() not in {
+        "amd64",
+        "x86_64",
+    }:
+        reason = "The MIST CPU installer needs x86-64 Windows or Linux."
+    elif not WORKER.is_file():
+        reason = "The MIST worker is missing. Reinstall METIR."
     try:
         installed = (
             (ROOT / RUNTIME).is_file()
@@ -92,7 +98,9 @@ def status(mode):
         available=not reason,
         reason=reason,
         version=VERSION,
-        downloadMB=DOWNLOAD_MB if not reason else 0,
+        downloadMB=(DOWNLOAD_MB + (70 if _managed_python() else 0))
+        if not reason
+        else 0,
         record=RECORD,
         device="CPU",
     )
@@ -251,6 +259,45 @@ def _probe():
     return {"scans": {"POS/probe": scan}, "settings": DEFAULTS}
 
 
+def _environment(report):
+    """Prepare an isolated dependency stack even without a system Python."""
+    if not _managed_python():
+        _process(
+            [sys.executable, "-I", "-m", "venv", "runtime"],
+            report,
+            54,
+            "Creating the private MIST environment",
+        )
+        return
+
+    # Keep MIST separate from MS2Query. Their pinned NumPy and torch releases
+    # are incompatible. uv installs a managed interpreter and seeds pip in a
+    # private environment without changing the app or the user's packages.
+    from . import ms2query_tool
+
+    def bootstrap(percent, message):
+        report(54 + percent, message)
+
+    with ms2query_tool.verified_installer(ROOT, bootstrap) as (uv, work):
+        ms2query_tool._run(
+            [
+                uv,
+                "venv",
+                "--no-config",
+                "--no-project",
+                "--managed-python",
+                "--python",
+                "3.12",
+                "--seed",
+                "--allow-existing",
+                ROOT / "runtime",
+            ],
+            work,
+            lambda seconds: report(59, f"Preparing private MIST Python ({seconds} s)"),
+            tool="MIST",
+        )
+
+
 def install(mode, settings, progress=None):
     """Install pinned wheels into a private venv and exercise a real forward pass."""
     info = status(mode)
@@ -269,12 +316,7 @@ def install(mode, settings, progress=None):
         (ROOT / "ready").unlink(missing_ok=True)
         _download(SOURCE, 2, 4, report)
         _download(MODEL, 4, 53, report)
-        _process(
-            [sys.executable, "-I", "-m", "venv", "runtime"],
-            report,
-            54,
-            "Creating the private MIST environment",
-        )
+        _environment(report)
         pip = [
             str(ROOT / RUNTIME),
             "-I",

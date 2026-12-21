@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -21,6 +22,49 @@ def configure_compositing(mode):
     flags = os.environ.get(key, "")
     if not {"--disable-gpu-compositing", "--disable-gpu"}.intersection(flags.split()):
         os.environ[key] = (flags + " --disable-gpu-compositing").strip()
+
+
+def _file_filter(accepted):
+    """Translate a WebEngine accept list to native extension and MIME filters."""
+    from PySide6.QtCore import QMimeDatabase
+
+    patterns = []
+    for kind in accepted:
+        if re.fullmatch(r"\*?\.[\w.-]+", kind):
+            patterns.append("*" + kind.lstrip("*"))
+        elif "/" in kind:
+            patterns.extend(QMimeDatabase().mimeTypeForName(kind).globPatterns())
+    supported = " ".join(dict.fromkeys(patterns))
+    return (f"Supported files ({supported});;" if supported else "") + "All files (*)"
+
+
+def _choose_files(win, files, mode, old_files, accepted):
+    """Share the last folder across native study, import and export dialogs."""
+    from PySide6.QtWebEngineCore import QWebEnginePage
+    from PySide6.QtWidgets import QFileDialog
+
+    selection = QWebEnginePage.FileSelectionMode
+    folder = files.start_folder()
+    filters = _file_filter(accepted)
+    if mode == selection.FileSelectUploadFolder:
+        directory = QFileDialog.getExistingDirectory(win, "Choose folder", folder)
+        if directory:
+            files.remember_folder(Path(directory))
+        return [directory] if directory else []
+    if mode == selection.FileSelectOpenMultiple:
+        chosen, _ = QFileDialog.getOpenFileNames(win, "Import files", folder, filters)
+    else:
+        if mode == selection.FileSelectSave:
+            name = Path(old_files[0]).name if old_files else ""
+            path, _ = QFileDialog.getSaveFileName(
+                win, "Save file", str(Path(folder) / name), filters
+            )
+        else:
+            path, _ = QFileDialog.getOpenFileName(win, "Import file", folder, filters)
+        chosen = [path] if path else []
+    if chosen:
+        files.remember_folder(Path(chosen[0]).parent)
+    return chosen
 
 
 def native_bridge(win, view, files):
@@ -44,22 +88,20 @@ def native_bridge(win, view, files):
             self.asked.connect(self.show)
             self.zoomed.connect(view.setZoomFactor)
 
-        def start_folder(self):
-            """Begin in the folder of the most recent study file."""
-            recent = files.recent()
-            return str(Path(recent[0]["path"]).parent) if recent else str(Path.home())
-
         def show(self, kind, suggested, holder):
             """GUI thread: run the dialog and hand the answer back."""
             try:
                 win.raise_()
                 if kind == "open":
                     path, _ = QFileDialog.getOpenFileName(
-                        win, "Open study", self.start_folder(), kinds
+                        win, "Open study", files.start_folder(), kinds
                     )
                 else:
                     path, _ = QFileDialog.getSaveFileName(
-                        win, "Save study as", str(Path(self.start_folder()) / suggested), kinds
+                        win,
+                        "Save study as",
+                        str(Path(files.start_folder()) / suggested),
+                        kinds,
                     )
                 holder["answer"] = path or None
             finally:
@@ -168,6 +210,14 @@ def create_window(app, url, files=None):
             stack.setCurrentWidget(recovery)
             restart.setEnabled(True)
 
+    class StudioPage(QWebEnginePage):
+        """Route HTML file inputs through the same desktop folder preference."""
+
+        def chooseFiles(self, mode, old_files, accepted):
+            if files is None:
+                return super().chooseFiles(mode, old_files, accepted)
+            return _choose_files(win, files, mode, old_files, accepted)
+
     win = StudioWindow()
     win.setWindowTitle("METIR Studio")
     win.resize(1480, 930)
@@ -176,7 +226,7 @@ def create_window(app, url, files=None):
     stack = QStackedWidget(win)
     view = QWebEngineView(stack)
     profile = QWebEngineProfile(win)
-    view.setPage(QWebEnginePage(profile, view))
+    view.setPage(StudioPage(profile, view))
     # Match the page background while the first HTML frame is loading.
     view.page().setBackgroundColor(QColor("#0b1019"))
 
@@ -252,10 +302,13 @@ def create_window(app, url, files=None):
     view.page().fullScreenRequested.connect(full_screen)
 
     def download(item):
-        filename, _ = QFileDialog.getSaveFileName(
-            win, "Save export", item.downloadFileName()
-        )
+        """Use a safe basename and start exports in the last chosen folder."""
+        name = Path(item.downloadFileName()).name
+        start = str(Path(files.start_folder()) / name) if files else name
+        filename, _ = QFileDialog.getSaveFileName(win, "Save export", start)
         if filename:
+            if files:
+                files.remember_folder(Path(filename).parent)
             item.setDownloadDirectory(str(Path(filename).parent))
             item.setDownloadFileName(Path(filename).name)
             item.accept()
@@ -364,18 +417,32 @@ def main():
         action="store_true",
         help="Check runtime dependencies and numerical processing.",
     )
+    setup = parser.add_mutually_exclusive_group()
+    setup.add_argument(
+        "--databases",
+        action="store_true",
+        help="With --doctor, fetch missing reference databases (including noncommercial HMDB).",
+    )
+    setup.add_argument(
+        "--all",
+        dest="all_tools",
+        action="store_true",
+        help="With --doctor, also install supported local tools and models (several GB).",
+    )
     parser.add_argument(
         "--smoke-test",
         action="store_true",
         help="Exercise the desktop on an isolated synthetic study and exit.",
     )
     args = parser.parse_args()
+    if (args.databases or args.all_tools) and not args.doctor:
+        parser.error("Use --databases or --all with --doctor.")
     if args.smoke_test and (args.browser or args.serve or args.doctor or args.archive):
         parser.error("Use --smoke-test on its own.")
     if args.doctor:
         from .doctor import check
 
-        raise SystemExit(check())
+        raise SystemExit(check(databases=args.databases, all_tools=args.all_tools))
     if args.host != "127.0.0.1" and not args.serve:
         parser.error("Use --serve for a private hosted preview.")
     # Keep --doctor and --help available even if a scientific dependency is missing.

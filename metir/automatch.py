@@ -234,7 +234,58 @@ def _agreement(feature, record, form):
     )
 
 
-def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
+def _mass_windows(active, mode, forms):
+    """Skip empty SQL ranges and share the same records across overlapping windows.
+
+    The compact sorted mass list and row cache belong to this read transaction.
+    Endpoints are actual stored doubles, so closed ppm intervals and ordering
+    are identical to the direct SQL lookup even on a boundary.
+    """
+    lookups = {}
+
+    def register(key, db, sql, params, fetch, *args):
+        masses = [row[0] for row in db.execute(sql, params)]
+        # Ignore nulls in third-party imports just as SQL BETWEEN does.
+        masses = [m for m in masses if m is not None]
+
+        @lru_cache(maxsize=256)
+        def load(i, j):
+            return fetch(db, masses[i], masses[j - 1], *args)
+
+        def window(lo, hi):
+            i = bisect_left(masses, lo)
+            j = bisect_right(masses, hi, i)
+            return load(i, j) if j > i else ()
+
+        lookups[key] = window
+
+    for kind, table, fetch in (
+        ("hmdb", "metabolites", hmdb.matches),
+        ("lipidmaps", "lipids", lipidmaps.matches),
+    ):
+        if kind in active:
+            register(
+                kind,
+                active[kind][0],
+                f"SELECT DISTINCT mass FROM {table} ORDER BY mass",
+                (),
+                fetch,
+            )
+    if "gnps" in active:
+        for form in forms:
+            register(
+                ("gnps", form),
+                active["gnps"][0],
+                "SELECT DISTINCT mass FROM spectra WHERE mode=? AND adduct=? ORDER BY mass",
+                (mode, form),
+                gnps.matches,
+                mode,
+                form,
+            )
+    return lookups
+
+
+def _records(feature, forms, ppm, library, index, dbs, opts, models=None, windows=None):
     """Merge a structure per ion form, retaining every database attribution."""
     mz = feature["mz"]
     extra = library.suggest(feature)
@@ -250,15 +301,27 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
         if opts["chebi"]:
             window.extend(records[bisect_left(masses, lo) : bisect_right(masses, hi)])
         if "hmdb" in dbs:
-            window.extend(hmdb.matches(dbs["hmdb"][0], lo, hi))
+            window.extend(
+                windows["hmdb"](lo, hi)
+                if windows
+                else hmdb.matches(dbs["hmdb"][0], lo, hi)
+            )
         if "lipidmaps" in dbs:
-            window.extend(lipidmaps.matches(dbs["lipidmaps"][0], lo, hi))
+            window.extend(
+                windows["lipidmaps"](lo, hi)
+                if windows
+                else lipidmaps.matches(dbs["lipidmaps"][0], lo, hi)
+            )
         if "metlin" in dbs:
             window.extend(
                 metlin.matches(dbs["metlin"][0], lo, hi, feature["mode"], form)
             )
         if "gnps" in dbs:
-            window.extend(gnps.matches(dbs["gnps"][0], lo, hi, feature["mode"], form))
+            window.extend(
+                windows["gnps", form](lo, hi)
+                if windows
+                else gnps.matches(dbs["gnps"][0], lo, hi, feature["mode"], form)
+            )
         window.extend(x for x in extra if lo <= x["mass"] <= hi)
         window.extend(
             x for (_, f), x in predicted.items() if f == form and lo <= x["mass"] <= hi
@@ -267,7 +330,9 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
         for rec in window:
             key = rec["key"]
             source = rec.get("source", "ChEBI")
-            row = merged.setdefault(key, dict(rec, source=source, sources={}))
+            row = merged.get(key)
+            if row is None:
+                row = merged[key] = dict(rec, source=source, sources={})
             row["sources"].setdefault(source, rec["id"])
             if source in ("LIPID MAPS", "METLIN") and rec.get("name"):
                 row["aliases"] = list(
@@ -383,7 +448,7 @@ def _score(
             weight = opts["rodentWeight"]
         elif name in ("ms2query", "mist"):
             weight = opts[name + "Weight"]
-        section = dict(observations.get(name, {}))
+        section = observations.get(name)
         if name in OPTIONAL and not opts[name]:
             section = dict(status="disabled", detail="Off in Settings.")
         points = (
@@ -564,7 +629,7 @@ def _decide(feature, ranked, opts):
             if evidence[field]["points"] > 0:
                 basis.append(title)
         row["annotationBasis"] = " + ".join(basis) or "Precursor candidate"
-        corroborated = any(
+        corroborated = row["score"] >= 45 and any(
             evidence[k]["status"] == "support"
             for k in (
                 "ms2",
@@ -576,7 +641,9 @@ def _decide(feature, ranked, opts):
                 "adduct",
             )
         )
-        conflict = any(check["status"] == "conflict" for check in evidence.values())
+        conflict = corroborated and any(
+            check["status"] == "conflict" for check in evidence.values()
+        )
         row["confidence"] = (
             "Good"
             if row["eligible"]
@@ -671,6 +738,10 @@ def match(project, mode, settings, progress=None, catalog=None):
         bool(catalog and opts.get("runModels", True) is True),
         warnings,
     )
+    if getattr(catalog, "root", None) is not None:
+        from .model_cache import ModelCache
+
+        models.cache = ModelCache(catalog.root.parent / "cache")
 
     def stage(lo, hi):
         """Allocate each local search a monotonic segment of the job bar."""
@@ -708,13 +779,24 @@ def match(project, mode, settings, progress=None, catalog=None):
         library.attach_indexes(active)
         if "gnps" in active:
             library.add_gnps(active["gnps"][0])
+            if len(selected) >= 500:
+                library.index_gnps_keys()
+        windows = _mass_windows(active, mode, forms) if len(selected) >= 500 else None
 
         def records(f):
             mz = f.get("mz")
             if type(mz) not in (float, int) or not math.isfinite(mz) or mz <= 0:
                 return ()
             return _records(
-                f, forms, ions.ppm, library, (data, masses), active, opts, models
+                f,
+                forms,
+                ions.ppm,
+                library,
+                (data, masses),
+                active,
+                opts,
+                models,
+                windows,
             )
 
         tiered = opts["workflow"] == "tiers"

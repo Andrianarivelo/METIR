@@ -104,6 +104,18 @@ def check(page, shots=None):
     page.click("#du-run")
     page.wait_for_selector("#du-report")
     assert "SIMULATION" not in download("#du-report")
+    # Restored studies retain numerical results and settings, never executable reports.
+    original = download("#du-csv")
+    assert page.evaluate("p.dual && !p.dual.report && p.dualSettings.ppm === 5")
+    page.evaluate("""async () => {
+      const copy=JSON.parse(JSON.stringify(p));
+      copy.dual.report = "<script>forgedStoredReport()</script>";
+      await resetStudy(copy,null,"dual");
+    }""")
+    assert download("#du-csv") == original
+    assert "forgedStoredReport" not in download("#du-report")
+    page.evaluate("journal('Review change')")
+    assert page.evaluate("!p.dual && p.dualSettings.ppm===5")
     assert not errors, errors
 
 

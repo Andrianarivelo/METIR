@@ -174,6 +174,19 @@ def check(page, shots):
     files = inspect_figure(download("#fl-ZIP"))
     assert [len(r) for r in files] == [32, 158]
     click("#fl-close")
+    # Restore a saved board and verify the figure is still editable and vector.
+    page.evaluate("""async () => {
+        const copy = JSON.parse(JSON.stringify(p));
+        copy.figureBoard[0].geometry[2].push(["script", [], ["invalid"]]);
+        await resetStudy(copy,null,"explore");
+        figuresLab.board();
+    }""")
+    assert page.input_value("#fl-columns") == "1"
+    assert page.input_value("#fl-width") == "150"
+    assert page.locator("#fl-preview script").count() == 0
+    assert "Mass / charge" in page.text_content("#fl-preview")
+    assert inspect_figure(download("#fl-ZIP")) == files
+    click("#fl-close")
     page.fill("#query", "1042")
     filtered = list(
         csv.DictReader(
@@ -376,6 +389,10 @@ def check(page, shots):
     go("search")
     click("#ref-run")
     page.wait_for_selector("#ref-pin")
+    scan_rows = download("#ref-csv")
+    page.evaluate("() => resetStudy(JSON.parse(JSON.stringify(p)),null,'search')")
+    page.wait_for_selector("#ref-pin")
+    assert download("#ref-csv") == scan_rows
     capture(
         "insights",
         "Run a local scan to compare candidates with the current structure.",

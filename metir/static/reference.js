@@ -1,7 +1,7 @@
 "use strict";
 // Search stays local unless the user explicitly follows a link or requests
-// the existing PubChem / KEGG lookup. Scan results are session views. Only
-// a deliberately pinned hypothesis is written to the project.
+// the existing PubChem / KEGG lookup. Keep the last measured scan per polarity
+// as a snapshot. A text lookup never changes saved assignments or scan results.
 const references = (() => {
   const adducts = {
     POS: ["[M+H]+", "[M+Na]+", "[M+NH4]+", "[M+K]+"],
@@ -16,7 +16,8 @@ const references = (() => {
     text,
     corroborated,
     tolerance,
-    forms;
+    forms,
+    manualMass;
   const pageSize = 80;
   function reset() {
     scan = hits = active = null;
@@ -27,9 +28,21 @@ const references = (() => {
     tolerance = 5;
     forms = adducts[mode].slice(0, 1);
     focused = "";
+    manualMass = "";
+    const saved = p.referenceScans?.[mode];
+    if (saved?.settings && Array.isArray(saved.scan?.rows) && saved.scan.refs) {
+      scan = saved.scan;
+      const options = saved.settings;
+      scope = options.scope;
+      focused = options.focused;
+      tolerance = options.ppm;
+      forms = options.adducts;
+      manualMass = options.manualMass ?? "";
+    }
   }
   function focus(feature) {
     reset();
+    scan = null;
     if (feature?.mode === mode && feature.mz > 0) {
       focused = feature.key;
       scope = "Current ion";
@@ -48,8 +61,8 @@ const references = (() => {
     const controls = `<div class="ref-controls pad">
       <div class="row wrap">
       <label>Scan scope${sel("ref-scope", scopes, scope)}</label>
-      <label id="ref-manual-label" ${scope === "Enter m/z" ? "" : "hidden"}>Measured m/z<input id="ref-mass" type="number" step="any" min="0" placeholder="205.09715"></label>
-      <label>Tolerance (ppm)<input id="ref-ppm" type="number" min=".1" max="50" step=".1" value="${tolerance}"></label>
+      <label id="ref-manual-label" ${scope === "Enter m/z" ? "" : "hidden"}>Measured m/z<input id="ref-mass" type="number" step="any" min="0" value="${esc(manualMass)}" placeholder="205.09715"></label>
+      <label>Tolerance (ppm)<input id="ref-ppm" type="number" min=".1" max="50" step=".1" value="${esc(tolerance)}"></label>
       <div class="row wrap">${adducts[mode].map((a) => `<label class="ref-form"><input type="checkbox" name="ref-form" value="${a}" ${forms.includes(a) ? "checked" : ""}>${a}</label>`).join("")}</div>
       <b class="space"></b><button class="accent" id="ref-run">${icon("search")} Scan offline</button>
       </div>
@@ -114,6 +127,7 @@ const references = (() => {
       throw Error("Choose an adduct and 0.1–50 ppm.");
     if (!list.length || !list[0].mz)
       throw Error("Choose measured ions or enter an m/z.");
+    const study = p;
     const result = await background(
       "scan",
       {
@@ -123,7 +137,20 @@ const references = (() => {
       },
       "Searching local ChEBI",
     );
+    if (p !== study) return;
     scan = result;
+    manualMass = scope === "Enter m/z" ? list[0].mz : "";
+    (p.referenceScans ??= {})[mode] = {
+      scan,
+      settings: {
+        scope,
+        focused: scope === "Current ion" ? list[0].key : "",
+        manualMass,
+        ppm: tolerance,
+        adducts: forms,
+      },
+    };
+    if (!p.demo) journal("Saved offline ChEBI scan", { preserveDual: true });
     hits = null;
     text = "";
     corroborated = false;
@@ -159,10 +186,10 @@ const references = (() => {
     const target = $("#ref-results");
     if (!scan && !hits) return;
     const heading = scan
-      ? `${scan.matched} of ${scan.scanned} ions matched · ${scan.rows.length.toLocaleString()} pairs`
+      ? `${esc(scan.matched)} of ${esc(scan.scanned)} ions matched · ${scan.rows.length.toLocaleString()} pairs`
       : `${hits.total.toLocaleString()} references · ${esc(lastSearch)}`;
     const settings = scan
-      ? `±${scan.ppm} ppm · ${esc(scan.adducts.join(" / "))} · Agreement uses the current candidate key or formula. Isomers can have the same mass.`
+      ? `±${esc(scan.ppm)} ppm · ${esc(scan.adducts.join(" / "))} · Snapshot of candidate keys and formulas at scan time. Scan again after changes. Isomers can have the same mass.`
       : hits.total > 100
         ? "Showing the first 100 records. Narrow your search for more specific results."
         : "Reference records, independent of the study.";
@@ -215,7 +242,7 @@ const references = (() => {
               r.adduct,
               r.theory,
               r.ppm,
-              r.count,
+              esc(r.count),
               r.basis,
               f.id,
               f.name,
@@ -290,7 +317,7 @@ const references = (() => {
   async function detail(r) {
     active = r;
     const f = scan ? scan.refs[r.ref] : r,
-      ion = scan && p.features[r.key];
+      ion = scan && p.features[r.key]?.mz === r.mz && p.features[r.key];
     const pinned =
       ion?.reference?.id === f.id && ion?.reference?.adduct === r.adduct;
     const website = (title, base, value) =>

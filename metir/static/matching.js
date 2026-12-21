@@ -1827,8 +1827,8 @@ const matching = (() => {
           hmdb_ms:
             "No experimental spectra · use the separate HMDB MS² XML archive",
           metlin: "No licensed export installed · local import only",
-          lipidmaps: "LMSD structures · 22 MB download",
-          msdial: `In silico spectra · ${mode === "POS" ? 277 : 418} MB download`,
+          lipidmaps: "LMSD structures · 4 MB index",
+          msdial: `In silico spectra · ${mode === "POS" ? 25 : 40} MB index`,
         }[kind] || "No reference library installed"
       );
     return `${source.filename} · ${number(source.count)} ${["gnps", "hmdb_ms", "msdial"].includes(kind) ? "spectra" : "records"} · ${number(source.skipped)} skipped`;

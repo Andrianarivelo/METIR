@@ -72,6 +72,14 @@ def perform(data, progress):
         from .automatch import predict
 
         return predict(project, mode, options, progress)
+    if task == "doctor-setup":
+        from .doctor import setup
+
+        if not data.get("_catalog"):
+            raise ValueError("Run Doctor in the local desktop app.")
+        return setup(
+            data["_catalog"], options, lambda pct, msg: progress(2 + pct * 0.98, msg)
+        )
     if task == "index-library":
         if not data.get("_catalog"):
             raise ValueError("Reference libraries are managed on the desktop.")
