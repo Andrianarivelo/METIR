@@ -78,7 +78,7 @@ def order(value):
     raise ValueError(f"Invalid injection order '{value}'. Use positive whole numbers.")
 
 
-def initialize(names, existing=None):
+def initialize(names, existing=None, previous=None):
     """Keep immutable area keys, even when two stems would otherwise collide."""
     existing = existing or {}
     _unique(names, "area column")
@@ -103,6 +103,15 @@ def initialize(names, existing=None):
     if existing.keys() - samples.keys():
         raise ValueError("Existing sample keys do not match these area columns.")
     sheet = dict(imports=[], factors=[], columns=list(CORE))
+    if previous:
+        # Re-alignment of the same study (sample manager): keep the import
+        # history, the column order and the factors that still have values.
+        kept = {k for s in samples.values() for k in s}
+        sheet.update(
+            imports=list(previous.get("imports") or []),
+            columns=list(previous.get("columns") or CORE),
+            factors=[f for f in previous.get("factors") or [] if f in kept],
+        )
     return finalize(samples, sheet)
 
 
@@ -352,7 +361,7 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
 def prepare(data):
     """Preview is isolated from commit. The user can change keys or decline a join."""
     if data["action"] == "initialize":
-        return initialize(data["names"], data.get("samples"))
+        return initialize(data["names"], data.get("samples"), data.get("sheet"))
     if data["action"] == "suggest":
         return suggest(data["samples"], data["table"])
     if data["action"] == "read":

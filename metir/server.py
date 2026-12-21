@@ -103,8 +103,13 @@ class Handler(BaseHTTPRequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'",
         )
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            # The user can leave a preview or restart the display while a
+            # response is in flight. Never retry a completed project write.
+            self.close_connection = True
 
     def do_GET(self):
         path = urlsplit(self.path).path

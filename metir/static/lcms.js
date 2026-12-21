@@ -987,7 +987,7 @@ async function samplesDialog() {
       action("samples-remove", icon("close", 15) + "Remove selected", "ghost", "Mark the ticked injections for removal") +
       action("samples-keep", icon("undo", 15) + "Keep selected", "ghost", "Cancel the removal of the ticked injections") +
       action("samples-add", icon("plus", 15) + "Add injections", "ghost", "Add files or replace listed injections with files of the same name") +
-      '<input id="sample-files" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz" hidden>' +
+      '<input id="sample-files" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.mzXML,.mzxml,.mzData,.mzdata,.cdf,.nc,.csv,.tsv,.gz" hidden>' +
       "</div>" +
       '<div id="sample-list" class="sample-list"></div>' +
       '<p class="small" id="sample-note"></p>' +
@@ -1033,8 +1033,13 @@ function sampleNames() {
 // Queue chosen files. A later file with the same name supersedes an earlier.
 function sampleQueue(files) {
   for (const f of files) {
-    if (!f.size || !/\.(?:raw|mzml(?:\.gz)?)$/i.test(f.name))
-      throw Error("Use nonempty Thermo .raw, .mzML or .mzML.gz files.");
+    if (
+      !f.size ||
+      !/\.(?:raw|(?:mzml|mzxml|mzdata|cdf|nc|csv|tsv)(?:\.gz)?)$/i.test(f.name)
+    )
+      throw Error(
+        "Choose RAW, mzML, mzXML, mzData, ANDI-MS or centroid CSV/TSV.",
+      );
     if (f.size > 8 * 1024 ** 3)
       throw Error("Each injection must be at most 8 GiB.");
     sampleAdd = sampleAdd.filter((x) => x.name !== f.name).concat(f);
@@ -1206,7 +1211,7 @@ async function samplesClear() {
         rawInfo().runs.length +
         " injections of " +
         mode +
-        "? Its aligned features, metadata and results are cleared. The other polarity is unchanged. You can restore the previous revision from the history.",
+        "? Its aligned features, metadata, figures and results are cleared. The other polarity is unchanged. Save the study first if you may need the current alignment.",
     )
   )
     return;
@@ -1234,7 +1239,7 @@ async function samplesApply() {
         total +
         " injections of " +
         mode +
-        "? Feature IDs are renumbered. Review notes, processing, PCA and statistics of this polarity are cleared. You can restore the previous revision from the history.",
+        "? Feature IDs are renumbered. Review notes, figures, processing, PCA and statistics of this polarity are cleared. Sample metadata of kept injections is preserved. Save the study first if you may need the current alignment.",
     )
   )
     return;
@@ -1310,8 +1315,19 @@ async function samplesApply() {
       files: [...base.files, ...result.files],
     };
     if (info.simulated) p.raw[pol].simulated = true;
+    // A pure removal uploads nothing; keep the original parallel setting.
+    if (!p.raw[pol].workers) p.raw[pol].workers = info.workers;
     try {
-      await initializeSheet(pol);
+      // Same study, fewer or other injections: keep the metadata of kept
+      // injections together with the sheet's factors and import history.
+      const sheet = await api("sheet", {
+        action: "initialize",
+        names: Object.keys(Object.values(result.features)[0].areas),
+        samples: p.samples[pol],
+        sheet: original.sheets?.[pol] || null,
+      });
+      p.samples[pol] = sheet.samples;
+      (p.sheets ??= {})[pol] = sheet.sheet;
     } catch (error) {
       p = original;
       throw error;

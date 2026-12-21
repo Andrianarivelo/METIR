@@ -21,15 +21,13 @@ class Batches:
         # A browser may poll while the HTTP worker is still serializing a
         # completed study. Remember only recent tokens, never the study data.
         self._finished = deque(maxlen=32)
-        # Processed injections of recent alignments, kept in memory only for
-        # this app session. They let the sample manager remove or replace
-        # injections and re-align exactly, without reading the files again.
+        # Processed injections of the latest alignment per polarity, kept in
+        # memory only for this app session (as much as the batch itself needed).
+        # They let the sample manager remove or replace injections and
+        # re-align exactly, without reading the files again. Older batches of
+        # the same polarity are dropped.
         self._kept = {}
         self._lock = threading.Lock()
-
-    # Aligned batches held in memory at most, oldest dropped first. Re-aligned
-    # batches share the same run objects, so this does not multiply memory.
-    KEEP = 4
 
     def begin(self, data):
         """Check the whole selection before any multi-GB binary uploads."""
@@ -244,13 +242,13 @@ class Batches:
                 if key not in self._active:
                     raise ValueError("LC-MS batch cancelled.")
                 self._finished.append(key)
+                for old in [b for b, k in self._kept.items() if k["mode"] == job["mode"]]:
+                    del self._kept[old]
                 self._kept[batch] = dict(
                     mode=job["mode"],
                     settings=job["settings"],
                     runs={r["summary"]["name"]: r for r in runs},
                 )
-                while len(self._kept) > self.KEEP:
-                    self._kept.pop(next(iter(self._kept)))
             return result
         finally:
             self.abort(key)

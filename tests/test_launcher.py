@@ -16,6 +16,26 @@ run_metir = module_from_spec(spec)
 spec.loader.exec_module(run_metir)
 
 
+@pytest.mark.parametrize("stage", ["headers", "body"])
+def test_closed_display_abandons_only_the_outgoing_response(stage):
+    """A closed view cannot receive a pending preview or acknowledgement."""
+    from unittest.mock import Mock
+
+    from metir.server import Handler
+
+    client = Mock()
+    send = client.end_headers if stage == "headers" else client.wfile.write
+    send.side_effect = ConnectionAbortedError("view closed")
+    Handler.send(client, b"{}", "application/json")
+    assert client.close_connection is True
+    send.assert_called_once()
+    if stage == "headers":
+        client.wfile.write.assert_not_called()
+    send.side_effect = OSError("unexpected error")
+    with pytest.raises(OSError, match="unexpected"):
+        Handler.send(client, b"{}", "application/json")
+
+
 def test_desktop_compositing_preserves_other_webengine_settings(monkeypatch):
     """Avoid GPU composition on Windows without turning off canvas acceleration."""
     from metir.__main__ import DEFAULT_COMPOSITING, configure_compositing
