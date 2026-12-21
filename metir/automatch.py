@@ -14,7 +14,7 @@ import math
 import numpy as np
 from rdkit import Chem
 
-from . import gnps, hmdb, match_screen, reference, rodent
+from . import bundled, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
 from .match_library import MatchLibrary, _identity
 
@@ -389,8 +389,6 @@ def match(project, mode, settings, progress=None, catalog=None):
     if progress:
         progress(start, "Preparing structure, ion and spectrum indexes")
     ions = IonEvidence(project, mode, opts)
-    library = MatchLibrary(project, mode, opts)
-    forms = {k: v for k, v in ions.forms.items() if k in library.selected}
     targets = (
         set(screen["keys"])
         if screen
@@ -410,8 +408,24 @@ def match(project, mode, settings, progress=None, catalog=None):
 
         warnings = catalog.ensure(opts, loading)
         start = 78
-    data, masses, _, release = reference._index()
+    # Resolve supplied ChEBI standards only after repairing any missing files.
+    library = MatchLibrary(project, mode, opts)
+    forms = {k: v for k, v in ions.forms.items() if k in library.selected}
+    data, masses, _, release = (
+        reference._index() if opts["chebi"] else ([], [], [], None)
+    )
+    use_rodents = opts["rodents"] and bundled.available("rodent.json.gz")
+    if not opts.get("autoDownload") or not catalog:
+        if opts["chebi"] and not data:
+            warnings.append(
+                "ChEBI data is missing. Enable automatic downloads in Settings to restore it."
+            )
+        if opts["rodents"] and not use_rodents:
+            warnings.append(
+                "Rodent data is missing. Enable automatic downloads in Settings to restore it."
+            )
     rows, refs, unmatched = [], {}, []
+    hmdb_matched = 0
     with catalog.open(opts) if catalog else nullcontext({}) as active:
         if "gnps" in active:
             library.add_gnps(active["gnps"][0])
@@ -439,7 +453,7 @@ def match(project, mode, settings, progress=None, catalog=None):
                             "Over 120,000 structure and ion pairs. Narrow scope, adducts or ppm. No pins changed."
                         )
                     key = rec["key"]
-                    if opts["rodents"]:
+                    if use_rodents:
                         found = rodent.lookup(key)
                         if found:
                             rec["rodent"] = found
@@ -494,6 +508,9 @@ def match(project, mode, settings, progress=None, catalog=None):
                         reusable[token] = candidate
                     ranked.append(candidate)
             if ranked:
+                # Count a feature once, irrespective of how many adducts or
+                # isomers matched. A ChEBI cross-reference alone is excluded.
+                hmdb_matched += any("HMDB" in row["sources"] for row in ranked)
                 ranked.sort(
                     key=lambda r: (-r["score"], abs(r["ppm"]), r["ref"], r["adduct"])
                 )
@@ -512,9 +529,9 @@ def match(project, mode, settings, progress=None, catalog=None):
             else:
                 unmatched.append(feature["key"])
         sources = {k: info for k, (_, info) in active.items()}
-    if opts["chebi"]:
+    if opts["chebi"] and data:
         sources["chebi"] = dict(release=release, count=len(data))
-    if opts["rodents"]:
+    if use_rodents:
         sources["rodents"] = dict(
             studies=["MTBLS13869", "MTBLS12949", "ST001154"], structures=899
         )
@@ -546,6 +563,7 @@ def match(project, mode, settings, progress=None, catalog=None):
         warnings=warnings,
         library=summary,
         matched=len(selected) - len(unmatched),
+        hmdbMatched=hmdb_matched,
         scanned=len(selected),
         unmatched=unmatched,
         refs=refs,

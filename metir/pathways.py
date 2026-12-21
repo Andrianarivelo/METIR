@@ -8,21 +8,30 @@ counts compounds/features. Neither statistic estimates pathway flux.
 import re
 from collections import defaultdict
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 from scipy import stats
 
+from . import bundled
 from .io import analysis_inputs
 from .stats import _bh
 
 
-@lru_cache(maxsize=1)
 def _crosswalk():
-    from .reference import _index
+    """Leave missing mappings uncached so the next successful repair takes effect."""
+    try:
+        return _read_crosswalk()
+    except OSError:
+        return {}
+
+
+@lru_cache(maxsize=1)
+def _read_crosswalk():
+    """Keep only unambiguous links within the verified ChEBI release."""
+    from .reference import _read_index
 
     keys = defaultdict(set)
-    for row in _index()[0]:
+    for row in _read_index()[0]:
         if row["key"] and re.fullmatch("C[0-9]{5}", row["kegg"]):
             keys[row["key"]].add(row["kegg"])
     # Full InChIKey only. Neither an exact mass nor a shared connectivity
@@ -93,13 +102,14 @@ def _identity(f, allow_pins):
 
 def _catalog(kind, text):
     if kind == "panels":
-        lines = (
-            Path(__file__)
-            .with_name("data")
-            .joinpath("panels.tsv")
-            .read_text(encoding="utf-8")
-            .splitlines()
-        )
+        try:
+            lines = (
+                bundled.resolve("panels.tsv").read_text(encoding="utf-8").splitlines()
+            )
+        except OSError as error:
+            raise ValueError(
+                "Pathway panels unavailable. Run Auto-match with ChEBI and downloads enabled to restore them."
+            ) from error
         return [
             (name, number, codes.split(), note)
             for name, number, codes, note in (line.split("\t") for line in lines)
@@ -323,6 +333,10 @@ def run(project, mode, opts, progress=lambda *_: None):
     complete = np.isfinite(raw).all(axis=1)
     valid = complete & (np.ptp(np.log2(1 + raw), axis=1) > 1e-10)
     compound = kind in ("panels", "gmt")
+    if compound and not _crosswalk():
+        raise ValueError(
+            "ChEBI mappings unavailable. Run Auto-match with ChEBI and downloads enabled or choose Feature GMT."
+        )
     progress(
         16, "Matching structure keys" if compound else "Reading feature membership"
     )

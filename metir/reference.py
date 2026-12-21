@@ -6,7 +6,8 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 from functools import lru_cache
-from pathlib import Path
+
+from . import bundled
 
 # Net mass changes for singly charged ions. The reference mass is neutral.
 ADDUCTS = {
@@ -25,12 +26,18 @@ ADDUCTS = {
 }
 
 
-@lru_cache(maxsize=1)
 def _index():
+    """Keep other candidate sources usable if ChEBI has yet to be restored."""
+    try:
+        return _read_index()
+    except OSError:
+        return [], [], [], "Unavailable"
+
+
+@lru_cache(maxsize=1)
+def _read_index():
     """Only decode once. The sorted mass axis makes batch lookup logarithmic."""
-    with gzip.open(
-        Path(__file__).parent / "data/chebi.json.gz", "rt", encoding="utf-8"
-    ) as file:
+    with gzip.open(bundled.resolve("chebi.json.gz"), "rt", encoding="utf-8") as file:
         data = json.load(file)
     records = data["records"]
     terms = [

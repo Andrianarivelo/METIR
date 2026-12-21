@@ -93,6 +93,7 @@ def check(page):
     act("match-asca")
     page.wait_for_selector(".am-q")
     assert "1 of 2 features" in page.inner_text("#help-reading")
+    assert "1 had a direct HMDB hit" in page.inner_text("#help-reading")
     assert page.evaluate(
         "p.matching.POS.scanned===1 && p.matching.POS.rows[0].eligible"
     )
@@ -105,9 +106,17 @@ def check(page):
     assert page.locator(".driver").count() == 1
     assert "caffeine" in page.locator(".driver").inner_text().lower()
     act("go-search")
-    page.wait_for_function("document.querySelector('#am-draw')?.naturalWidth>0")
+    page.wait_for_selector("#am-draw:visible")
     assert "Blood" in page.inner_text("#am-detail")
     assert "GNPS" in page.inner_text("#am-detail")
+    assert "HMDB · 1 feature" in page.inner_text("#am-human")
+    page.click("#am-human")
+    assert page.input_value("#am-filter") == "HMDB candidates"
+    assert "HMDB rank 1 of" in page.inner_text("#am-list")
+    assert "HMDB0001847" in page.inner_text("#am-detail")
+    assert "HMDB contributed 10 points" in page.inner_text("#help-reading")
+    page.click("#am-human")
+    assert page.input_value("#am-filter") == "All ions"
     assert "auto-pinned" in page.inner_text("#help-reading")
     # Review a score using the recorded settings even after the next run's
     # thresholds change. Asking for an explanation cannot pin or edit a row.

@@ -184,7 +184,9 @@ The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [
 
 Run **Search → Auto-match** or **ASCA+ → Match significant**. Review ranked structures and evidence, adjust thresholds and pin a hypothesis. Confirmed review choices follow the feature across live plots and exports. A question mark flags an unconfirmed lead. [Read the scoring and installation guide](docs/AUTO_MATCH.md).
 
-On the first real desktop run, enabled missing GNPS and HMDB libraries download and index locally. Disable automatic downloads in **Settings** to work offline. [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission. Bundled [rat and mouse study annotations](metir/data/RODENT_NOTICE.txt) provide species and specimen context.
+The first real desktop run downloads missing enabled HMDB and GNPS indexes (about 39 MB combined). METIR checks their integrity, caches them locally and falls back to original reference files if needed. Disable automatic downloads in **Settings** to work offline.
+
+**HMDB searches human candidates for every species**, including rat and mouse. The HMDB button in Search shows features with a direct hit. Adjust the human bonus independently of [rodent evidence](metir/data/RODENT_NOTICE.txt). [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission.
 
 ## Run a study
 

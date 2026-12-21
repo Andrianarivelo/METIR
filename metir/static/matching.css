@@ -45,6 +45,7 @@
   padding: 5px 9px;
   font-size: 12px;
 }
+#am-human[aria-pressed="true"],
 .am-driver-filters [aria-pressed="true"] {
   color: var(--mint);
   background: #17383b;

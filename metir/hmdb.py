@@ -24,6 +24,8 @@ from defusedxml.common import DefusedXmlException
 from rdkit import Chem, rdBase
 from rdkit.Chem import rdMolDescriptors
 
+from . import bundled
+
 
 VERSION = 2
 CHUNK = 256 * 1024
@@ -76,7 +78,7 @@ FIELDS = {
 @lru_cache(maxsize=1)
 def _crossrefs():
     """Load accession links curated by ChEBI, separately from any local HMDB file."""
-    path = Path(__file__).parent / "data/chebi_hmdb.json.gz"
+    path = bundled.resolve("chebi_hmdb.json.gz")
     with gzip.open(path, "rt", encoding="utf-8") as file:
         return json.load(file)["crossrefs"]
 
@@ -84,7 +86,10 @@ def _crossrefs():
 def crossrefs(chebi_id_as_string):
     """List explicit ChEBI links. These alone carry no identification evidence."""
     term = str(chebi_id_as_string).strip().upper().removeprefix("CHEBI:")
-    return list(_crossrefs().get(term, ()))
+    try:
+        return list(_crossrefs().get(term, ()))
+    except OSError:
+        return []
 
 
 def _column(name):

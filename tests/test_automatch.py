@@ -123,6 +123,35 @@ def test_human_evidence_weight_in_a_rat_study(tmp_path):
     assert only["refs"][CAFFEINE]["source"] == "HMDB" and only["matched"] == 1
 
 
+@pytest.mark.parametrize("species", ["Rat", "Mouse"])
+def test_hmdb_only_candidate_in_rodent_plasma(tmp_path, monkeypatch, species):
+    """Mass lookup and human credit are independent of any rodent record."""
+    catalog = catalogs.Catalog(tmp_path)
+    catalog.install(
+        dict(
+            source="hmdb",
+            filename="test.xml",
+            **catalog.upload(BytesIO(HMDB), len(HMDB)),
+        )
+    )
+    # Keep both switches enabled while simulating empty alternative sources.
+    monkeypatch.setattr(automatch.rodent, "lookup", lambda key: [])
+    monkeypatch.setattr(reference, "_index", lambda: ([], [], {}, "test"))
+    project = study()
+    settings = dict(species=species, matrix="plasma", rodents=True)
+    result = scan(project, catalog, **settings)
+    (hit,) = result["rows"]
+    assert result["hmdbMatched"] == 1
+    assert hit["ref"] == CAFFEINE and hit["sources"] == {"HMDB": "HMDB0001847"}
+    assert hit["evidence"]["rodent"]["status"] == "missing"
+    assert hit["evidence"]["human"]["points"] == 4
+    assert not hit["eligible"]
+    # Zero bonus preserves mass retrieval. Turning HMDB off removes its hits.
+    unweighted = leader(scan(project, catalog, hmdbWeight=0, **settings))
+    assert unweighted["score"] == pytest.approx(hit["score"] - 4)
+    assert scan(project, catalog, hmdb=False, **settings)["rows"] == []
+
+
 def test_asca_restricts_search_without_losing_partners_or_leaking_polarities():
     data = study()
     other = io.feature(data, "POS", "B")
@@ -215,7 +244,7 @@ def test_bad_options_cannot_disable_decision_safeguards(settings):
 
 
 def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_path):
-    """Emulate a private Drive file followed by the public publisher stream."""
+    """Emulate two private Drive indexes/archives followed by the public publisher."""
     catalog = catalogs.Catalog(tmp_path)
     monkeypatch.setattr(catalogs, "HMDB_SIZE", len(HMDB))
     monkeypatch.setattr(catalogs, "HMDB_SHA256", sha256(HMDB).hexdigest())
@@ -223,7 +252,7 @@ def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_
 
     def download(req, timeout):
         calls.append(req.full_url)
-        if len(calls) == 1:
+        if req.full_url != catalogs.HMDB_URLS[-1]:
             body = BytesIO(b"<html>sign in</html>")
             body.headers = {"Content-Type": "text/html"}
         else:
@@ -235,7 +264,7 @@ def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_
     for _ in range(2):
         result = scan(study(), catalog, autoDownload=True, gnps=False)
         assert not result["warnings"] and "hmdb" in result["sources"]
-    assert calls == list(catalogs.HMDB_URLS)
+    assert calls == [catalogs.INDEXES["hmdb"].url, *catalogs.HMDB_URLS]
     old = catalog.status()
     monkeypatch.setattr(catalogs, "HMDB_SHA256", "0" * 64)
     with pytest.raises(ValueError, match="verify"):

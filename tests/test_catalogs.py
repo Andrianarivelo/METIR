@@ -1,6 +1,9 @@
 """Exercise the desktop reference catalog with offline, synthetic libraries."""
 
+from dataclasses import replace
+import gzip
 from hashlib import sha256
+from http.client import IncompleteRead
 from io import BytesIO
 import sqlite3
 from unittest.mock import Mock
@@ -170,4 +173,151 @@ def test_short_download_keeps_existing_library(catalog, monkeypatch):
     with pytest.raises(ValueError, match="Incomplete"):
         catalog.install(dict(source="gnps", download=True))
     assert response.closed and catalog.status() == {"gnps": original}
+    assert not list(catalog.root.glob("incoming-*"))
+
+
+def _response(payload, headers=None):
+    """Make an anonymous HTTP stream, including cases with no announced size."""
+    data = BytesIO(payload)
+    data.headers = headers or {}
+    return data
+
+
+def _snapshot(catalog, monkeypatch, kind):
+    """Generate a tiny index using the real pipeline and pin its test digests."""
+    source = TABLE if kind == "hmdb" else MGF
+    builder = catalogs.Catalog(catalog.root.parent / "builder")
+    meta = builder.install(_upload(builder, source, kind))
+    data = (builder.root / f"{kind}.sqlite3").read_bytes()
+    payload = gzip.compress(data, mtime=0)
+    spec = catalogs.INDEXES[kind]
+    monkeypatch.setattr(catalogs, kind.upper() + "_SHA256", meta["sha256"])
+    monkeypatch.setitem(
+        catalogs.INDEXES,
+        kind,
+        replace(
+            spec,
+            size=len(payload),
+            digest=sha256(payload).hexdigest(),
+            unpacked_size=len(data),
+            unpacked_digest=sha256(data).hexdigest(),
+        ),
+    )
+    return payload
+
+
+def test_fresh_setup_prioritizes_human_candidates_and_reuses_cache(
+    catalog, monkeypatch
+):
+    """Install both databases on an empty desktop and make zero requests on reuse."""
+    payloads = {
+        catalogs.INDEXES[k].url: _snapshot(catalog, monkeypatch, k)
+        for k in ("hmdb", "gnps")
+    }
+    calls = []
+
+    def fetch(request, timeout):
+        assert request.get_method() == "GET" and request.data is None
+        assert request.full_url in payloads and timeout > 0
+        calls.append(request.full_url)
+        return _response(payloads[request.full_url])
+
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", fetch)
+    assert catalog.ensure({"autoDownload": False}) == []
+    assert catalog.ensure({"hmdb": False, "gnps": False}) == []
+    assert calls == []
+    ticks = []
+    assert catalog.ensure({"species": "Mouse"}, lambda p, m: ticks.append(p)) == []
+    assert ticks == sorted(ticks) and 95 < ticks[-1] <= 100
+    assert catalogs.Catalog(catalog.root.parent).ensure({}) == []
+    assert calls == list(payloads)
+    with catalog.open({}) as active:
+        db, meta = active["hmdb"]
+        assert meta["indexSha256"] == catalogs.INDEXES["hmdb"].unpacked_digest
+        assert hmdb.lookup_key(db, KEY)[0]["locations"] == ["Blood"]
+        assert (
+            gnps.matches(active["gnps"][0], 204.089, 204.09, "POS", "[M+H]+")[0]["key"]
+            == KEY
+        )
+    assert not list(catalog.root.glob("incoming-*"))
+
+
+@pytest.mark.parametrize(
+    "failure", ["private", "transport", "short", "extra", "modified", "unpacked"]
+)
+def test_snapshot_validation_falls_back_to_public_source(catalog, monkeypatch, failure):
+    """Verify every byte before connecting to SQLite. A failed mirror can recover."""
+    kind = "gnps"
+    payload = _snapshot(catalog, monkeypatch, kind)
+    spec = catalogs.INDEXES[kind]
+    if failure == "unpacked":
+        monkeypatch.setitem(
+            catalogs.INDEXES, kind, replace(spec, unpacked_digest="0" * 64)
+        )
+
+    def fetch(request, timeout):
+        if request.full_url == spec.url:
+            if failure == "transport":
+                raise IncompleteRead(b"interrupted")
+            if failure == "private":
+                return _response(b"sign in", {"Content-Type": "text/html"})
+            return _response(
+                {
+                    "short": payload[:-1],
+                    "extra": payload + b"!",
+                    "modified": bytes([payload[0] ^ 1]) + payload[1:],
+                    "unpacked": payload,
+                }[failure]
+            )
+        assert request.full_url == catalogs.GNPS_URL
+        return _response(MGF)
+
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", fetch)
+    ticks = []
+    assert catalog.ensure({"hmdb": False}, lambda p, m: ticks.append(p)) == []
+    assert ticks == sorted(ticks)
+    meta = catalog.status()["gnps"]
+    assert "indexSha256" not in meta and meta["sha256"] == sha256(MGF).hexdigest()
+    assert not list(catalog.root.glob("incoming-*"))
+
+
+def test_gnps_original_mirror_and_preserved_user_index(catalog, monkeypatch):
+    """Use the verified original MGF if both the snapshot and GNPS site are down."""
+    installed = catalog.install(_upload(catalog, TABLE, "hmdb", "local.csv"))
+    monkeypatch.setattr(catalogs, "GNPS_SHA256", sha256(MGF).hexdigest())
+    monkeypatch.setattr(catalogs, "GNPS_SIZE", len(MGF))
+    calls = []
+
+    def download(request, timeout):
+        calls.append(request.full_url)
+        if request.full_url != catalogs.GNPS_BACKUP:
+            raise OSError("down")
+        return _response(MGF)
+
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", download)
+    assert catalog.ensure({}) == []
+    assert calls == [
+        catalogs.INDEXES["gnps"].url,
+        catalogs.GNPS_URL,
+        catalogs.GNPS_BACKUP,
+    ]
+    assert catalog.status()["hmdb"] == installed
+    assert catalog.status()["gnps"]["count"] == 1
+
+
+def test_interrupted_index_install_never_retries_or_replaces(catalog, monkeypatch):
+    """A user cancellation differs from a network failure at every step."""
+    before = catalog.install(_upload(catalog, TABLE, "hmdb", "mine.csv"))
+    payload = _snapshot(catalog, monkeypatch, "hmdb")
+    fetch = Mock(return_value=_response(payload))
+    monkeypatch.setattr(catalogs.urllib.request, "urlopen", fetch)
+
+    def cancel(pct, message):
+        if pct >= 35:
+            raise InterruptedError("cancelled")
+
+    with pytest.raises(InterruptedError, match="cancelled"):
+        catalog.install(dict(source="hmdb", download=True, preferIndex=True), cancel)
+    fetch.assert_called_once()
+    assert catalog.status() == {"hmdb": before}
     assert not list(catalog.root.glob("incoming-*"))

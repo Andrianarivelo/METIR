@@ -1365,7 +1365,7 @@ const helpTerms = (() => {
     ],
     libraries: [
       "ChEBI, GNPS and HMDB",
-      "ChEBI lists chemical structures, GNPS provides reference spectra, and HMDB collects information about human metabolites. Occurrence in another study adds context to a candidate.",
+      "ChEBI and HMDB supply candidate structures by mass. GNPS also supplies reference spectra. Human HMDB records can raise a candidate’s score for any study species, including rats and mice.",
     ],
     profile: [
       "Profile q and feature q",

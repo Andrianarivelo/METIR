@@ -20,7 +20,7 @@ const evidenceHelp = {
   biology:
     "A study record needs documented detection in the chosen specimen to earn up to 2 points. A record already credited through HMDB cannot earn the same credit again.",
   human:
-    "A ChEBI link earns half the HMDB bonus, a full structure key earns three quarters, and a record with specimen information earns the full bonus. Human evidence can support a rat candidate without establishing its presence in rats.",
+    "HMDB supplies human candidates by mass for every species. A ChEBI link earns half the bonus, a full structure key earns three quarters, and a record with specimen information earns the full bonus. A human record alone cannot confirm detection in your animal.",
   rodent:
     "METIR keeps the strongest rodent record. A different species earns half the bonus, the same species earns three quarters, and matching both species and specimen earns the full amount. Indirect links receive half of that credit.",
 };
@@ -86,7 +86,7 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "The first run can take several minutes while enabled libraries are indexed. Later runs use the local copies. Review warnings if a download fails.",
+            : "METIR downloads missing indexes once, about 39 MB for both. If the mirror is unavailable it tries the larger source files. Review any warnings to see which sources were searched.",
           '[data-act="match-run"]',
           "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
         ],
@@ -237,9 +237,9 @@ function matchGuide() {
       ],
       [
         "Check biological support",
-        `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}. These records help prioritize the shortlist. They cannot confirm an identity in this sample.`,
-        '[data-check="rodent"]',
-        evidenceHelp.rodent,
+        `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}. ${r.sources?.hmdb ? "Choose HMDB above the results to see every feature with a human database candidate, even without rodent evidence." : "These records help prioritize candidates. Use Settings to check which libraries are available."}`,
+        '[data-check="human"]',
+        evidenceHelp.human,
       ],
       [
         pinned
@@ -273,7 +273,7 @@ function explainScreen(data) {
     const n = screen.keys.length;
     extra.push([
       "Read the feature screen",
-      `For ${term}, ${n} of ${Object.keys(screen.tests).length.toLocaleString("en-US")} features passed q ≤ ${screen.alpha}. ${n ? `${r.matched} had at least one candidate. A match can remain unpinned when evidence is weak or alternatives tie.` : "No search ran. Review sample size, design and permutation resolution before interpreting this result."}`,
+      `For ${term}, ${n} of ${Object.keys(screen.tests).length.toLocaleString("en-US")} features passed q ≤ ${screen.alpha}. ${n ? `${r.matched} had at least one candidate. ${r.sources?.hmdb && r.hmdbMatched != null ? `${r.hmdbMatched} had a direct HMDB hit. ` : ""}A match can remain unpinned when evidence is weak or alternatives tie.` : "No search ran. Review sample size, design and permutation resolution before interpreting this result."}`,
       ".am-asca",
       screen.permutations
         ? `METIR used ${screen.permutations} ${screen.exact ? "exhaustive" : "sampled"} permutations. The feature test keeps the fitted covariates and allowed shuffles. Adjusting within one effect leaves additional comparisons across effects to consider.`
@@ -332,7 +332,7 @@ function matchingDialog(root) {
         ],
         [
           "Describe the samples",
-          "Select the study species and enter the actual specimen, such as Rat and plasma. Plasma and serum receive different credit when only one matches the reference.",
+          "Choose the study species and specimen, such as Rat and plasma. Species adjusts the rodent bonus. Human HMDB candidates remain eligible for every species.",
           "#am-species",
           evidenceHelp.rodent,
         ],
@@ -344,7 +344,7 @@ function matchingDialog(root) {
         ],
         [
           "Limit database influence",
-          `HMDB can add up to ${value("hmdbWeight")} points, including for a rodent study. Rodent evidence adds up to ${value("rodentWeight")}. Set either bonus to zero to remove its contribution.`,
+          `HMDB can add up to ${value("hmdbWeight")} points, including for a rodent study. Rodent evidence adds up to ${value("rodentWeight")}. Set the HMDB bonus to zero to keep searching it without adding points.`,
           "#am-opt-hmdbWeight",
           evidenceHelp.human,
         ],
@@ -362,7 +362,7 @@ function matchingDialog(root) {
         ],
         [
           "Check the libraries",
-          "ChEBI supplies structures, GNPS supplies reference spectra, and HMDB and rodent records provide biological context. Review the installed counts beside each library.",
+          "ChEBI and HMDB supply structures by mass. GNPS supplies structures and reference spectra. Rodent studies add context. Check the installed counts beside each library.",
           "#am-opt-chebi",
           "Index provider libraries once per desktop. If an automatic download fails, index an authorized local GNPS MGF or HMDB XML, ZIP or table. Study-specific files belong under Study evidence.",
         ],

@@ -6,8 +6,11 @@ Only server-side code holds the directory. Requests never specify a file path.
 """
 
 from contextlib import contextmanager, ExitStack, closing
+from dataclasses import dataclass
 from datetime import datetime, timezone
+import gzip
 from hashlib import sha256
+from http.client import HTTPException
 import json
 from pathlib import Path
 import secrets
@@ -16,12 +19,23 @@ import tempfile
 import threading
 import urllib.request
 
+from . import bundled
+
+
+def drive_url(file_id):
+    """Only METIR's versioned public file IDs are used for anonymous downloads."""
+    return f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+
+
 GNPS_URL = "https://library.gnps2.org/api/libraries/GNPS-LIBRARY/mgf"
+GNPS_BACKUP = drive_url("18mVC-uX2MJZ2MnbzYKsAT6DVR_8f4p9C")
+GNPS_SIZE = 334856351
+GNPS_SHA256 = "772a54570642f7eb0ad897609d9e05b71a852843000662b49f7cb7ab655b97dc"
 # HMDB 5.0, Wishart et al. CC BY-NC 4.0. The Drive copy is unmodified.
 # Never accept arbitrary URLs from a project. Require the exact distributed
 # ZIP before parsing, including when using the publisher as a fallback.
 HMDB_URLS = (
-    "https://drive.usercontent.google.com/download?id=1RrMoKSoFlaLu7gEA4mBYgO9gEqTlbL1_&export=download&confirm=t",
+    drive_url("1RrMoKSoFlaLu7gEA4mBYgO9gEqTlbL1_"),
     "https://hmdb.ca/system/downloads/current/hmdb_metabolites.zip",
 )
 HMDB_SIZE = 953913010
@@ -32,6 +46,40 @@ USER_AGENT = (
 SOURCES = ("gnps", "hmdb")
 MAX_BYTES = 8 * 1024**3
 CHUNK = 512 * 1024
+
+
+@dataclass(frozen=True)
+class IndexRelease:
+    """Verify both representations before SQLite sees the downloaded file."""
+
+    url: str
+    size: int
+    digest: str
+    unpacked_size: int
+    unpacked_digest: str
+    version: int
+
+
+# Snapshots of the same XML/MGF sources as the manual importers. No accounts,
+# credentials, project filenames or mutable remote manifests are needed.
+INDEXES = {
+    "hmdb": IndexRelease(
+        drive_url("1ss3U-lT5ltCUoDAVUk53EuJP9vHqfuVl"),
+        14653014,
+        "b00329b3fec3ce61758478199bbe97174ba567148095bc3725d6d9283690d5f1",
+        63856640,
+        "57352f328f0f52c8645f03f61e726bf0d54c00684a9b4f1825b3ccf92ab71b42",
+        2,
+    ),
+    "gnps": IndexRelease(
+        drive_url("1__LJQcnA5GSJpvbL4FdroKfC2dSjiPl0"),
+        24403599,
+        "2ea5447f1a4f9c0a4e7e4ed1ce082129d6afbe095a2a744501fa9319ef9a0c7c",
+        57049088,
+        "7eba88f697663ed84e0fa361456b712cce6e556b8dd157e01e44c31681268430",
+        1,
+    ),
+}
 
 
 def _copy(source, file, size, progress=None, label="GNPS"):
@@ -60,6 +108,20 @@ def _copy(source, file, size, progress=None, label="GNPS"):
     return digest.hexdigest()
 
 
+def _verified_download(url, path, size, digest, progress, label):
+    """Check length with or without Content-Length. Reject interstitial pages."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=30) as response:
+        announced = response.headers.get("Content-Length")
+        if "html" in response.headers.get("Content-Type", "").lower() or (
+            announced and int(announced) != size
+        ):
+            raise ValueError(f"Unexpected {label} response.")
+        if _copy(response, path, size, progress, label) != digest or response.read(1):
+            raise ValueError(f"{label} failed integrity check.")
+    return digest
+
+
 def _download_hmdb(path, progress):
     """Reject sign-in pages, rate limits, truncated archives and changed releases."""
     for i, url in enumerate(HMDB_URLS):
@@ -71,24 +133,73 @@ def _download_hmdb(path, progress):
                 else "Trying the HMDB publisher",
             )
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=45) as response:
-                size = response.headers.get("Content-Length")
-                if "html" in response.headers.get("Content-Type", "").lower() or (
-                    size and int(size) != HMDB_SIZE
-                ):
-                    raise ValueError("Unexpected HMDB response.")
-                digest = _copy(response, path, HMDB_SIZE, progress, "HMDB")
-                if digest != HMDB_SHA256 or response.read(1):
-                    raise ValueError("HMDB archive failed integrity check.")
-                return digest
+            return _verified_download(
+                url, path, HMDB_SIZE, HMDB_SHA256, progress, "HMDB"
+            )
         except InterruptedError:
             raise
-        except (OSError, ValueError):
+        except (OSError, ValueError, HTTPException):
             path.unlink(missing_ok=True)
     raise ValueError(
         "Could not verify the HMDB 5.0 download. Check link access or index the All Metabolites ZIP in Settings."
     )
+
+
+def _download_gnps(path, progress):
+    """Fetch the current GNPS release or use the verified MGF mirror."""
+    if progress:
+        progress(1, "Connecting to GNPS-LIBRARY")
+    try:
+        req = urllib.request.Request(GNPS_URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=45) as response:
+            if "html" in response.headers.get("Content-Type", "").lower():
+                raise ValueError("Unexpected GNPS response.")
+            size = response.headers.get("Content-Length")
+            return _copy(response, path, int(size) if size else None, progress)
+    except InterruptedError:
+        raise
+    except (OSError, ValueError, HTTPException) as original:
+        path.unlink(missing_ok=True)
+        if progress:
+            progress(1, "Trying the GNPS backup")
+        try:
+            return _verified_download(
+                GNPS_BACKUP, path, GNPS_SIZE, GNPS_SHA256, progress, "GNPS"
+            )
+        except InterruptedError:
+            raise
+        except (OSError, ValueError, HTTPException) as backup:
+            raise ValueError(
+                f"{original} Could not retrieve the GNPS backup. Index an MGF in Settings."
+            ) from backup
+
+
+def _ready_index(kind, archive, output, progress):
+    """Stage an exact snapshot. A failed transfer must never become a live index."""
+    spec = INDEXES[kind]
+    label = kind.upper()
+    if progress:
+        progress(1, f"Connecting to the {label} search index")
+    _verified_download(spec.url, archive, spec.size, spec.digest, progress, label)
+    if progress:
+        progress(35, f"Unpacking the verified {label} search index")
+    with gzip.open(archive, "rb") as stream:
+        fingerprint = _copy(stream, output, spec.unpacked_size)
+        if fingerprint != spec.unpacked_digest or stream.read(1):
+            raise ValueError(f"Unexpected {label} index.")
+    if progress:
+        progress(80, f"Checking the {label} database")
+    with closing(
+        sqlite3.connect(output.resolve().as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise ValueError(f"Invalid {label} database.")
+        info = json.loads(db.execute("SELECT manifest FROM metir_source").fetchone()[0])
+    expected = GNPS_SHA256 if kind == "gnps" else HMDB_SHA256
+    if info.get("sha256") != expected or info.get("version") != spec.version:
+        raise ValueError(f"Unexpected {label} source or index version.")
+    info["indexSha256"] = fingerprint
+    return info
 
 
 class Catalog:
@@ -134,8 +245,9 @@ class Catalog:
         if not self._building.acquire(blocking=False):
             raise ValueError("Another library is being indexed. Wait for it to finish.")
         try:
+            automatic = settings.get("missingOnly") is True
             if settings.get("download") is True:
-                if settings.get("missingOnly") and kind in (installed := self.status()):
+                if automatic and kind in (installed := self.status()):
                     return installed[kind]
                 tmp = self._folder()
                 fingerprint = None
@@ -150,32 +262,52 @@ class Catalog:
             with tmp as folder:
                 source = Path(folder) / "source"
                 output = Path(folder) / "index.sqlite3"
-                if not fingerprint and kind == "hmdb":
-                    fingerprint = _download_hmdb(source, progress)
-                    label = "HMDB 5.0 · hmdb_metabolites.zip"
-                elif not fingerprint:
-                    req = urllib.request.Request(
-                        GNPS_URL, headers={"User-Agent": USER_AGENT}
-                    )
-                    with urllib.request.urlopen(req, timeout=45) as response:
-                        size = response.headers.get("Content-Length")
-                        fingerprint = _copy(
-                            response, source, int(size) if size else None, progress
-                        )
-                    label = "GNPS-LIBRARY"
-                else:
-                    label = Path(str(settings.get("filename") or kind)).name[:180]
-                if kind == "gnps":
-                    from .gnps import build
-                else:
-                    from .hmdb import build
+                last = 0
 
-                def tick(percent, message):
+                def report(percent, message):
+                    """Keep progress monotonic when a mirror fails mid-transfer."""
+                    nonlocal last
+                    last = max(last, percent)
                     if progress:
-                        progress(30 + 0.68 * percent, message)
+                        progress(last, message)
 
-                tick(0, f"Indexing {kind.upper()}")
-                info = build(source, output, tick)
+                info = None
+                label = (
+                    "GNPS-LIBRARY"
+                    if kind == "gnps"
+                    else "HMDB 5.0 · hmdb_metabolites.zip"
+                )
+                if fingerprint:
+                    label = Path(str(settings.get("filename") or kind)).name[:180]
+                elif automatic or settings.get("preferIndex") is True:
+                    try:
+                        info = _ready_index(kind, source, output, report)
+                        fingerprint = info["sha256"]
+                    except InterruptedError:
+                        raise
+                    except (
+                        OSError,
+                        EOFError,
+                        ValueError,
+                        HTTPException,
+                        sqlite3.Error,
+                    ):
+                        source.unlink(missing_ok=True)
+                        output.unlink(missing_ok=True)
+                        report(1, f"Trying the full {kind.upper()} reference file")
+                if info is None:
+                    if not fingerprint:
+                        fetch = _download_gnps if kind == "gnps" else _download_hmdb
+                        fingerprint = fetch(source, report)
+                    if kind == "gnps":
+                        from .gnps import build
+                    else:
+                        from .hmdb import build
+
+                    report(30, f"Indexing {kind.upper()}")
+                    info = build(
+                        source, output, lambda pct, msg: report(30 + 0.68 * pct, msg)
+                    )
                 if not info.get("count"):
                     raise ValueError(
                         "No compatible reference entries. The old index is unchanged."
@@ -186,12 +318,15 @@ class Catalog:
                     installed=datetime.now(timezone.utc).isoformat(),
                 )
                 with closing(sqlite3.connect(output)) as db, db:
-                    db.execute("CREATE TABLE metir_source (manifest TEXT NOT NULL)")
+                    db.execute(
+                        "CREATE TABLE IF NOT EXISTS metir_source (manifest TEXT NOT NULL)"
+                    )
+                    db.execute("DELETE FROM metir_source")
                     db.execute(
                         "INSERT INTO metir_source VALUES (?)",
                         (json.dumps(info, allow_nan=False),),
                     )
-                tick(100, "Saving the validated local library")
+                report(98, "Saving the validated local library")
                 with self._lock:
                     # Windows may lock the old SQLite file for the duration
                     # of an active scan. Leave the published library intact.
@@ -209,18 +344,22 @@ class Catalog:
 
     def ensure(self, settings, progress=None):
         """One-time setup on the first real scan. Offline use stays possible."""
+        if settings.get("autoDownload", True) is not True:
+            return []
+        warnings = bundled.ensure(
+            settings, (lambda p, msg: progress(p * 0.05, msg)) if progress else None
+        )
         installed = self.status()
         missing = [
             kind
-            for kind in SOURCES
+            for kind in ("hmdb", "gnps")
             if settings.get(kind, True) and kind not in installed
         ]
-        warnings = []
         for i, kind in enumerate(missing):
 
             def tick(percent, message):
                 if progress:
-                    progress((100 * i + percent) / len(missing), message)
+                    progress(5 + 0.95 * (100 * i + percent) / len(missing), message)
 
             try:
                 self.install(dict(source=kind, download=True, missingOnly=True), tick)

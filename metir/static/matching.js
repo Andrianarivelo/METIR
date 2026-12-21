@@ -59,7 +59,15 @@ const matching = (() => {
     mgf: "Measured spectra · MGF",
     msp: "Reference library · MSP",
   };
-  const filters = ["All ions", "Strong", "Needs review", "Pinned", "Unmatched"];
+  const humanFilter = "HMDB candidates";
+  const filters = [
+    "All ions",
+    "Strong",
+    "Needs review",
+    "Pinned",
+    "Unmatched",
+    humanFilter,
+  ];
   const chunk = 40;
   let current = "",
     alternative = 0,
@@ -310,8 +318,12 @@ const matching = (() => {
     const ready = m
       ? m.testable !== false && m.q != null && m.design
       : data.some((f) => f.effects[term]?.q != null);
+    const human =
+      r?.sources?.hmdb && r.hmdbMatched != null
+        ? ` · ${number(r.hmdbMatched)} with HMDB candidates`
+        : "";
     const summary = s
-      ? `${number(s.keys.length)} of ${number(Object.keys(s.tests).length)} features at q ≤ ${s.alpha} · ${number(r.matched)} matched · ${s.keys.filter((k) => p.features[k]?.reference).length} pinned · ${s.keys.filter((k) => p.features[k]?.matchPreview).length} provisional (?)`
+      ? `${number(s.keys.length)} of ${number(Object.keys(s.tests).length)} features at q ≤ ${s.alpha} · ${number(r.matched)} matched${human} · ${s.keys.filter((k) => p.features[k]?.reference).length} pinned · ${s.keys.filter((k) => p.features[k]?.matchPreview).length} provisional (?)`
       : ready
         ? `Test individual features for ${term} and search only those with BH q ≤ ${o.alpha}.`
         : "Fit a testable model or import feature_q to enable this search.";
@@ -370,7 +382,7 @@ const matching = (() => {
       o.scope === "Current ion"
         ? "Current ion · #" + (p.features[selected]?.id || "none")
         : o.scope;
-    const status = `<div class="am-status row wrap"><strong>${esc(where)}</strong><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
+    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${esc(where)}</strong><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
     const attached = fileNames.length
       ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
       : "";
@@ -380,7 +392,7 @@ const matching = (() => {
         attached +
         `<section class="am-start"><div class="over">LOCAL IDENTIFICATION</div><h2>From measured ions to ranked molecules</h2>
       <p>Run Auto-match to compare the active polarity with your libraries. Strong, distinct candidates can be pinned automatically. A question mark flags an unconfirmed lead. Ambiguous ions keep their IDs.</p>
-      <div class="am-steps"><div><strong>01 &nbsp; Find structures</strong><p>ChEBI plus installed GNPS and HMDB records. Adjust adducts and mass tolerance in Settings.</p></div>
+      <div class="am-steps"><div><strong>01 &nbsp; Find structures</strong><p>Search ChEBI, GNPS and human HMDB records by mass. Rat and mouse studies include human candidates by default.</p></div>
       <div><strong>02 &nbsp; Weigh the evidence</strong><p>Compare fragments, isotope patterns, ion partners and retention times. Check blanks and QC variation.</p></div>
       <div><strong>03 &nbsp; Review decisions</strong><p>Inspect every score and structure. Manual pins take priority across figures and tables.</p></div></div>
       <div class="row wrap">${btn("import", "plus", "Import evidence")}<span class="small">SIRIUS, CANOPUS or spectral hits · Add standards and libraries in Settings</span></div></section>`
@@ -397,6 +409,7 @@ const matching = (() => {
         : "") +
       `<section class="am-results">
       <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
+      ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
       <button id="am-info">Run details</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
       <div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, formula, database ID or InChIKey">${sel("am-filter", filters, filter)}<span id="am-page" class="small"></span>
       <button id="am-prev" aria-label="Previous results">${icon("left")}</button><button id="am-next" aria-label="Next results">${icon("right")}</button></div>
@@ -435,7 +448,10 @@ const matching = (() => {
       ]
         .join(" ")
         .toLowerCase();
-      groups.push({ key, f, rows, text });
+      // Only direct hits from the mass index count here. A ChEBI link alone
+      // earns separate partial credit and remains visible in the evidence.
+      const human = rows.findIndex((row) => row.sources.HMDB);
+      groups.push({ key, f, rows, text, human });
     }
     query = "";
     filter = filters[0];
@@ -452,11 +468,12 @@ const matching = (() => {
     const r = result();
     prepare(r);
     const visible = groups.filter(
-      ({ f, rows, text }) =>
+      ({ f, rows, text, human }) =>
         (query.startsWith("#")
           ? String(f.id).toLowerCase() === query.slice(1)
           : text.includes(query)) &&
         (filter === filters[0] ||
+          (filter === humanFilter && human >= 0) ||
           (filter === "Pinned" && f.reference) ||
           (filter === "Unmatched" && !rows.length) ||
           (filter === "Strong" && rows[0]?.eligible) ||
@@ -464,9 +481,12 @@ const matching = (() => {
     );
     if (offset >= visible.length) offset = 0;
     const slice = visible.slice(offset, offset + chunk);
+    const human = $("#am-human");
+    if (human)
+      human.setAttribute("aria-pressed", String(filter === humanFilter));
     if (!slice.some((x) => x.key === current)) {
       current = slice[0]?.key;
-      alternative = 0;
+      alternative = filter === humanFilter && slice.length ? slice[0].human : 0;
     }
     $("#am-page").textContent = visible.length
       ? `${offset + 1}–${offset + slice.length} of ${number(visible.length)}`
@@ -475,27 +495,36 @@ const matching = (() => {
     $("#am-next").disabled = offset + chunk >= visible.length;
     $("#am-list").innerHTML =
       slice
-        .map(({ key, f, rows }) => {
-          const top = rows[0];
+        .map(({ key, f, rows, human }) => {
+          // Show the actual HMDB preview and its original rank. Filtering
+          // cannot change the winner, its score, or an earlier manual pin.
+          const preview = filter === humanFilter;
+          const top = rows[preview ? human : 0];
+          const pin = preview ? null : f.reference;
           const name =
-            f.reference?.name || (top ? r.refs[top.ref].name : "No mass match");
-          const state = f.reference
-            ? f.reference.method === "auto"
-              ? "Auto-pin"
-              : "Manual"
-            : f.matchLocked
-              ? "Unpinned"
-              : top?.band || "Unmatched";
+            pin?.name || (top ? r.refs[top.ref].name : "No mass match");
+          const state = preview
+            ? `HMDB rank ${top.rank} of ${rows.length}`
+            : pin
+              ? pin.method === "auto"
+                ? "Auto-pin"
+                : "Manual"
+              : f.matchLocked
+                ? "Unpinned"
+                : top?.band || "Unmatched";
           return `<button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
-        <span><strong>${esc(name)}</strong><small>#${esc(f.id)} · ${esc(state)}${rows.length > 1 ? " · " + rows.length + " candidates" : ""}</small></span>
-        <b class="${top?.eligible && !f.reference ? "mint" : ""}">${f.reference ? fmt(f.reference.score, 1) : top ? fmt(top.score, 1) : " "}</b></button>`;
+        <span><strong>${esc(name)}</strong><small>#${esc(f.id)} · ${esc(state)}${!preview && rows.length > 1 ? " · " + rows.length + " candidates" : ""}</small></span>
+        <b class="${top?.eligible && !f.reference ? "mint" : ""}">${pin ? fmt(pin.score, 1) : top ? fmt(top.score, 1) : " "}</b></button>`;
         })
         .join("") ||
       `<div class="pad">${r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}</div>`;
     for (const node of $$("[data-am-key]"))
       node.onclick = () => {
         current = node.dataset.amKey;
-        alternative = 0;
+        alternative =
+          filter === humanFilter
+            ? slice.find((g) => g.key === current).human
+            : 0;
         for (const item of $$("[data-am-key]"))
           item.setAttribute("aria-pressed", String(item === node));
         detail();
@@ -727,7 +756,11 @@ const matching = (() => {
         const enabled = [
           o.chebi ? "ChEBI" : "",
           o.gnps && src.gnps ? "GNPS" : "",
-          o.hmdb && src.hmdb ? "HMDB" : "",
+          o.hmdb && src.hmdb
+            ? `HMDB (${number(src.hmdb.count)})`
+            : o.hmdb
+              ? "HMDB index missing"
+              : "",
           o.rodents ? "Rodents" : "",
         ].filter(Boolean);
         if (node?.isConnected)
@@ -743,6 +776,17 @@ const matching = (() => {
       .catch(fail);
     if (!result()) return;
     prepare(result());
+    const human = $("#am-human");
+    if (human) {
+      const count =
+        result().hmdbMatched ?? groups.filter((g) => g.human >= 0).length;
+      human.textContent = `HMDB · ${number(count)} ${count === 1 ? "feature" : "features"}`;
+      human.onclick = () => {
+        const control = $("#am-filter");
+        control.value = filter === humanFilter ? filters[0] : humanFilter;
+        control.dispatchEvent(new Event("change"));
+      };
+    }
     $("#am-filter").value = filter;
     $("#am-find").value = query;
     $("#am-find").oninput = (e) => {
@@ -752,6 +796,13 @@ const matching = (() => {
     };
     $("#am-filter").onchange = (e) => {
       filter = e.target.value;
+      alternative =
+        filter === humanFilter
+          ? Math.max(
+              0,
+              index.get(current)?.findIndex((row) => row.sources.HMDB) ?? 0,
+            )
+          : 0;
       offset = 0;
       refresh();
     };
@@ -802,7 +853,10 @@ const matching = (() => {
         if (!response.ok) throw Error(data.error);
         settings.token = data.token;
         settings.filename = file.name;
-      } else settings.download = true;
+      } else {
+        settings.download = true;
+        settings.preferIndex = true;
+      }
       const source = await background(
         "index-library",
         { project: {}, mode, settings },
@@ -869,8 +923,9 @@ const matching = (() => {
       <div class="am-source">${check("chebi", "ChEBI 258 · 33,352 neutral entries")}</div>
       <div class="am-source">${check("rodents", "Rodent occurrence · published study annotations")}</div>
       ${source("gnps", "GNPS · spectral library", ".mgf,.txt")}
-      ${source("hmdb", "HMDB · human metabolome", ".xml,.zip,.csv,.tsv,.txt")}
-      <p class="small">${hosted ? "Install large libraries using the desktop app." : "Index once per desktop. GNPS is about 320 MiB, HMDB 910 MiB. No study data is sent. Installation takes several minutes."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
+      ${source("hmdb", "HMDB · human candidates for all species", ".xml,.zip,.csv,.tsv,.txt")}
+      <p class="small">HMDB searches human records by mass even for rat and mouse studies. Set its bonus to zero to keep candidates without adding points. No rodent record is required.</p>
+      <p class="small">${hosted ? "Install large libraries using the desktop app." : "Both indexes total 39 MB. If unavailable, the original files total about 1.3 GB and take longer to index. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
       <details class="am-group"><summary>Evidence steps and tolerances</summary>
        <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
        <div class="am-fields">

@@ -7,7 +7,7 @@ const settingHelp = (() => {
     scope:
       "Current ion uses the feature selected in Explore. Retained uses the processing decisions. The ASCA+ button always uses its selected effect, regardless of this scope.",
     species:
-      "Choose the organism the specimen came from. A matching species increases the weight of published rodent evidence. Human HMDB context is available for any species.",
+      "Choose the organism the specimen came from. A matching species increases the weight of published rodent evidence. HMDB searches human candidates for any species.",
     matrix:
       "Enter the actual sample type, such as plasma or serum. This helps METIR compare your sample with study records and rodent references. Leave it empty if unknown.",
     alpha:
@@ -28,12 +28,12 @@ const settingHelp = (() => {
     "am-form":
       "Choose forms compatible with your mobile phase and polarity. Adding an implausible adduct increases the number of unrelated candidates. At least one form must remain checked.",
     autoDownload:
-      "A real desktop study can fetch missing enabled GNPS and HMDB libraries on first use. Later searches reuse the local indexes. Turn this off for offline work.",
+      "The first real desktop run fetches missing enabled libraries and repairs missing bundled tables. Both search indexes total about 39 MB. The original source files are larger. Turn this off for offline work.",
     chebi:
       "Use the bundled neutral structures to find candidates by accurate mass. A reference can also link to HMDB. Matching the mass does not resolve isomers.",
     rodents: evidenceHelp.rodent,
     gnps: "A reference MGF contains known spectra. To compare fragments you also need a measured spectrum linked to the feature, or an imported spectral hit.",
-    hmdb: "Installed HMDB records allow searching by mass. With only bundled ChEBI cross-references, the human bonus is limited to the link. Inspect source counts after indexing.",
+    hmdb: "Search the installed human database by mass for every species, even without a rodent hit. A ChEBI link alone can earn partial credit. Only direct HMDB hits count in the results filter.",
     ...evidenceHelp,
     rtWindow:
       "This is the permitted difference in arrival time for related ions, in minutes. Narrow it to separate unrelated peaks. A window smaller than the observed timing variation can miss real partners.",
