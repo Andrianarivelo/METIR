@@ -90,6 +90,11 @@ const matching = (() => {
     tests = [],
     activeTest = null;
   const chunk = 40;
+  // Only selection keys persist between pages. Rebuild the eligible set from
+  // the full filtered list so a hidden feature can never be pinned by mistake.
+  const selectedLeads = new Set(),
+    selectable = new Map();
+  const leaderFilters = ["Strong leaders", "Average leaders"];
   let current = "",
     alternative = 0,
     offset = 0,
@@ -165,6 +170,8 @@ const matching = (() => {
     }
   }
   function focus(f) {
+    selectedLeads.clear();
+    selectable.clear();
     overviewOpen = false;
     current = f?.key || "";
     alternative = offset = 0;
@@ -495,6 +502,7 @@ const matching = (() => {
       <div class="am-switch row wrap">
       <button id="am-ions" aria-pressed="true" aria-controls="am-review">Molecules</button>
       <button id="am-stats" aria-pressed="false" aria-controls="am-overview">Overview</button>
+      <button id="am-average" aria-pressed="false" title="Show every feature whose rank 1 candidate has Average confidence">All Average</button>
       ${
         r.ranking
           ? `<button id="am-strong" aria-pressed="false" title="Only rank-one candidates meeting every Good criterion, including those left unpinned">Strong only · ${number(r.ranking.strong)}</button>
@@ -509,6 +517,11 @@ const matching = (() => {
       <div id="am-overview" hidden></div>
       <div id="am-review"><div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, family, formula or ID">${sel("am-filter", filters, filter, `aria-label="Filter by confidence, review status or feature q"`)}<span id="am-page" class="small"></span>
       <button id="am-prev" aria-label="Previous results">${icon("left")}</button><button id="am-next" aria-label="Next results">${icon("right")}</button></div>
+      <div class="am-bulk row wrap" role="group" aria-label="Select and pin leading candidates">
+      <button id="am-select-all" title="Select all available leads across every filtered page">Select all</button>
+      <button id="am-clear-selection" disabled>Clear</button>
+      <span class="space small" id="am-selected" role="status"></span>
+      <button id="am-pin-selected" class="accent" disabled title="Manually pin rank 1 for every selected feature. Confidence stays unchanged.">Pin selected leads</button></div>
       <div class="am-split"><div id="am-list"></div><div id="am-detail" tabindex="-1" role="region" aria-label="Molecule review"></div></div></div>
       <div class="small am-foot">? means a provisional lead. Scores measure support under your settings. No score confirms an identity.</div></section>`
     );
@@ -517,6 +530,8 @@ const matching = (() => {
   // structure, even when thousands of features and alternatives are stored.
   function prepare(r) {
     if (prior === r) return;
+    selectedLeads.clear();
+    selectable.clear();
     prior = r;
     overviewOpen = false;
     index = new Map();
@@ -570,6 +585,7 @@ const matching = (() => {
         key,
         f,
         rows,
+        leaderGrade: matchReview.confidence(r, rows[0]),
         text,
         human,
         ranks,
@@ -649,6 +665,47 @@ const matching = (() => {
     }
     refresh();
   }
+  // An individual review can replace a decision. A bulk action can only add
+  // new pins and always takes rank 1, even when inspecting another structure.
+  function unavailable(g) {
+    if (!g.rows.length) return "No lead candidate";
+    if (g.f.reference || g.f.choice != null) return "Already assigned";
+    if (g.f.matchLocked) return "Pin removed and locked";
+    if (protectedIon(g.f)) return "Held or excluded";
+    return "";
+  }
+  function syncSelection() {
+    for (const box of $$("[data-am-select]"))
+      box.checked = selectedLeads.has(box.dataset.amSelect);
+    $("#am-select-all").disabled = selectedLeads.size === selectable.size;
+    $("#am-clear-selection").disabled = $("#am-pin-selected").disabled =
+      !selectedLeads.size;
+    $("#am-selected").textContent =
+      `${number(selectedLeads.size)} of ${number(selectable.size)} available leads selected · Rank 1 across all pages`;
+  }
+  function pinSelected() {
+    const r = result();
+    if (!r || r !== prior || !selectedLeads.size) return;
+    const updates = [];
+    for (const key of selectedLeads) {
+      const g = selectable.get(key);
+      if (!g || p.features[key] !== g.f || unavailable(g)) continue;
+      updates.push([g.f, assignment(r, g.rows[0], "manual")]);
+    }
+    // Prepare everything before changing the project and save one revision.
+    for (const [f, reference] of updates) {
+      delete f.matchPreview;
+      f.reference = reference;
+    }
+    selectedLeads.clear();
+    const count = updates.length;
+    const message = `Pinned ${number(count)} lead candidate${count === 1 ? "" : "s"} manually`;
+    if (count) journal(`${message} · ${mode} · ${filter}`);
+    refresh();
+    notify(
+      count ? message : "No available leads. Existing decisions preserved.",
+    );
+  }
   function refresh() {
     if (!$("#am-list")) return;
     const r = result();
@@ -661,6 +718,10 @@ const matching = (() => {
       String(!overviewOpen && filter === humanFilter),
     );
     $("#am-ions").setAttribute("aria-pressed", String(!overviewOpen));
+    $("#am-average").setAttribute(
+      "aria-pressed",
+      String(!overviewOpen && filter === "Average leaders"),
+    );
     $("#am-strong")?.setAttribute(
       "aria-pressed",
       String(!overviewOpen && filter === "Strong leaders"),
@@ -689,10 +750,10 @@ const matching = (() => {
         g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]] || filter} rank ${g.row.rank} of ${g.row.count ?? g.rows.length} · ${g.state}`;
       }
     }
-    if (filter === "Strong leaders") {
+    if (leaderFilters.includes(filter)) {
       for (const g of groups) {
         g.row = g.rows[0];
-        g.grade = matchReview.confidence(r, g.row);
+        g.grade = g.leaderGrade;
         if (g.f.reference && g.row && !matchReview.isPin(g.f, g.row))
           g.state = "Another candidate pinned";
       }
@@ -703,6 +764,10 @@ const matching = (() => {
           ? String(g.f.id).toLowerCase() === query.slice(1)
           : g.text.includes(query)) && matchReview.accepts(g, filter),
     );
+    selectable.clear();
+    for (const g of visible) if (!unavailable(g)) selectable.set(g.key, g);
+    for (const key of selectedLeads)
+      if (!selectable.has(key)) selectedLeads.delete(key);
     if (offset >= visible.length)
       offset = Math.max(0, Math.floor((visible.length - 1) / chunk) * chunk);
     const slice = visible.slice(offset, offset + chunk);
@@ -717,29 +782,35 @@ const matching = (() => {
     $("#am-next").disabled = offset + chunk >= visible.length;
     $("#am-list").innerHTML =
       slice
-        .map(
-          ({ key, f, rows, row, state, grade, significanceFlag, outside }) => {
-            const name = row
-              ? r.refs[row.ref].name
-              : f.mz > 0
-                ? "No mass match"
-                : "Missing m/z";
-            const near = significanceFlag === "Near significance",
-              q = activeTest?.tests[key]?.q;
-            const qLabel = near
-              ? `<em class="am-near" title="Near significance · q ${esc(q)}">Near q ${esc(numberQ(q))}</em>`
-              : significanceFlag === "Significant"
-                ? `<em class="mint">q ${esc(numberQ(q))}</em>`
-                : "";
-            return `<div class="am-item"><button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
+        .map((g) => {
+          const { key, f, rows, row, state, grade, significanceFlag, outside } =
+            g;
+          const blocked = unavailable(g);
+          const lead = rows[0] && r.refs[rows[0].ref].name;
+          const selectLabel = blocked || `Select rank 1 · ${lead}`;
+          const name = row
+            ? r.refs[row.ref].name
+            : f.mz > 0
+              ? "No mass match"
+              : "Missing m/z";
+          const near = significanceFlag === "Near significance",
+            q = activeTest?.tests[key]?.q;
+          const qLabel = near
+            ? `<em class="am-near" title="Near significance · q ${esc(q)}">Near q ${esc(numberQ(q))}</em>`
+            : significanceFlag === "Significant"
+              ? `<em class="mint">q ${esc(numberQ(q))}</em>`
+              : "";
+          return `<div class="am-item"><label title="${esc(selectLabel)}"><input type="checkbox" data-am-select="${esc(key)}" aria-label="#${esc(f.id)} · ${esc(selectLabel)}" ${blocked ? "disabled" : ""}></label>
+          <button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
           <span><strong>${esc(name)}</strong>
+          ${!blocked && row !== rows[0] ? `<small>Pin target · ${esc(lead)} (${esc(g.leaderGrade)})</small>` : ""}
           <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(row.count ?? rows.length) + " candidates" : ""}</small>
           <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span></span></button>
           <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
-          },
-        )
+        })
         .join("") ||
       `<div class="pad">${filter === "Strong leaders" && !r.ranking?.strong ? "No leader met all Good criteria. Choose All ions to review the evidence." : r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}${r.screen && !r.settings.reviewAll ? " Choose Review all to include features outside the cutoff." : ""}</div>`;
+    syncSelection();
     for (const node of $$("[data-am-key], [data-am-review]"))
       node.onclick = () => {
         current = node.dataset.amKey || node.dataset.amReview;
@@ -1341,6 +1412,31 @@ const matching = (() => {
       return;
     }
     prepare(result());
+    const average = $("#am-average");
+    average.textContent = `All Average · ${number(groups.filter((g) => g.leaderGrade === "Average").length)}`;
+    average.onclick = () =>
+      showOverview(
+        false,
+        !overviewOpen && filter === "Average leaders"
+          ? filters[0]
+          : "Average leaders",
+      );
+    $("#am-list").onchange = ({ target }) => {
+      const key = target.dataset.amSelect;
+      if (!selectable.has(key)) return;
+      if (target.checked) selectedLeads.add(key);
+      else selectedLeads.delete(key);
+      syncSelection();
+    };
+    $("#am-select-all").onclick = () => {
+      for (const key of selectable.keys()) selectedLeads.add(key);
+      syncSelection();
+    };
+    $("#am-clear-selection").onclick = () => {
+      selectedLeads.clear();
+      syncSelection();
+    };
+    $("#am-pin-selected").onclick = pinSelected;
     const human = $("#am-human");
     if (human) {
       const count =
@@ -1389,7 +1485,7 @@ const matching = (() => {
       alternative = Math.max(
         0,
         rows?.findIndex((x) =>
-          filter === "Strong leaders"
+          leaderFilters.includes(filter)
             ? x.rank === 1
             : filter === humanFilter
               ? x.sources.HMDB

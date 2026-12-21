@@ -143,6 +143,7 @@ const matchReview = (() => {
   const filters = [
     "All ions",
     "Strong leaders",
+    "Average leaders",
     "Needs review",
     "Good",
     "Average",
@@ -175,6 +176,8 @@ const matchReview = (() => {
         return true;
       case "Strong leaders":
         return Boolean(g.rows[0]?.eligible);
+      case "Average leaders":
+        return g.leaderGrade === "Average";
       case "Needs review":
         return g.review;
       case "Pinned":

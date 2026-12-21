@@ -105,6 +105,17 @@ def check(page, shots=None):
     assert page.locator('#am-list [data-grade="Good"]').count() == 1
     assert page.locator('#am-list [data-grade="Average"]').count() == 1
     assert page.locator('#am-list [data-grade="Poor"]').count() == 4
+    assert page.is_disabled('[data-am-select="POS/1"]')  # Prior auto-pin
+    assert page.is_disabled('[data-am-select="POS/5"]')  # No match
+    page.click("#am-average")
+    assert page.input_value("#am-filter") == "Average leaders"
+    assert page.locator("[data-am-select]").count() == 1
+    page.check('[data-am-select="POS/2"]')
+    assert page.is_enabled("#am-pin-selected")
+    page.fill("#am-find", "#1")
+    assert page.is_disabled("#am-pin-selected")
+    page.click("#am-average")
+    assert page.locator("[data-am-select]:checked").count() == 0
     page.click("#am-strong")
     assert page.locator("[data-am-review]").count() == 1
     with page.expect_download() as downloaded:
@@ -222,10 +233,68 @@ def check(page, shots=None):
     assert page.locator("[data-am-review]").count() == 2
     page.select_option("#am-comparison", index=1)
     assert page.locator("[data-am-review]").count() == 0
+    check_bulk_pins(page)
     assert not errors, errors
     print(
-        "Match scope, confidence, near q, overview, alternative pins, CSV and narrow view passed."
+        "Match scope, confidence, near q, overview, single and bulk pins, CSV and narrow view passed."
     )
+
+
+def check_bulk_pins(page):
+    """Repeat an ion across pages and protect manual decisions in a synthetic study."""
+    project = study()
+    for i in range(7, 54):
+        f = io.feature(project, "POS", str(i))
+        f.update(
+            {
+                k: v
+                for k, v in project["features"]["POS/2"].items()
+                if k not in ("key", "id")
+            }
+        )
+    for i, status in [(7, "Hold"), (8, "Exclude")]:
+        project["features"][f"POS/{i}"]["status"] = status
+    project["features"]["POS/9"]["matchLocked"] = True
+    project["features"]["POS/10"]["choice"] = 0
+    page.evaluate("project => resetStudy(project,null,'search')", project)
+    page.locator('[data-act="match-run"]:visible').first.click()
+    page.wait_for_function("()=>!pendingJob && p.matching?.POS?.scanned")
+    page.click("#am-all")
+    page.wait_for_function("()=>!pendingJob && p.matching.POS.settings.reviewAll")
+    # Exclusion lowers this candidate to Poor. Check it before filtering.
+    page.fill("#am-find", "#8")
+    assert page.is_disabled('[data-am-select="POS/8"]')
+    page.click("#am-average")
+    for i in (7, 9, 10):
+        assert page.locator(f'[data-am-select="POS/{i}"]:disabled').count() == 1
+    page.click('[data-am-review="POS/2"]')
+    page.click('[data-am-rank="2"]')
+    page.click("#am-pin")
+    assert page.is_disabled('[data-am-select="POS/2"]')
+    page.click("#am-select-all")
+    assert "43 of 43" in page.inner_text("#am-selected")
+    page.click("#am-next")
+    assert page.locator("[data-am-select]:checked").count() == 7
+    page.click("#am-clear-selection")
+    assert page.is_disabled("#am-pin-selected")
+    page.click("#am-select-all")
+    page.uncheck('[data-am-select="POS/53"]')
+    page.click("#am-prev")
+    page.click('[data-am-review="POS/11"]')
+    page.click('[data-am-rank="2"]')
+    assert "42 of 43" in page.inner_text("#am-selected")
+    before = page.evaluate("p.history.length")
+    page.click("#am-pin-selected")
+    assert page.evaluate("p.history.length") == before + 1
+    assert page.is_disabled("#am-pin-selected")
+    assert page.evaluate("""() => p.matching.POS.rows.every(row => {
+        const f=p.features[row.key], i=Number(f.id);
+        if (i===2) return matchReview.isPin(f,row)===(row.rank===2);
+        if (i<7) return true;
+        if (i<=10 || i===53) return !f.reference;
+        return f.reference?.method==='manual' && f.reference.confidence==='Average'
+          && matchReview.isPin(f,row)===(row.rank===1);
+    })""")
 
 
 if __name__ == "__main__":

@@ -90,6 +90,21 @@
 .am-filter input {
   flex-basis: 180px;
 }
+.am-bulk {
+  padding: 0 16px 12px;
+  gap: 8px;
+}
+.am-bulk button {
+  font-size: 13px;
+}
+.am-bulk button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#am-selected {
+  flex-basis: 180px;
+  font-variant-numeric: tabular-nums;
+}
 .am-split {
   display: grid;
   grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.3fr);
@@ -122,7 +137,6 @@
 }
 #am-list button[aria-pressed="true"] {
   background: #18333d;
-  box-shadow: inset 3px 0 var(--mint);
 }
 #am-list button:hover {
   background: #1b3042;
@@ -389,13 +403,34 @@
 }
 .am-item:has([aria-pressed="true"]) {
   background: #18333d;
+  box-shadow: inset 3px 0 var(--mint);
+}
+.am-item > label {
+  display: grid;
+  place-items: center;
+  padding: 12px 4px 12px 12px;
+  cursor: pointer;
+}
+.am-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--mint);
+  cursor: inherit;
+}
+.am-item > label:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.am-item:has(:checked):not(:has([aria-pressed="true"])) {
+  background-color: #132d35;
 }
 #am-list button {
   min-width: 0;
   border-bottom: 0;
 }
 #am-list [data-am-key] {
-  padding: 12px 4px 12px 13px;
+  padding: 12px 4px;
 }
 #am-list [data-am-review] {
   width: auto;

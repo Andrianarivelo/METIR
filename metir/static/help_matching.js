@@ -272,6 +272,12 @@ function matchGuide() {
         f.matchLocked ? "#am-release" : "#am-pin",
         "Open Explore to review peak areas and document the reason for an assignment. A saved notebook figure or chart board is a snapshot. Re-add the chart to capture a name change.",
       ],
+      [
+        "Pin several leads",
+        "All Average shows features whose first candidate has Average confidence. Tick individual rows or use Select all across filtered pages. Pin selected leads always uses rank 1, even if you inspect another rank.",
+        "#am-select-all",
+        "Changing filters drops hidden selections. Assigned, locked, held, excluded and unmatched features are skipped. These manual pins change labels only. Average remains Average.",
+      ],
       review,
       ...lookups,
     ],
