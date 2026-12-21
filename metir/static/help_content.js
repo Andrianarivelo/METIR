@@ -250,7 +250,7 @@ const pageGuides = (() => {
       ],
       [
         "Run and inspect",
-        "Run processing starts from original areas. Process + PCA also draws a sample map. Review rejected signals before using the filtered table.",
+        "Process + PCA starts from the original areas and automatically fits Study PCA on retained features with your current PCA settings. Review discarded signals in Feature audit.",
         "#proc-run",
       ],
     ],
@@ -265,6 +265,11 @@ const pageGuides = (() => {
           "Read the counts",
           "Follow the original features through the steps. Retained means a feature passed the enabled rules. Drift corrected counts features that received a correction.",
           "#proc-results .large",
+        ],
+        [
+          "Review Study PCA",
+          "The status shows how many sample maps were fitted. Open Study PCA to inspect them. If a fit was skipped, the processing audit is still available. Resolve the cause shown here before retrying.",
+          "#proc-pca-status",
         ],
         [
           "Check filter decisions",
@@ -619,7 +624,7 @@ const pageGuides = (() => {
         ],
         [
           "Choose follow-up spectra",
-          "Select for MS² adds the ID to the SIRIUS handoff. This choice is separate from the review label.",
+          "Select for MS² adds the ID to your SIRIUS & MS² selection. This choice is separate from the review label.",
           ".foot",
         ],
       );
@@ -1070,34 +1075,47 @@ const pageGuides = (() => {
     };
   }
 
-  function transfer() {
+function transfer() {
     return {
-      goal: "Send selected fragment spectra to SIRIUS, a separate program that suggests possible molecular structures.",
+      goal: "Link a measured fragmentation spectrum to each ion and see which structures the evidence supports.",
       steps: [
         [
-          "Check selected IDs",
-          "Use Select for MS² in Explore. An unmatched ID has no corresponding row in the aligned table. Check the polarity and original IDs.",
-          ".page section:first-child pre",
+          "Connect the measurements",
+          "A peak-area CSV gives intensities across samples. Use the original RAW or mzML injections, or an MGF exported from that alignment. Check coverage counts before searching.",
+          "#sp-coverage",
+          "METIR accepts an unambiguous precursor, polarity and retention time. The area check requires positive signal in the same injection when available. An MGF needs FEATURE_ID and compatible PEPMASS. A missing scan contributes no points.",
         ],
         [
-          "Collect the spectra",
-          "MS² records pieces of a chosen ion. MGF is a file of these spectra. Export the available ones or select a matching MGF to filter.",
-          '[data-act="subset"], [data-act="raw-subset"]',
+          "Choose the scope",
+          "Start with a current ion or the significant features from an ASCA+ screen. Local matching compares fragments, precursor mass and ion form against GNPS or attached references.",
+          "#sp-scope",
+          "A measured spectrum can still lack a reference for its structure or ion form. In Search, expand the MS² library explanation for that candidate. A low cosine and a missing comparison have different meanings.",
         ],
         [
-          "Run SIRIUS separately",
-          "Choose settings for your instrument. An adduct is the form measured after gaining or losing a charged particle. Check which forms your method can produce.",
-          ".columns > section",
+          "Check MS2Query neighbors",
+          "Optional local models install once per polarity. MS2Query returns similar library spectra. A neighbor with a different precursor is an analog and earns no identity points.",
+          "#sp-box-ms2query",
+          "For support, METIR checks the reference structure, precursor, adduct, theoretical mass and model threshold. Open a candidate in Search to see each neighbor, score and reason. Model scores are similarities.",
         ],
         [
-          "Bring back the results",
-          "Import the structure, class and spectral match tables. Check the feature IDs and compare competing candidates in Explore under Evidence.",
-          '.page [data-act="import"]',
-          "Keep the original alignment and mode. Use mappingFeatureId to connect results to the exported FEATURE_ID. Rerun Auto-match in Search so that incoming SIRIUS evidence can support or challenge each candidate.",
+          "Compare MIST fingerprints",
+          "Optional for positive ions. MIST uses fragment formulas to predict structural features, then compares them to the proposed structures. Turn it on to include this step in Auto-match.",
+          "#sp-box-mist",
+          "An unsupported adduct or too few assigned fragments gives no score. The fingerprint cannot distinguish stereoisomers. MIST, MS2Query, SIRIUS and library evidence share at most 44 points because they can use the same scan.",
+        ],
+        [
+          "Run SIRIUS when needed",
+          "Sign in through the SIRIUS account window. Formulas help check composition. CSI:FingerID proposes structures and CANOPUS predicts classes. Each web analysis needs your permission.",
+          "#sp-method",
+          "The SIRIUS tool uses the selected scope and anonymous feature IDs. Review the method and instrument settings, then run. For an offline analysis choose Match MS² locally. Existing SIRIUS tables can also be imported by mappingFeatureId.",
+        ],
+        [
+          "Review candidates",
+          "Search shows points and missing evidence for every candidate. Check alternatives and reference spectra before accepting a name. You can export the IDs selected in Explore for independent analysis.",
+          "#sp-ids",
         ],
       ],
-      takeaway:
-        "Missing MS² means you lack this type of evidence for the feature. Even a high-scoring match needs checking against a known standard.",
+      takeaway:"An analog, a formula and a predicted fingerprint can help prioritize structures. Confirm a final identity using an authentic standard.",
     };
   }
 

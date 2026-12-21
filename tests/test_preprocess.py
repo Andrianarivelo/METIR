@@ -182,11 +182,24 @@ def test_missing_dilution_data_and_no_retained_features():
     for feature in project["features"].values():
         if feature["mode"] == "POS" and feature["id"] != "IS":
             feature["areas"] = dict.fromkeys(feature["areas"], None)
-    empty = preprocess.run(project, "POS", SETTINGS)
+    empty = preprocess.run_with_pca(project, "POS", SETTINGS)
     assert empty["summary"]["retained"] == 0
+    assert "studyPca" not in empty and "No features" in empty["pcaIssue"]
     assert empty["quality"]["Filtered"]["pure"]["warning"]
     assert preprocess.processed_features(project, "POS", empty) == []
     json.dumps(empty, allow_nan=False)
+
+
+def test_automatic_pca_keeps_processing_on_ineligible_study():
+    """Only two biological samples remain after excluding QCs and blanks."""
+    project = _batch()
+    project["pca"] = {"POS": {"models": [{"title": "previous fit"}]}}
+    original = copy.deepcopy(project)
+    result = preprocess.run_with_pca(project, "POS", SETTINGS)
+    assert "studyPca" not in result
+    assert "three biological" in result.pop("pcaIssue")
+    assert result == preprocess.run(project, "POS", SETTINGS)
+    assert project == original
 
 
 @pytest.mark.parametrize(

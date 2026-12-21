@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from scipy.stats import false_discovery_control, spearmanr
 
+from metir import preprocess
 from metir.io import feature, project
 from metir.study_pca import quality, run
 
@@ -27,6 +28,53 @@ def study(x):
     for i, column in enumerate(np.array(x, dtype=object).T):
         feature(p, "POS", i).update(aligned=True, areas=dict(zip(names, column)))
     return p
+
+
+@pytest.mark.parametrize("polarity", ["POS", "NEG"])
+def test_process_and_pca_matches_separate_fits(polarity):
+    """A combined run consumes the new normalized matrix and saved settings."""
+    p = study(np.random.default_rng(42).lognormal(size=(12, 6)))
+    if polarity == "NEG":
+        p["samples"]["NEG"] = p["samples"].pop("POS")
+        for key in list(p["features"]):
+            row = p["features"].pop(key)
+            row.update(mode="NEG", key=f"NEG/{row['id']}")
+            p["features"][row["key"]] = row
+    p["processing"] = {polarity: {"metrics": []}}
+    p["pca"] = {polarity: {"models": [{"title": "previous run"}]}}
+    original = deepcopy(p)
+    options = dict(useQC=False, standard="0")
+    pca = dict(scaling="Pareto", strata=["group"], permutations=99)
+    events = []
+    result = preprocess.run_with_pca(
+        p, polarity, options, pca, lambda n, msg: events.append((n, msg))
+    )
+    fit = result.pop("studyPca")
+    assert result == preprocess.run(p, polarity, options)
+    assert fit == run({**p, "processing": {polarity: result}}, polarity, pca)
+    assert fit["source"] == "Filtered"
+    assert fit["models"][0]["input"] == 5
+    assert len(fit["models"]) == 3
+    assert p == original
+    percentages = [n for n, _ in events]
+    assert percentages == sorted(percentages)
+    assert percentages[-1] == 100 and percentages[-2] < 100
+    assert any(msg.startswith("1/2") for _, msg in events)
+    assert any(msg.startswith("2/2") for _, msg in events)
+
+
+def test_automatic_pca_cancellation_propagates():
+    """Cancelling either step must leave prior results intact."""
+    p = study(np.random.default_rng(24).lognormal(size=(12, 4)))
+    original = deepcopy(p)
+
+    def cancel(_, message):
+        if message.startswith("2/2"):
+            raise InterruptedError("Cancelled")
+
+    with pytest.raises(InterruptedError, match="Cancelled"):
+        preprocess.run_with_pca(p, "POS", dict(useQC=False), progress=cancel)
+    assert p == original
 
 
 def check_direct_svd(x, model, scaling="Unit variance"):

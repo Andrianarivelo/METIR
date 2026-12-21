@@ -87,6 +87,46 @@ def test_index_selection_and_lazy_ms2(tmp_path):
         assert any("peaks" in call for call in calls)
 
 
+def test_ammonium_aliases_require_the_same_precursor_and_charge(tmp_path):
+    """Translate the GNPS ammonia-plus-proton spelling, keeping ion checks intact."""
+    source = tmp_path / "ammonium.mgf"
+    destination = tmp_path / "gnps.sqlite3"
+    mass = MASS + 18.033823
+    records = [
+        block(1, ADDUCT="[M+NH3+H]+", PEPMASS=mass),
+        block(2, ADDUCT="[M+H+NH3]+", PEPMASS=mass),
+        block(3, ADDUCT="[M+NH3+H]+"),
+        block(4, ADDUCT="[M+NH3+H]+", PEPMASS=mass, CHARGE="2+"),
+        block(5, ADDUCT="[M+NH3+H]+", PEPMASS=mass, IONMODE="Negative"),
+        block(6, ADDUCT="[2M+NH3+H]+", PEPMASS=mass),
+    ]
+    source.write_text("".join(records), encoding="utf-8")
+    report = gnps.build(source, destination)
+    assert report["version"] == 2 and report["count"] == 2
+    assert report["reasons"] == dict(precursor=1, charge=1, polarity=1, adduct=1)
+    with closing(sqlite3.connect(destination)) as db:
+        assert len(list(gnps.spectra(db, KEY, "POS", "[M+NH4]+"))) == 2
+        assert not list(gnps.spectra(db, KEY, "POS", POS))
+        library = MatchLibrary({}, "POS", {})
+        library.add_gnps(db)
+        row = dict(
+            id="1",
+            mz=mass,
+            fragment=dict(
+                precursor=mass, peaks=[[76.1, 3], [118.064, 13], [146.06, 9]]
+            ),
+        )
+        score = library.evaluate(row, dict(key=KEY), "[M+NH4]+")["ms2"]
+        assert score["verified"] and score["matchedPeaks"] == 3
+        assert (
+            library.evaluate(row, dict(key=KEY), POS)["ms2"]["reason"]
+            == "incompatibleReference"
+        )
+        row["fragment"]["peaks"] = [[44, 2], [60, 8]]
+        mismatch = library.evaluate(dict(row), dict(key=KEY), "[M+NH4]+")["ms2"]
+        assert mismatch["status"] == "neutral" and mismatch["matchedPeaks"] == 0
+
+
 def test_incompatible_spectra_counted_without_inferring_names(tmp_path):
     """A malformed structure, polarity or ion form cannot vote for a hit."""
     source = tmp_path / "input.mgf"

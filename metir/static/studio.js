@@ -420,6 +420,7 @@ async function render(keep = false) {
   if (page === "blocks") blocks.bind();
   if (page === "pathways") pathways.bind();
   if (page === "dual") dual.bind();
+  if (page === "transfer") spectralStudio.bind();
   if (page === "search") {
     references.bind();
     matching.bind();
@@ -623,15 +624,25 @@ function figures() {
  ${card("Verify feature labels", `<div class="pad"><select id="figure">${a.map((x) => `<option value="${x.i}" ${fig === x.i ? "selected" : ""}>Section ${esc(x.section)} · cell ${x.cell} · output ${x.output} ${x.confirmed.length ? "✓" : ""}</option>`).join("")}</select><p>${esc(f.file)}</p><p>Compare every label with the figure. For image-only outputs, enter the IDs manually. Exclude row indices, loadings and axis values.</p><label>Factor or comparison<input id="figterm" value="${esc(f.term || "")}"></label><label>Verified IDs<textarea rows="5" id="figids">${esc((f.confirmed.length ? f.confirmed : f.proposed).join(", "))}</textarea></label>${f.confirmed.length ? "Selection recorded" : btn("confirm", "check", "Add selection", "accent")}</div>`)}</div>`)
   );
 }
+// Count distinct feature IDs, including imports that failed to join the
+// current alignment. MZmine annotations and library hits are separate sources.
+function siriusCoverage() {
+  const rows = all();
+  const aligned = rows.filter((f) => f.aligned);
+  const hits = rows.filter((f) => f.candidates?.length);
+  const linked = hits.filter((f) => f.aligned).length;
+  const count = (n) => n.toLocaleString("en-US");
+  if (!hits.length)
+    return `No SIRIUS structures linked for ${mode}. Attach measured MS², then run SIRIUS here or import results.`;
+  if (!aligned.length)
+    return `SIRIUS structures for ${count(hits.length)} ${mode} feature IDs. No aligned rows to compare.`;
+  const unmatched = hits.length - linked;
+  return `SIRIUS structures linked to ${count(linked)} of ${count(aligned.length)} aligned ${mode} features.` +
+    (unmatched ? ` ${count(unmatched)} imported IDs have no matching row. Check polarity and mappingFeatureId.` : "");
+}
+
 function transfer() {
-  const ids = all().filter((f) => f.target),
-    unmatched = ids.filter((f) => !f.aligned);
-  return (
-    pageTop("SIRIUS handoff") +
-    wrap(`<div class="columns"><div>${card("Selected feature IDs", `<div class="pad"><p>${ids.length} selected in ${mode} · ${unmatched.length} without an aligned MZmine row</p><pre>${esc(ids.map((f) => f.id).join(", ") || "Select features in Explore or Figures.")}</pre><div class="row wrap">${btn("idcsv", "download", "ID list")}${rawInfo() ? btn("raw-subset", "download", "Selected MS²", "accent") : btn("subset", "files", "Subset MGF", "accent")}</div><div id="mgfresult"></div></div>`)}
- ${card("MZmine → SIRIUS", `<div class="pad"><p>Export the matching aligned, filtered feature list as MGF with FEATURE_ID tags. Keep polarity files separate. METIR retains all matching blocks and reports missing IDs. Check for MS² coverage before submission.</p><p>Run the subset in SIRIUS, then import structure_identifications, canopus_structure_summary and spectral_matches as TSV or CSV. Verify mappingFeatureId against the aligned list.</p>${btn("import", "plus", "Import results")}</div>`)}</div>
- ${card("Orbitrap run checklist", `<div class="pad"><h3>MS² accuracy · 15 ppm</h3><p>All available structure databases · spectral matching enabled. Confirm mode and adducts with the acquisition method.</p><h3>${mode} adducts to review</h3><p>${mode === "POS" ? "[M+H]⁺ · [M+Na]⁺ · [M+K]⁺ · [M−H₂O+H]⁺ · [M+H₂O+H]⁺" : "[M−H]⁻ · [M+Cl]⁻ · [M+Br]⁻ · [M−H₂O−H]⁻"}</p><p class="warn">Verify halide additions and water losses with the lab. Ambiguous signs should never be applied automatically.</p><p>External compute is manual. Imported scores do not establish identification. Always evaluate alternatives and reference spectra.</p></div>`)}</div>`)
-  );
+  return spectralStudio.layout();
 }
 function files() {
   let d = all();
@@ -674,7 +685,7 @@ function help() {
     wrap(
       index +
         `<div class="columns">${card("A first analysis", `<div class="pad"><h3>1 · Explore the demo</h3><p>Select a dot or row. Inspect the group spread, switch to Evidence and check the candidate. A feature is an ion signal. Several signals can come from one molecule.</p><h3>2 · Start a study</h3><p>In Pipeline, choose an aligned MZmine table or a batch of injections. Join the sample sheet and acquisition sequence in Metadata. Check the Sequence plot for separate injection blocks. Optional ASCA+ notebook outputs appear under Figures.</p><h3>3 · Test an effect</h3><p>Check the standard and QC thresholds in Processing. Run Process + PCA, then inspect rejected features and trends with injection order. Use ASCA+ for categorical effects or Statistics for a two-group contrast with independent replicates.</p>${btn("go-explore", "arrow", "Explore features", "accent")}</div>`)}
- ${card("From feature to evidence", `<div class="pad"><h3>4 · Match spectra</h3><p>Select relevant IDs. Subset your MGF in SIRIUS handoff, run the external software and import its summaries. Preserve mappingFeatureId.</p><h3>5 · Review candidates</h3><p>Inspect rank, spectral evidence, class and alternatives. Search by full InChIKey or ask NPClassifier about a structure. Consult the source before treating a name as evidence.</p><h3>6 · Save the decisions</h3><p>Use Review to record notes. The desktop saves changes to real projects locally. Use Projects to resume a study or recover an earlier revision as a copy. Save downloads a portable .metir file.</p>${btn("export", "export", "Export options")}</div>`)}</div>`,
+ ${card("From feature to evidence", `<div class="pad"><h3>4 · Match spectra</h3><p>In SIRIUS &amp; MS², link local injections or attach an MGF. Match against GNPS, add optional spectral models or run SIRIUS. For existing summary files, preserve mappingFeatureId.</p><h3>5 · Review candidates</h3><p>Inspect rank, spectral evidence, class and alternatives. Search by full InChIKey or ask NPClassifier about a structure. Consult the source before treating a name as evidence.</p><h3>6 · Save the decisions</h3><p>Use Review to record notes. The desktop saves changes to real projects locally. Use Projects to resume a study or recover an earlier revision as a copy. Save downloads a portable .metir file.</p>${btn("export", "export", "Export options")}</div>`)}</div>`,
     )
   );
 }

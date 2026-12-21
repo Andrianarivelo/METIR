@@ -663,6 +663,48 @@ def run(project, mode, settings=None, progress=None):
     return result
 
 
+def run_with_pca(project, mode, settings=None, pca_settings=None, progress=None):
+    """Run both stages as one job, always deriving PCA from the new matrix.
+
+    An ineligible Study PCA leaves a valid processing audit to inspect. A
+    cancellation propagates out of either stage without publishing a result.
+    """
+    from . import study_pca
+
+    def report(percent, message):
+        if progress:
+            progress(percent, message)
+
+    result = run(
+        project,
+        mode,
+        settings,
+        lambda n, msg: report(2 + round(0.68 * n), f"1/2 · Processing · {msg}"),
+    )
+    if not result["summary"]["retained"]:
+        result["pcaIssue"] = (
+            "No features passed. Review the Feature audit in Processing."
+        )
+    else:
+        # A shallow view shares the unmodified input observations. Replace the
+        # old processing result only here, so no previous fit can leak through.
+        study = {**project, "processing": {mode: result}}
+        try:
+            result["studyPca"] = study_pca.run(
+                study,
+                mode,
+                pca_settings,
+                lambda n, msg: report(70 + round(0.29 * n), f"2/2 · Study PCA · {msg}"),
+            )
+        except (ValueError, np.linalg.LinAlgError) as exc:
+            result["pcaIssue"] = str(exc)
+    if "pcaIssue" in result:
+        report(100, "Processing complete · Study PCA skipped")
+    else:
+        report(100, "Processing and Study PCA complete")
+    return result
+
+
 def processed_features(project, mode, result=None):
     """Read corrected retained areas while preserving original IDs and evidence.
 

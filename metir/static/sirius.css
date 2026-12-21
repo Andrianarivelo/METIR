@@ -1,0 +1,134 @@
+/* Keep tool setup beside the measured coverage, even with help expanded. */
+.sp-studio {
+  container-type: inline-size;
+}
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.sp-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.sp-grid section {
+  margin: 0;
+}
+.sp-grid p,
+.sp-grid .small {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.sp-grid pre {
+  max-height: 105px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.sp-studio .sp-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  gap: 12px;
+}
+.sp-meter {
+  height: 6px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.sp-meter i {
+  background: var(--mint);
+  display: block;
+  height: 100%;
+}
+.sp-model {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+#sp-match {
+  margin-bottom: 16px;
+}
+.sp-model .row {
+  margin-bottom: 4px;
+}
+.sp-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--txt);
+  margin: 8px 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sp-check input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  accent-color: var(--mint);
+}
+.sp-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+.sp-fields select,
+.sp-fields input,
+.sp-grid .space select {
+  max-width: 100%;
+  width: 100%;
+}
+.sp-fields label {
+  min-width: 0;
+}
+.sp-details {
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+  margin: 15px 0;
+}
+.sp-details summary {
+  cursor: pointer;
+  color: var(--sub);
+}
+#sp-web {
+  border-left: 3px solid #ffc06d;
+  padding: 2px 12px;
+  background: var(--elev);
+}
+#sp-coverage {
+  min-height: 3em;
+}
+#sp-raw,
+#sp-run,
+#sp-match,
+.sp-grid button {
+  white-space: normal;
+}
+#sp-state-sirius {
+  overflow-wrap: anywhere;
+}
+.am-neighbors {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.am-neighbors summary {
+  color: var(--purple);
+  cursor: pointer;
+}
+.am-neighbors p {
+  margin: 8px 0;
+}
+@container (max-width:780px) {
+  .sp-grid {
+    grid-template-columns: 1fr;
+  }
+  .sp-studio .sp-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

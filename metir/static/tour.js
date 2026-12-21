@@ -310,7 +310,7 @@ const tour = (() => {
         ],
         [
           "Read the result",
-          "<b>Overview</b> shows how many features survive each screen. RSD is computed on the same QCs used for the correction, so it tends to look optimistic. <b>Process + PCA</b> chains this step with Study PCA.",
+          "<b>Process + PCA</b> filters original areas and fits Study PCA on the retained features. <b>Overview</b> shows the counts and fit status. RSD can look optimistic because it uses the controls used for correction.",
         ],
       ],
       live: filterCounts,

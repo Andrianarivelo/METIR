@@ -4,12 +4,24 @@
 // independent axes. A manual pin must never add points or alter a feature q.
 const matchReview = (() => {
   const count = (n) => n.toLocaleString("en-US");
-  const checks = (r, row) => row?.evidence || r.rows[row?.evidenceOf]?.evidence;
+  // Large isomer lists share identical evidence by index within this run.
+  const resolved = new WeakMap();
+  function checks(r, row) {
+    const base = row?.evidenceOf == null ? row : r.rows[row.evidenceOf];
+    if (!base?.evidenceParts) return base?.evidence;
+    if (!resolved.has(base)) {
+      const evidence = {};
+      for (const [i, idx] of base.evidenceParts.entries())
+        evidence[r.evidenceOrder[i]] = r.evidencePool[idx];
+      resolved.set(base, evidence);
+    }
+    return resolved.get(base);
+  }
   const isPin = (f, row) =>
     Boolean(
       row &&
-      f.reference?.inchikey === row.ref &&
-      f.reference.adduct === row.adduct,
+        f.reference?.inchikey === row.ref &&
+        f.reference.adduct === row.adduct,
     );
   function confidence(r, row) {
     if (!row) return "Poor";
@@ -17,9 +29,15 @@ const matchReview = (() => {
     // Projects saved with scorer 1.0 still have the raw checks.
     if (row.eligible) return "Good";
     const e = checks(r, row);
-    const support = ["ms2", "retention", "sirius", "isotope", "adduct"].some(
-      (k) => e[k]?.status === "support",
-    );
+    const support = [
+      "ms2",
+      "ms2query",
+      "mist",
+      "retention",
+      "sirius",
+      "isotope",
+      "adduct",
+    ].some((k) => e[k]?.status === "support");
     return row.score >= 45 &&
       support &&
       !row.isotopeChild &&
@@ -141,6 +159,10 @@ const matchReview = (() => {
     "Matched",
     "Unmatched",
     "Multiple candidates",
+    "MS2Query neighbors",
+    "MS2Query support",
+    "MIST support",
+    "Verified MS²",
   ];
   function accepts(g, filter) {
     switch (filter) {
@@ -154,6 +176,12 @@ const matchReview = (() => {
         return g.rows.length > 1;
       case "HMDB candidates":
         return g.human >= 0;
+      case "MS2Query neighbors":
+        return g.hasNeighbors;
+      case "MS2Query support":
+      case "MIST support":
+      case "Verified MS²":
+        return g.ranks?.[filter] >= 0;
       case "Matched":
         return !!g.rows.length;
       case "Unmatched":
@@ -286,6 +314,8 @@ const matchReview = (() => {
       if (!g.row) continue;
       const e = checks(r, g.row);
       if (e.ms2.verified) add(evidence, "Verified MS²");
+      if (e.ms2query?.points > 0) add(evidence, "MS2Query support");
+      if (e.mist?.points > 0) add(evidence, "MIST support");
       if (e.retention.authentic && e.retention.status === "support")
         add(evidence, "Authentic RT");
       if (e.sirius.status === "support") add(evidence, "SIRIUS support");
@@ -324,6 +354,7 @@ const matchReview = (() => {
       ${card("Feature tests", test ? stats(["Significant", "Near significance", "Above window", "No feature q"]) : "", test ? [test.label, test.method, threshold(test)].join(" · ") : threshold(null))}
       ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(sources), "An ion can match more than one database. Coverage includes alternatives.")}
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
+      ${r.models?.ms2query?.stats || r.models?.mist?.stats ? card("Spectral models", stats(["MS2Query neighbors", "MS2Query support", "MIST support", "Verified MS²"]), "Includes all ranks. Neighbors include analogs. Support requires credited points.") : ""}
       ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up.</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
       </div>`;
   }

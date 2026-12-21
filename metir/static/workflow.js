@@ -63,6 +63,7 @@ function invalidate(pol, includeProcessing = true) {
   if (includeProcessing) delete p.processing?.[pol];
   if (pol === mode && filter === "Retained") filter = "";
   delete p.pca?.[pol];
+  delete p.pcaView?.[pol];
   delete p.statistics?.[pol];
   delete p.insights?.[pol];
   delete p.pathways?.[pol];
@@ -124,12 +125,21 @@ function pipelineReport() {
         .join(" · "),
     )}</p>`;
   }
+  if (!study && r?.pcaIssue)
+    html += `<h2>Study PCA</h2><p>Skipped. ${esc(r.pcaIssue)}</p>`;
   if (study)
     html += `<h2>Study PCA</h2><p>${esc(study.source)} areas · ${esc(study.settings.transform)} · ${esc(study.settings.scaling)} · ${study.tests} order tests</p>
     <p>${study.settings.orderBlock ? "Permutation p and BH q test the correlation of ranks centered within " + esc(study.settings.orderBlock) + "." : "Order permutations are unrestricted within each fit."}</p>
     <table><tr><th>Subset<th>Samples<th>Features<th>PC1 %<th>Order rho<th>Within rho<th>Permutation p<th>BH q</tr>
     ${study.models.map((m) => rrow([esc(m.title), m.ids.length, m.used, fmt(m.variance[0]), fmt(m.tests[0]?.rho, 3), fmt(m.tests[0]?.conditionalRho, 3), fmt(m.tests[0]?.p, 4), fmt(m.tests[0]?.q, 4)])).join("")}</table>`;
   return html;
+}
+// A subset with insufficient data has a warning record but no fitted model.
+function pcaFitCount(fit) {
+  const ready = fit.models.filter((m) => m.used).length;
+  return ready === fit.models.length
+    ? ready + (ready === 1 ? " fit" : " fits")
+    : ready + " of " + fit.models.length + " fits";
 }
 function stepInfo() {
   const features = aligned(),
@@ -139,7 +149,7 @@ function stepInfo() {
     features.length && features.length.toLocaleString() + " rows",
     samples.length && samples.length + " injections",
     r && r.summary.retained.toLocaleString() + " retained",
-    p.pca?.[mode] && p.pca[mode].models.length + " fits",
+    p.pca?.[mode] && pcaFitCount(p.pca[mode]),
     p.statistics?.[mode]
       ? "Contrast fitted"
       : p.models[mode].length && "ASCA+ fitted",
@@ -200,8 +210,8 @@ function pipelinePage() {
   const descriptions = [
     "Inspect chromatograms or import aligned areas.",
     "Match IDs, experimental factors, QC dilutions and injection order.",
-    "Check the standard, correct drift and screen unstable features.",
-    "Compare QC stages, biological subsets and injection order.",
+    "Correct drift, filter features and fit Study PCA automatically.",
+    "Review QC stages, biological subsets and injection order.",
     "Fit ASCA+ effects or inspect two-group contrasts.",
     "Select ions, export spectra and review SIRIUS candidates.",
   ];
@@ -352,18 +362,38 @@ async function runPipeline(task, settings) {
     samples: { [mode]: p.samples[mode] },
     processing: task === "pca" ? { [mode]: activeData() } : {},
   };
-  const heading = task === "pca" ? "Study PCA" : "Preprocessing";
-  const result = await background(task, { project, mode, settings }, heading);
+  const study = p,
+    pol = mode,
+    request = { project, mode, settings },
+    heading = task === "pca" ? "Study PCA" : "Process + PCA";
+  if (task === "processing")
+    request.pcaSettings =
+      p.pcaSettings?.[mode] ?? p.pca?.[mode]?.settings ?? {};
+  const result = await background(task, request, heading);
+  if (p !== study || mode !== pol)
+    throw Error(
+      "The project or polarity changed. Run again in the active study.",
+    );
+
+  // Publish both stages together. A failed or cancelled processing job never
+  // reaches this point. A skipped PCA keeps its explanation and no old fit.
+  let summary;
   if (task === "processing") {
+    const fit = result.studyPca;
+    delete result.studyPca;
     invalidate(mode, false);
     resetProcessingView();
+    if (fit) {
+      (p.pca ??= {})[mode] = fit;
+      (p.pcaSettings ??= {})[mode] = fit.settings;
+    }
+    summary = `${result.summary.retained} of ${result.summary.input} retained · Study PCA ${fit ? pcaFitCount(fit) : "skipped"}`;
+  } else {
+    if (activeData()) delete activeData().pcaIssue;
+    summary = pcaFitCount(result);
   }
   (p[task] ??= {})[mode] = result;
   (p[task + "Settings"] ??= {})[mode] = result.settings;
-  const summary =
-    task === "pca"
-      ? result.models.filter((m) => m.used).length + " fits"
-      : result.summary.retained + " of " + result.summary.input + " retained";
   journal(heading + " · " + summary);
   await render();
   notify(heading + " · " + summary);

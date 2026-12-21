@@ -13,8 +13,10 @@ const matching = (() => {
     isotope: "Isotope pattern",
     adduct: "Ion partners",
     quality: "Blanks & pooled QCs",
-    sirius: "SIRIUS",
+    sirius: "SIRIUS results",
     ms2: "MS² library",
+    ms2query: "MS2Query",
+    mist: "MIST fingerprints",
     retention: "Retention time",
     biology: "Study matrix record",
     human: "HMDB · human occurrence",
@@ -29,6 +31,14 @@ const matching = (() => {
     margin: 10,
     hmdbWeight: 4,
     rodentWeight: 6,
+    ms2queryWeight: 24,
+    minQueryScore: 0.7,
+    ms2queryTopK: 3,
+    mistWeight: 8,
+    minMistScore: 0.8,
+    mistInstrument: "Unknown",
+    mistMinPeaks: 3,
+    mistFragmentPpm: 20,
     species: "Unspecified",
     rodents: true,
     autoDownload: true,
@@ -52,6 +62,8 @@ const matching = (() => {
     adduct: true,
     sirius: true,
     ms2: true,
+    ms2query: true,
+    mist: false,
     biology: true,
     retention: true,
   };
@@ -61,6 +73,11 @@ const matching = (() => {
     msp: "Reference library · MSP",
   };
   const humanFilter = "HMDB candidates";
+  const modelFilters = {
+    "MS2Query support": "ms2query",
+    "MIST support": "mist",
+    "Verified MS²": "ms2",
+  };
   const { filters, checks: sections } = matchReview;
   let overviewOpen = false,
     tests = [],
@@ -190,6 +207,7 @@ const matching = (() => {
         apex,
         trace,
         candidates,
+        siriusFormula,
         ranking,
         canopus,
         spectra,
@@ -208,6 +226,7 @@ const matching = (() => {
         apex,
         trace,
         candidates,
+        siriusFormula,
         ranking,
         canopus,
         spectra,
@@ -244,11 +263,14 @@ const matching = (() => {
     };
   }
   // Do not touch the live study until a complete, uncancelled job returns.
-  async function run(effect = "", reviewAll = false) {
+  async function run(effect = "", reviewAll = false, linked = null) {
     const before = p,
       pol = mode,
-      o = options(),
+      o = linked
+        ? { ...options(), ...linked.options, scope: linked.scope }
+        : options(),
       project = payload(effect, o.scope);
+    if (linked && !effect) project.targets = linked.keys;
     if (!effect && !reviewAll && !project.targets.length)
       throw Error(
         "No measured ions in this scope. Choose another scope in Settings.",
@@ -262,6 +284,9 @@ const matching = (() => {
         preview: false,
       });
     settings.autoDownload = Boolean(!p.demo && !hosted && o.autoDownload);
+    settings.runModels = Boolean(
+      !hosted && localLibrary && (!p.demo || linked),
+    );
     for (const [k, v] of Object.entries(files)) settings[k] = v.text;
     const r = await background(
       "match",
@@ -273,6 +298,7 @@ const matching = (() => {
           : "Auto-match · " + o.scope,
     );
     if (p !== before || mode !== pol) return;
+    if (linked) page = "search";
     r.at = new Date().toISOString();
     r.files = Object.fromEntries(
       Object.entries(files).map(([k, v]) => [k, v.name]),
@@ -307,7 +333,7 @@ const matching = (() => {
     }
     (p.matching ??= {})[mode] = r;
     focus();
-    const message = `${number(r.matched)} of ${number(r.scanned)} ions matched · ${count} auto-pinned · ${shown} provisional${protectedCount ? " · " + protectedCount + " protected" : ""}${r.warnings?.length ? " · Check missing libraries" : ""}`;
+    const message = `${number(r.matched)} of ${number(r.scanned)} ions matched · ${count} auto-pinned · ${shown} provisional${protectedCount ? " · " + protectedCount + " protected" : ""}${r.warnings?.length ? " · Review search notes" : ""}`;
     journal(
       "Auto-match " +
         mode +
@@ -405,9 +431,13 @@ const matching = (() => {
         ? "Current ion · #" + (p.features[selected]?.id || "none")
         : o.scope;
     const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${esc(where)}</strong><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
-    const attached = fileNames.length
-      ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
-      : "";
+    const attached =
+      (fileNames.length
+        ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
+        : "") +
+      (!p.demo
+        ? `<div class="row wrap small am-attached" id="am-sirius-coverage"><span class="space">${esc(siriusCoverage())}</span>${btn("go-transfer", "right", "SIRIUS & MS²")}</div>`
+        : "");
     if (!r)
       return (
         status +
@@ -427,11 +457,12 @@ const matching = (() => {
       status +
       attached +
       (r.warnings?.length
-        ? `<p class="warn">${esc(r.warnings.join(" "))}</p>`
+        ? `<details class="small"><summary class="warn">Search notes · ${number(r.warnings.length)}</summary>${r.warnings.map((x) => `<p>${esc(x)}</p>`).join("")}</details>`
         : "") +
       `<section class="am-results">
       <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
       ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
+      ${r.models?.ms2query?.stats?.matched ? '<button id="am-neighbor-csv">Neighbors CSV</button>' : ""}
       <button id="am-info">Run details</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
       <div class="am-switch row wrap">
       <button id="am-ions" aria-pressed="true" aria-controls="am-review">Molecules</button>
@@ -467,6 +498,9 @@ const matching = (() => {
       const text = [
         f.id,
         key,
+        ...(r.models?.ms2query?.neighbors?.[key] || []).map((h) =>
+          [h.name, h.key, h.accession].join(" "),
+        ),
         ...rows.map((row) => {
           const ref = r.refs[row.ref];
           return [
@@ -486,7 +520,21 @@ const matching = (() => {
       // Only direct hits from the mass index count here. A ChEBI link alone
       // earns separate partial credit and remains visible in the evidence.
       const human = rows.findIndex((row) => row.sources.HMDB);
-      groups.push({ key, f, rows, text, human });
+      const ranks = Object.fromEntries(
+        Object.entries(modelFilters).map(([label, channel]) => [
+          label,
+          rows.findIndex((row) => sections(r, row)?.[channel]?.points > 0),
+        ]),
+      );
+      groups.push({
+        key,
+        f,
+        rows,
+        text,
+        human,
+        ranks,
+        hasNeighbors: Boolean(r.models?.ms2query?.neighbors?.[key]?.length),
+      });
     }
     if (current && index.has(current)) {
       const rows = index.get(current);
@@ -579,12 +627,13 @@ const matching = (() => {
     }
     // Display the actual HMDB candidate, even when it is below the pin.
     // Overview always recomputes grades from assignments and leaders.
-    if (filter === humanFilter) {
+    if (filter === humanFilter || filter in modelFilters) {
       for (const g of groups) {
-        if (g.human < 0) continue;
-        g.row = g.rows[g.human];
+        const idx = filter === humanFilter ? g.human : g.ranks[filter];
+        if (idx < 0) continue;
+        g.row = g.rows[idx];
         g.grade = matchReview.confidence(r, g.row);
-        g.state = `HMDB rank ${g.row.rank} of ${g.rows.length} · ${g.state}`;
+        g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]]} rank ${g.row.rank} of ${g.rows.length} · ${g.state}`;
       }
     }
     const visible = groups.filter(
@@ -759,6 +808,11 @@ const matching = (() => {
       ref = row && r.refs[row.ref];
     const pinned = matchReview.isPin(f, row);
     const status = matchReview.decision(f);
+    const neighbors = r.models?.ms2query?.neighbors?.[current] || [];
+    const review = neighbors.length
+      ? `<details class="am-neighbors" ${row ? "" : "open"}><summary>MS2Query · ${neighbors.length} spectral neighbors</summary>
+       ${neighbors.map((hit) => `<p><b>${esc(hit.name || hit.key || "Unnamed reference")}</b> · ${fmt(hit.score, 3)} · m/z ${fmt(hit.referenceMz, 5)} ${esc(hit.adduct || "")}<br><span class="small">${esc(hit.reason)} · ${esc(hit.accession || hit.key || "")}</span></p>`).join("")}</details>`
+      : "";
     const controls = `<div class="row wrap am-actions">
       ${row ? `<button class="soft" id="am-pin">${pinned ? "Remove pin" : f.reference ? "Replace pin" : "Pin manually"}</button>` : ""}
       ${pinned && f.reference.method === "auto" ? '<button id="am-keep">Keep manually</button>' : ""}
@@ -776,7 +830,7 @@ const matching = (() => {
        ${matchReview.description(ref, row, f)}
        <div class="row wrap links">${links(row, ref)}</div></div>
        ${ref.smiles ? '<button id="am-zoom" type="button" disabled><img id="am-draw" alt="Molecular structure" style="visibility:hidden"><span>Enlarge structure</span></button>' : '<span class="small">No drawing available</span>'}</div>
-       <div class="small mono">${esc(row.ref)}</div>${controls}
+       <div class="small mono">${esc(row.ref)}</div>${controls}${review}
        ${decisionNote(r, f, rows, row)}
        ${compare(r, rows, row, f)}
        <h3>Evidence by source</h3>
@@ -786,7 +840,7 @@ const matching = (() => {
              `<div class="am-check" data-check="${esc(k)}" data-state="${esc(e.status)}"><div class="row"><strong>${esc(names[k])}</strong><button type="button" class="help-criterion" data-explain="${esc(k)}" aria-label="Explain ${esc(names[k])}" title="Explain this evidence">?</button><span class="space">${esc(e.status)}</span><b>${e.points > 0 ? "+" : ""}${fmt(e.points, 1)}</b></div>${esc(e.detail)}</div>`,
          )
          .join("")}`
-        : `${decisionNote(r, f, rows, row)}${controls}`);
+        : `${decisionNote(r, f, rows, row)}${controls}${review}`);
     for (const node of $$("[data-am-rank]"))
       node.onclick = () => {
         alternative = Number(node.dataset.amRank) - 1;
@@ -917,6 +971,10 @@ const matching = (() => {
       "cosine",
       "matched_fragments",
       "spectrum_accession",
+      "ms2query_model_score",
+      "ms2query_reference_mz",
+      "mist_fingerprint_cosine",
+      "mist_assigned_fragments",
       ...Object.keys(featureAssignment()),
       ...Object.keys(names).flatMap((k) => [
         k + "_status",
@@ -968,6 +1026,10 @@ const matching = (() => {
         ms?.cosine,
         ms?.matchedPeaks,
         ms?.accession,
+        sections(r, row)?.ms2query?.score,
+        sections(r, row)?.ms2query?.referenceMz,
+        sections(r, row)?.mist?.score,
+        sections(r, row)?.mist?.assigned,
         ...Object.values(featureAssignment(p.features[key])),
         ...Object.keys(names).flatMap((k) => {
           const e = sections(r, row)?.[k];
@@ -983,7 +1045,20 @@ const matching = (() => {
     csv("matching", rows);
   }
   function info(r) {
-    const { rows, refs, unmatched, screen, ...rest } = r;
+    const {
+      rows,
+      refs,
+      unmatched,
+      screen,
+      evidencePool,
+      evidenceOrder,
+      ...rest
+    } = r;
+    if (r.models?.ms2query)
+      rest.models = {
+        ...r.models,
+        ms2query: { ...r.models.ms2query, neighbors: undefined },
+      };
     overlay(
       "Run details",
       `<p>${rows.length} hypotheses · ${r.matched} matched · ${unmatched.length} unmatched. CSV includes all feature tests, including nonselected ions. Scores are heuristic and capped at 100.</p><pre class="am-info">${esc(JSON.stringify({ ...rest, screen: screen ? { ...screen, keys: undefined, nearKeys: undefined, tests: undefined } : null }, null, 2))}</pre>`,
@@ -1061,7 +1136,9 @@ const matching = (() => {
         rows?.findIndex((x) =>
           filter === humanFilter
             ? x.sources.HMDB
-            : matchReview.isPin(p.features[current], x),
+            : filter in modelFilters
+              ? sections(result(), x)?.[modelFilters[filter]]?.points > 0
+              : matchReview.isPin(p.features[current], x),
         ) ?? 0,
       );
       offset = 0;
@@ -1078,6 +1155,28 @@ const matching = (() => {
       $("#am-list").scrollTop = 0;
     };
     $("#am-csv").onclick = () => audit(result());
+    if ($("#am-neighbor-csv"))
+      $("#am-neighbor-csv").onclick = () => {
+        const cols = [
+          "rank",
+          "name",
+          "key",
+          "referenceMz",
+          "adduct",
+          "score",
+          "reason",
+          "accession",
+          "chemicalClass",
+          "smiles",
+        ];
+        const rows = [["feature_key", ...cols]];
+        for (const [key, hits] of Object.entries(
+          result().models.ms2query.neighbors,
+        ))
+          for (const hit of hits)
+            rows.push([key, ...cols.map((col) => hit[col])]);
+        csv("MS2Query-neighbors", rows);
+      };
     $("#am-info").onclick = () => info(result());
     refresh();
   }
@@ -1187,9 +1286,19 @@ const matching = (() => {
       ${source("gnps", "GNPS · spectral library", ".mgf,.txt")}
       ${source("hmdb", "HMDB · human candidates for all species", ".xml,.zip,.csv,.tsv,.txt")}
       <p class="small">HMDB searches human records by mass even for rat and mouse studies. Set its bonus to zero to keep candidates without adding points. No rodent record is required.</p>
-      <p class="small">${hosted ? "Install large libraries using the desktop app." : "Both indexes total 39 MB. If unavailable, the original files total about 1.3 GB and take longer to index. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
+      <p class="small">${hosted ? "Install large libraries using the desktop app." : "Both indexes total 40 MB. If unavailable, the original files total about 1.3 GB and take longer to index. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
       <details class="am-group"><summary>Evidence steps and tolerances</summary>
-       <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
+       <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "ms2query", "mist", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
+       <p class="small">Install local models in SIRIUS &amp; MS². MS2Query checks for compatible library structures and shows analogs separately. MIST compares predicted fingerprints in positive mode. These scores share a 44-point budget with SIRIUS and MS².</p>
+       <div class="am-fields">
+       ${slider("ms2queryWeight", "MS2Query points (max)", 0, 35)}
+       ${input("minQueryScore", "Minimum MS2Query score", 0, 1)}
+       ${input("ms2queryTopK", "MS2Query neighbors", 1, 10, 1)}
+       ${slider("mistWeight", "MIST points (max)", 0, 25)}
+       ${input("minMistScore", "Minimum MIST cosine", 0, 1)}
+       ${input("mistFragmentPpm", "MIST fragment ± ppm", 0.1, 100)}
+       ${input("mistMinPeaks", "MIST assigned fragments", 1, 10, 1)}
+       <label>MIST instrument${sel("am-opt-mistInstrument", ["Unknown", "Orbitrap", "QTOF"], o.mistInstrument, 'data-opt="mistInstrument"')}</label></div>
        <div class="am-fields">
        ${input("rtWindow", "Coelution (min)", 0, 10)}${input("minCorrelation", "Ion correlation", 0, 1)}
        ${input("rtTolerance", "Standard RT ± min", 0.001, 10)}${input("fragmentDa", "Fragment ± Da", 0.0001, 1)}
@@ -1342,6 +1451,8 @@ const matching = (() => {
     reviewContext,
     exploreButton,
     reveal,
+    options,
+    payload,
     reset,
     contributors,
     setDriverFilter,

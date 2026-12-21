@@ -79,14 +79,14 @@ function mzminePage() {
           '<div class="pad"><div class="raw-banner"><span class="over">Embedded engine · ' +
             mode +
             "</span><h2>Start with Thermo RAW or open scans</h2><p>Select one file per injection. For polarity-switching acquisitions, only scans matching the selected polarity enter the alignment.</p>" +
-            btn("raw-open", "plus", "Set up processing", "accent") +
+            (localLibrary ? btn("raw-open", "plus", "Set up processing", "accent") : "") +
             (mode === "POS" && p.demo
               ? " " + btn("raw-example", "fit", "Try two simulated runs")
               : "") +
             "</div><p>New runs create new IDs. To avoid a false join, process a fresh polarity in an empty study. Keep the original table for historical projects.</p>" +
-            (hosted
-              ? '<p class="caution">This preview processes files on your private cloud computer. Use the desktop build for local processing.</p>'
-              : "") +
+            (!localLibrary
+              ? '<p class="caution">Use the desktop build to process your RAW files locally.</p>'
+              : '<p class="small">Local processing only. Injections and peak lists stay on this computer. The MZmine run never submits spectra to a web service.</p>') +
             "</div>",
         ) +
         "<div>" +
@@ -97,6 +97,7 @@ function mzminePage() {
   );
 }
 function rawDialog() {
+  if (!localLibrary) throw Error("Open the local desktop app to process raw injections.");
   const occupied =
     !p.demo &&
     (all().length ||
@@ -382,6 +383,7 @@ async function cancelRaw() {
   if (rawToken) await api("lcms-stop", { token: rawToken });
 }
 async function runRaw(simulated = false) {
+  if (!localLibrary) throw Error("Raw processing requires a local desktop session.");
   if (rawBusy) return;
   const files = Array.from($("#injections").files);
   if (!files.length) throw Error("Choose at least one injection.");
@@ -913,7 +915,7 @@ function rawAreas() {
   ]);
 }
 function rawMgf(selectedOnly) {
-  const requested = all().filter((f) => f.trace && (!selectedOnly || f.target));
+  const requested = all().filter((f) => (f.trace || f.fragment) && (!selectedOnly || f.target));
   const blocks = requested
     .filter((f) => f.fragment)
     .map((f) => {
@@ -926,7 +928,7 @@ function rawMgf(selectedOnly) {
         "RTINSECONDS=" + (60 * s.rt).toFixed(5),
         "MSLEVEL=2",
         ...(s.charge
-          ? ["CHARGE=" + s.charge + (mode === "POS" ? "+" : "-")]
+          ? ["CHARGE=" + Math.abs(s.charge) + (mode === "POS" ? "+" : "-")]
           : []),
         ...s.peaks.map((x) => x.join(" ")),
         "END IONS",
@@ -980,6 +982,7 @@ let sampleDrop = new Set(), // names marked for removal
 
 // Open the panel for the current polarity and ask which runs are in memory.
 async function samplesDialog() {
+  if (!localLibrary) throw Error("Manage injections in the local desktop app.");
   const info = rawInfo();
   if (!info) throw Error("Process injections first.");
   sampleDrop = new Set();
@@ -1182,6 +1185,8 @@ function withoutPolarity(project, pol, keepNames) {
     "matching",
     "matchSettings",
     "matchFiles",
+    "ms2Link",
+    "siriusRuns",
     "pathways",
     "profiles",
     "areaColumns",
@@ -1238,6 +1243,7 @@ async function samplesClear() {
 
 // Re-align with the planned set: cached kept runs plus uploaded files.
 async function samplesApply() {
+  if (!localLibrary) throw Error("Re-align injections in the local desktop app.");
   if (rawBusy) return;
   const info = rawInfo(),
     plan = samplePlan();

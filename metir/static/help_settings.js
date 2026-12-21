@@ -21,6 +21,14 @@ const settingHelp = (() => {
       "Subtract the runner-up score from the top score. Scores of 82 and 77 give a lead of 5. A higher minimum lead protects against close alternatives.",
     hmdbWeight: evidenceHelp.human,
     rodentWeight: evidenceHelp.rodent,
+    ms2queryWeight: "A qualifying neighbor earns this maximum times its model score. An analog receives zero identity points. Combined spectral support cannot exceed 44.",
+    minQueryScore: "Choose a similarity cutoff from 0 to 1. The default 0.70 is a screening threshold. The reference must also agree with the precursor mass and ion form.",
+    ms2queryTopK: "Inspect one to ten neighbors per spectrum. A larger number can surface a compatible candidate behind a highly similar analog.",
+    mistWeight: "A qualifying predicted fingerprint earns this maximum times its cosine. MIST cannot distinguish structures that differ only in stereochemistry.",
+    mistFragmentPpm: "MIST needs a plausible formula for each fragment. Choose the mass tolerance for your fragment measurements in parts per million.",
+    mistMinPeaks: "Require enough distinct assigned product formulas among the strongest peaks. Larger values reduce coverage but avoid scoring sparse scans.",
+    mistInstrument: "Choose the instrument that recorded the fragments. Leave Unknown when the acquisition type is uncertain.",
+    minMistScore: "MIST compares predicted structural features with each candidate. The default cosine of 0.80 is an adjustable review rule. It has no probability interpretation.",
     autoPin:
       "When enabled, a strong eligible winner can replace an earlier automatic pin in this scope. Review only preserves existing pins. Manual choices and locked unpins are protected.",
     preview:
@@ -30,7 +38,7 @@ const settingHelp = (() => {
     "am-form":
       "Choose forms compatible with your mobile phase and polarity. Adding an implausible adduct increases the number of unrelated candidates. At least one form must remain checked.",
     autoDownload:
-      "The first real desktop run fetches missing enabled libraries and repairs missing bundled tables. Both search indexes total about 39 MB. The original source files are larger. Turn this off for offline work.",
+      "The first real desktop run fetches missing enabled libraries and repairs missing bundled tables. Both search indexes total about 40 MB. The original source files are larger. Turn this off for offline work.",
     chebi:
       "Use the bundled neutral structures to find candidates by accurate mass. A reference can also link to HMDB. Matching the mass does not resolve isomers.",
     rodents: evidenceHelp.rodent,

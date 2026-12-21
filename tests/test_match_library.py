@@ -148,6 +148,155 @@ def test_imported_spectral_table_with_count_and_accession(trp):
     assert ev["verified"] and ev["accession"] == "MS-01" and ev["strength"] == 0.85
 
 
+def test_query_export_preserves_original_data_and_explicit_feature_link(trp):
+    """Keep the original scan, including precursor and untransformed intensities."""
+    project = dict(
+        features={
+            "POS/101": ion(),
+            "NEG/101": ion(mode="NEG", key="NEG/101"),
+            "POS/7": ion(id="7", key="POS/7"),
+        }
+    )
+    mgf = MGF.replace("FEATURE_ID=101", "FEATURE_ID=POS/101.0\nRTINSECONDS=195")
+    library = MatchLibrary(project, "POS", dict(msp=MSP, mgf=mgf, ms2=False))
+    data = library.query_spectra()
+    assert set(data) == {"POS/101"}
+    scan = data["POS/101"]
+    assert scan["source"] == "MGF" and scan["rt"] == 3.25
+    assert scan["charge"] == 1 and scan["chargeReported"]
+    assert scan["mz"] == ION and scan["peaks"] == [
+        [76.1, 9],
+        [118.07, 16],
+        [146.06, 25],
+        [ION, 1],
+    ]
+    assert library.evaluate(ion(), trp, FORM)["ms2"] == {}
+    scan["peaks"][0][1] = 0
+    assert library.query_spectra()["POS/101"]["peaks"][0][1] == 9
+    # Neither a reference spectrum nor a reported score is a measured scan.
+    project["features"]["POS/101"]["spectra"] = [
+        dict(key=KEY, cosine=1, matchedPeaks=8)
+    ]
+    assert MatchLibrary(project, "POS", dict(msp=MSP)).query_spectra() == {}
+
+
+def test_query_selection_uses_dda_tolerance_and_precedes_scoring(trp):
+    """DDA link and structure mass tolerances are different measured quantities."""
+    fragment = dict(
+        precursor=ION * (1 + 8e-6),
+        linkPpm=10,
+        mode="POS",
+        peaks=[[45.5, 400], [67.8, 200]],
+        rt=6.1,
+    )
+    row = ion(fragment=fragment)
+    project = dict(features={"POS/101": row})
+    lib = MatchLibrary(project, "POS", dict(ppm=5, msp=MSP, mgf=MGF))
+    scan = lib.query_spectra()["POS/101"]
+    assert scan["source"] == "DDA" and scan["mz"] == fragment["precursor"]
+    assert scan["rt"] == 6.1 and scan["peaks"] == fragment["peaks"]
+    assert not scan["chargeReported"]
+    score = lib.evaluate(row, trp, FORM)["ms2"]
+    # A weaker scan that would have hit is not cherry-picked.
+    assert score["status"] == "neutral" and score["matchedPeaks"] == 0
+    assert score["source"].startswith("DDA vs MSP")
+
+
+def test_query_export_negative_mode_and_magnitude_only_charge():
+    """Signed negative scans and signed mode with a charge magnitude agree."""
+    project = dict(features={"NEG/101": ion(mode="NEG", key="NEG/101")})
+    for charge in ("1-", "-1", "1"):
+        mgf = MGF.replace("CHARGE=1+", f"IONMODE=Negative\nCHARGE={charge}")
+        scan = MatchLibrary(project, "NEG", dict(mgf=mgf)).query_spectra()["NEG/101"]
+        assert scan["charge"] == -1 and scan["chargeReported"]
+    with pytest.raises(ValueError, match="No usable MGF scans"):
+        MatchLibrary(project, "NEG", dict(mgf=MGF))
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        dict(mode="NEG"),
+        dict(charge="1-"),
+        dict(charge=2),
+        dict(charge=0),
+        dict(linkPpm=10, precursor=ION * 1.001),
+        dict(linkPpm=9999),
+        dict(peaks=[[ION, 10]]),
+        dict(peaks=[[70, float("nan")]]),
+    ],
+)
+def test_incompatible_scan_never_exported_or_credited(override, trp):
+    """Do not export a wrong-mode scan or a scan without usable fragment peaks."""
+    raw = dict(precursor=ION, peaks=[[76.1, 1], [118.06, 4], [146.06, 9]])
+    row = ion(fragment={**raw, **override})
+    lib = MatchLibrary({"features": {"POS/101": row}}, "POS", dict(msp=MSP))
+    assert not lib.query_spectra()
+    evidence = lib.evaluate(row, trp, FORM)["ms2"]
+    assert evidence["reason"] == "incompatibleQuery" and not evidence["verified"]
+
+
+def test_missing_scan_library_reference_and_incompatible_reference(trp):
+    """Give the next useful action instead of conflating absent inputs with a miss."""
+
+    def reason(row, opt):
+        ev = MatchLibrary({}, "POS", opt).evaluate(row, trp, FORM)["ms2"]
+        assert ev["status"] == "missing" and ev["strength"] == 0 and not ev["verified"]
+        return ev["reason"]
+
+    assert reason(ion(), {"msp": MSP}) == "missingQuery"
+    assert reason(ion(id="888", key="POS/888"), {"mgf": MGF}) == "unlinkedId"
+    assert reason(ion(), {"mgf": MGF}) == "missingLibrary"
+    assert (
+        reason(ion(), {"mgf": MGF, "msp": MSP.replace(KEY, OTHER)})
+        == "missingReference"
+    )
+    assert (
+        reason(ion(), {"mgf": MGF, "msp": MSP.replace(FORM, "[M+Na]+")})
+        == "incompatibleReference"
+    )
+    assert (
+        reason(ion(spectra=[dict(key=OTHER, matchedPeaks=6, cosine=1)]), {})
+        == "incompatibleReport"
+    )
+
+
+def test_sirius_spectral_partial_key_needs_agreeing_reference_structure(trp):
+    """Check SIRIUS connectivity, exact stereochemistry and reference mass."""
+    hit = dict(
+        key=KEY[:14],
+        smiles=trp["smiles"],
+        referenceMz=ION,
+        cosine=0.93,
+        matchedPeaks=6,
+        adduct="M+H",
+        database="SIRIUS",
+    )
+    lib = MatchLibrary({}, "POS", {})
+    assert lib.evaluate(ion(spectra=[hit]), trp, FORM)["ms2"]["verified"]
+    for bad in (
+        dict(key="A" * 14),
+        dict(smiles=""),
+        dict(referenceMz=ION + 0.03),
+        dict(smiles="N[C@H](Cc1c[nH]c2ccccc12)C(=O)O"),
+    ):
+        ev = lib.evaluate(ion(spectra=[{**hit, **bad}]), trp, FORM)["ms2"]
+        assert not ev["verified"] and ev["strength"] == 0
+
+
+def test_ammonium_alias_mgf_and_msp(trp):
+    """Treat the GNPS/MZmine spelling as an ammonium adduct in both files."""
+    mass = trp["mass"] + 18.033823
+    mgf = MGF.replace(str(ION), str(mass)).replace(
+        "CHARGE=", "ADDUCT=[M+NH3+H]+\nCHARGE="
+    )
+    msp = MSP.replace(str(ION), str(mass)).replace(FORM, "[M+H+NH3]+")
+    row = ion(mz=mass)
+    lib = MatchLibrary(dict(features={"POS/101": row}), "POS", dict(mgf=mgf, msp=msp))
+    assert lib.query_spectra()["POS/101"]["adduct"] == "[M+NH4]+"
+    assert lib.evaluate(row, trp, "[M+NH4]+")["ms2"]["verified"]
+
+
 def test_authentic_retention_and_occurrence_are_independent(trp):
     """Only explicit same-matrix detections and declared standards count."""
     table = "chebi_id,rt_min,authentic,matrix,database,evidence,concentration,unit\nCHEBI:16828,6.1,yes,Plasma,Example,detected,2,uM\n"

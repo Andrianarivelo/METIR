@@ -42,10 +42,32 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
-    if task == "match":
-        from .automatch import match
+    if task in ("ms2query-install", "mist-install"):
+        if not data.get("_catalog"):
+            raise ValueError("Install spectral models in the local desktop app.")
+        if task == "ms2query-install":
+            from . import ms2query_tool as tool
+        else:
+            from . import mist_tool as tool
+        return tool.install(mode, options, progress)
+    if task in ("sirius-run", "sirius-install", "spectra-check"):
+        if not data.get("_catalog"):
+            raise ValueError(
+                "SIRIUS and measured spectra require the local desktop app."
+            )
+        from . import sirius, sirius_tool
 
-        return match(project, mode, options, progress, data.get("_catalog"))
+        if task == "sirius-install":
+            return sirius_tool.install(options, progress)
+        if task == "spectra-check":
+            return sirius.coverage(project, mode, options)
+        return sirius.run(project, mode, options, progress)
+    if task == "match":
+        from .automatch import compact_evidence, match
+
+        return compact_evidence(
+            match(project, mode, options, progress, data.get("_catalog"))
+        )
     if task == "formulas":
         from .automatch import predict
 
@@ -81,9 +103,9 @@ def perform(data, progress):
             mapping=data.get("mapping"),
         )
     if task == "processing":
-        from .preprocess import run
+        from .preprocess import run_with_pca
 
-        return run(project, mode, options, progress)
+        return run_with_pca(project, mode, options, data.get("pcaSettings"), progress)
     if task == "pca":
         from .study_pca import run
 

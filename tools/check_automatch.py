@@ -63,6 +63,10 @@ def check(page):
     page.focus("#am-opt-margin")
     assert "runner-up" in page.inner_text("#modal-help .help-field")
     page.uncheck("#am-opt-autoDownload")
+    # Keep this deterministic synthetic standards test independent of local models.
+    page.locator("details.am-group").first.locator("summary").click()
+    page.uncheck("#am-opt-ms2query")
+    page.locator("details.am-group").first.locator("summary").click()
     page.click("[data-preset=strict]")
     assert page.input_value("#am-opt-minScore") == "90"
     assert "90/100" in page.inner_text("#modal-help-reading")

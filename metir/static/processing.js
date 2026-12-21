@@ -22,15 +22,33 @@ let procView;
 function resetProcessingView() {
   procView = { tab: 0, id: "", filter: "All", query: "", offset: 0 };
 }
+// Match the backend's trimmed, case-insensitive labels, including numeric
+// dilution cells. Blanks and excluded injections never enter a LOWESS fit.
+const procLabel = (v) =>
+  String(v ?? "")
+    .trim()
+    .toLowerCase();
+const includedRows = () =>
+  sampleRows().filter(
+    (s) => !["blank", "exclude"].includes(procLabel(s.sample_type)),
+  );
+const hasOrder = (s) =>
+  Number.isSafeInteger(+s.injection_order) && +s.injection_order > 0;
 function initialProcessing() {
-  const qc = sampleRows().filter((s) => s.sample_type?.toLowerCase() === "qc");
-  const refs = qc.filter((s) => s.dilution === "pur").length;
+  const rows = includedRows();
+  const qc = rows.filter((s) => procLabel(s.sample_type) === "qc");
+  const referenceLabel = qc.some((s) => procLabel(s.dilution) === "pur")
+    ? "pur"
+    : String(qc[0]?.dilution ?? "").trim();
+  const refs = qc.filter(
+    (s) => procLabel(s.dilution) === procLabel(referenceLabel),
+  ).length;
   return {
     ...procDefaults,
     useQC: !!qc.length,
-    referenceLabel: refs ? "pur" : qc[0]?.dilution || "",
-    minQC: Math.min(10, refs || qc.length || 10),
-    correct: !!qc.length && qc.every((s) => s.injection_order),
+    referenceLabel,
+    minQC: Math.min(procDefaults.minQC, refs || procDefaults.minQC),
+    correct: refs * procDefaults.fraction >= 4 && rows.every(hasOrder),
   };
 }
 function procForm() {
@@ -57,8 +75,7 @@ function procForm() {
       <div class="space"><h3>Preprocessing settings</h3><span class="small">Original areas · one analytical batch</span></div>
       ${theo ? '<button type="button" class="soft" id="theo">Theo · RPPOS</button>' : ""}
       <button type="button" class="ghost" id="proc-reset">Reset</button>
-      <button type="submit" class="accent" id="proc-run">${icon("fit")}Run processing</button>
-      <button type="submit" class="soft" id="proc-both" title="Use the current Study PCA settings after successful preprocessing">Process + PCA</button>
+      <button type="submit" class="accent" id="proc-run" title="Process original areas, then fit Study PCA using its current settings">${icon("fit")}Process + PCA</button>
     </div>
     <div class="proc-fields">
       ${field("standard", "Standard row ID", true)}${toggle("useQC", "QC screening")}
@@ -96,15 +113,12 @@ function procOptions() {
 function procStatus() {
   const cfg = procOptions(),
     status = $("#proc-status");
-  const rows = sampleRows().filter(
-    (s) => !["blank", "exclude"].includes(s.sample_type?.toLowerCase()),
-  );
+  const rows = includedRows();
   const qc = rows.filter(
-    (s) => s.sample_type?.toLowerCase() === cfg.qcLabel.toLowerCase(),
+    (s) => procLabel(s.sample_type) === procLabel(cfg.qcLabel),
   );
   const n = qc.filter(
-    (s) =>
-      (s.dilution || "").toLowerCase() === cfg.referenceLabel.toLowerCase(),
+    (s) => procLabel(s.dilution) === procLabel(cfg.referenceLabel),
   ).length;
   const standard = p.features[mode + "/" + cfg.standard];
   let msg = [
@@ -122,8 +136,11 @@ function procStatus() {
   ];
   if (cfg.useQC) {
     msg.push(n + " reference QCs");
-    if (cfg.correct && rows.some((s) => !s.injection_order))
+    if (cfg.correct && !rows.every(hasOrder))
       msg.push("Add missing injection orders in Metadata");
+    if (cfg.correct && n * cfg.fraction + 1e-10 < 4)
+      msg.push("LOWESS needs at least four reference QCs in each span");
+    if (!cfg.correct) msg.push("Drift correction off");
     if (n < cfg.minQC) msg.push("Detection threshold exceeds available QCs");
   } else msg.push("QC correction and filters off");
   const stale =
@@ -192,13 +209,7 @@ function bindProcessing() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const both = e.submitter?.id === "proc-both";
       await runPipeline("processing", procOptions());
-      if (both && activeData().summary.retained) {
-        page = "pca";
-        await render();
-        await runPipeline("pca", p.pcaSettings?.[mode] || {});
-      }
     } catch (error) {
       fail(error);
     }
@@ -218,11 +229,18 @@ function drawProcessing() {
     );
     return;
   }
-  const s = r.summary;
+  const s = r.summary,
+    fit = p.pca?.[mode];
+  const pcaStatus = fit
+    ? `${pcaFitCount(fit)} · ${fit.models[0].ids.length} biological samples · PC1 ${fmt(fit.models[0].variance[0], 2)}%`
+    : r.pcaIssue
+      ? "Skipped. " + r.pcaIssue
+      : "Open Study PCA to fit the retained areas.";
   root.innerHTML = `<div class="metrics large">
     ${metric("Original", s.input)}${metric("Normalized", s.normalized)}${metric("Detectable", s.detected)}
     ${metric("Drift corrected", s.corrected)}${metric("Retained of detectable", s.retained + (s.detected ? " · " + val((100 * s.retained) / s.detected, 2) : ""))}
     </div>
+    <p id="proc-pca-status" role="status" class="${r.pcaIssue ? "warn" : "small"}">Study PCA · ${esc(pcaStatus)}</p>
     ${r.warnings.map((x) => `<p class="warn">${esc(x)}</p>`).join("")}
     <div class="tabs proc-tabs">${procTabs.map((t, i) => `<button data-proctab="${i}" class="${procView.tab === i ? "active" : ""}">${t}</button>`).join("")}</div><div id="proc-panel"></div>`;
   const paint = () => {

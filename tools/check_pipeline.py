@@ -132,12 +132,19 @@ def check(page, folder, output, screenshots=None):
     export('[data-grid="csv"]', "sample-sheet.csv")
     click("go-processing")
     page.click("#theo")
+    assert page.locator('#proc-form [type="submit"]').count() == 1
+    assert "Process + PCA" in page.inner_text("#proc-run")
     start = perf_counter()
     page.click("#proc-run")
     page.wait_for_selector(".proc-tabs")
     sync()
-    print("Processed and saved", perf_counter() - start, flush=True)
+    print("Processed, fitted PCA and saved", perf_counter() - start, flush=True)
     assert page.evaluate("activeData().summary.retained") == 1333
+    assert page.evaluate("p.pca.POS.source === 'Filtered' && !activeData().studyPca")
+    assert "8 fits" in page.inner_text("#proc-pca-status")
+    automatic = page.evaluate("p.pca.POS.models[0]")
+    assert abs(automatic["variance"][0] - 24.010803) < 0.0001
+    assert abs(automatic["tests"][0]["rho"] + 0.837069) < 0.0001
     capture("processing")
     for i, stage in enumerate(["overview", "standard", "drift", "audit", "export"]):
         page.click(f'[data-proctab="{i}"]')
@@ -186,9 +193,10 @@ def check(page, folder, output, screenshots=None):
             rows = list(csv.reader(content.decode().splitlines()))
             assert len(rows) == 129 and len(rows[0]) == 1350
     click("go-pca")
+    page.wait_for_selector(".pca-plots")
     start = perf_counter()
     page.click("#pca-run")
-    page.wait_for_selector(".pca-plots")
+    page.wait_for_function("() => !pendingJob")
     sync()
     print("PCA and saved", perf_counter() - start, flush=True)
     assert page.evaluate("p.pca.POS.models.length") == 8
@@ -300,10 +308,12 @@ def check(page, folder, output, screenshots=None):
     sync()
     assert page.evaluate("p.pca.POS.models.length") == 8
     click("go-processing")
-    page.click("#proc-both")
-    page.wait_for_selector(".pca-plots")
+    # Submitting from a field has to run the same combined job as a click.
+    page.press('#proc-form [name="standard"]', "Enter")
+    page.wait_for_function("() => !pendingJob")
     sync()
-    assert page.evaluate("p.pca.POS.models.length") == 8
+    assert "8 fits" in page.inner_text("#proc-pca-status")
+    assert page.evaluate("p.pca.POS.models.length === 8 && !p.models.POS.length")
     # Editing a sorted range must update the visible samples only.
     click("go-metadata")
     page.fill("#sheet-query", original_group)

@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from . import io, chem
 from .demo import demo
 from .batches import Batches
+from .fragment_link import FragmentBatch
 from .workflow import Jobs, perform, preview
 from .workspace import Library
 from .catalogs import Catalog
@@ -160,7 +161,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            binary = self.path in ("/api/lcms-file", "/api/match-upload")
+            binary = self.path in (
+                "/api/lcms-file",
+                "/api/match-upload",
+                "/api/fragment-file",
+            )
             mime = "application/octet-stream" if binary else "application/json"
             if (
                 self.headers.get("X-Metir") != "studio"
@@ -174,6 +179,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Cross-origin requests are disabled.")
             length = int(self.headers.get("Content-Length", 0))
             jobs = self.server.batches
+            # Never start an acquisition transfer or external process on a
+            # hosted preview. Only a loopback desktop can accept these files.
+            if not self.local() and (
+                self.path.startswith(
+                    ("/api/fragment-", "/api/sirius-", "/api/spectrum-models")
+                )
+                or self.path
+                in ("/api/lcms-file", "/api/lcms-start", "/api/lcms-finish")
+            ):
+                raise ValueError(
+                    "Use METIR on this computer to process local injections."
+                )
             if self.path == "/api/match-upload":
                 if not self.local():
                     raise ValueError("Reference index installation is desktop only.")
@@ -183,6 +200,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError(
                         "Each injection must be nonempty and at most 8 GiB."
                     )
+                if self.path == "/api/fragment-file":
+                    jobs = self.server.fragments
+                    self.connection.settimeout(120)
                 result = jobs.add(
                     self.headers.get("X-Job"),
                     self.rfile,
@@ -193,7 +213,30 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0 < length <= LIMIT:
                     raise ValueError("Request exceeds 128 MiB. Split your files.")
                 req = json.loads(self.rfile.read(length))
-                if self.path == "/api/lcms-start":
+                if self.path == "/api/fragment-start":
+                    result = self.server.fragments.begin(req)
+                elif self.path == "/api/fragment-stop":
+                    result = self.server.fragments.abort(req["token"])
+                elif self.path == "/api/fragment-finish":
+                    result = self.server.fragments.finish(req["token"])
+                elif self.path == "/api/sirius-status":
+                    from . import sirius_tool
+
+                    result = sirius_tool.status()
+                elif self.path == "/api/spectrum-models":
+                    from . import ms2query_tool, mist_tool
+
+                    mode = req.get("mode")
+                    if mode not in ("POS", "NEG"):
+                        raise ValueError("Choose POS or NEG.")
+                    result = dict(
+                        ms2query=ms2query_tool.status(mode), mist=mist_tool.status(mode)
+                    )
+                elif self.path == "/api/sirius-account":
+                    from . import sirius_tool
+
+                    result = sirius_tool.account(req.get("open") is True)
+                elif self.path == "/api/lcms-start":
                     result = jobs.begin(req)
                 elif self.path == "/api/lcms-stop":
                     result = jobs.abort(req["token"])
@@ -214,7 +257,19 @@ class Handler(BaseHTTPRequestHandler):
                 elif self.path == "/api/job-start":
                     # The client cannot choose a local path or impersonate the catalog.
                     req.pop("_catalog", None)
-                    if req["task"] in ("match", "index-library") and self.local():
+                    if (
+                        req["task"]
+                        in (
+                            "match",
+                            "index-library",
+                            "sirius-install",
+                            "sirius-run",
+                            "spectra-check",
+                            "ms2query-install",
+                            "mist-install",
+                        )
+                        and self.local()
+                    ):
                         req["_catalog"] = self.server.catalog
                     result = self.server.jobs.begin(req)
                 elif self.path == "/api/job-status":
@@ -244,6 +299,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve(host="127.0.0.1", port=0, archive=None, library_path=None):
     service = ThreadingHTTPServer((host, port), Handler)
     service.batches = Batches()
+    service.fragments = FragmentBatch()
     service.jobs = Jobs()
     service.library = Library(library_path)
     service.catalog = Catalog(Path(service.library.path).parent)

@@ -72,12 +72,12 @@ INDEXES = {
         2,
     ),
     "gnps": IndexRelease(
-        drive_url("1__LJQcnA5GSJpvbL4FdroKfC2dSjiPl0"),
-        24403599,
-        "2ea5447f1a4f9c0a4e7e4ed1ce082129d6afbe095a2a744501fa9319ef9a0c7c",
-        57049088,
-        "7eba88f697663ed84e0fa361456b712cce6e556b8dd157e01e44c31681268430",
-        1,
+        drive_url("1Z4tSw1tzAHwaNI5Gj_i3-NZMNCD5SOLk"),
+        25374870,
+        "787fb26e8955acb1ba26a2b564de8925ca4b03cb756fa7c1c8276a53e2b0d9f5",
+        58667008,
+        "d132cfaaf7dd2529c676f36d2cbf3dbcbd4883875936113c4cf0624d76c442b0",
+        2,
     ),
 }
 

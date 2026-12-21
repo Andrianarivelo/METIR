@@ -192,9 +192,11 @@ On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match
 
 The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 15 animated tutorials.
 
-The first real desktop run downloads missing enabled HMDB and GNPS indexes (about 39 MB combined). METIR checks their integrity, caches them locally and falls back to original reference files if needed. Disable automatic downloads in **Settings** to work offline.
+The first real desktop run downloads missing enabled HMDB and GNPS indexes (about 40 MB combined). METIR checks their integrity, caches them locally and falls back to original reference files if needed. Disable automatic downloads in **Settings** to work offline.
 
 **HMDB searches human candidates for every species**, including rat and mouse. The HMDB button in Search shows features with a direct hit. Adjust the human bonus independently of [rodent evidence](metir/data/RODENT_NOTICE.txt). [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission.
+
+For a CSV alignment, open **SIRIUS** to attach the original RAW or mzML runs or a measured MGF. Choose **Match MS² locally** for GNPS, [MS2Query](https://github.com/iomega/ms2query) and optional positive-mode [MIST](https://github.com/coleygroup/MIST) fingerprint scoring. Install the desired models once. Each model can also run inside **Search → Auto-match** and **ASCA+ → Match significant**. [Setup, review filters and scoring](docs/AUTO_MATCH.md#run-spectral-models-locally) explain the controls. The embedded MZmine run stays local. SIRIUS web analysis is a separate action that needs permission each time.
 
 ## Run a study
 
@@ -248,7 +250,7 @@ For a tabular alternative to the notebook, use `selection.csv` in a fresh projec
 | Existing MZmine alignment | Import the original aligned table with `row ID`, `row m/z`, `row retention time` in minutes and optional sample peak areas. Preserve the initial IDs when revisiting an ASCA+ analysis. A fresh alignment assigns new IDs. |
 | Saved ASCA+ analysis | Import a saved `.ipynb` or an `.eml` with attached notebooks. Review sections 8, 9, 9bis and 9ter in **Figures**. METIR reads saved outputs without running notebook code. Check image labels against the original tables. |
 | Full ASCA+ results | Under **Evidence**, import the results workbook with `Contrasts_all_features` or a full contrast CSV per polarity. Compare paired estimates before and after injection-order adjustment. Use **Figure IDs** to export selections and **Ion links** to review possible related ions. |
-| SIRIUS results | Prepare an MGF with `FEATURE_ID` and run SIRIUS separately. Import structure identifications, CANOPUS classes and spectral matches. Use **Study** to check unmatched IDs. |
+| SIRIUS results | Link measured spectra and choose **Run SIRIUS + match** or import existing structure identifications, CANOPUS classes and spectral matches. Use **Study** to check unmatched IDs. |
 
 Import the two polarities separately, then use [Combine](docs/MANUAL.md#combine-rpos-and-rneg) to compare them. For statistics, match metadata sample names to the area columns or full injection filenames. Use independent biological replicates and check the [methods and limits](docs/METHODS.md) before interpreting effects or assigning identities. The embedded mzmine subset is adapted under the [MIT licence](metir/mzmine/LICENSE.txt).
 

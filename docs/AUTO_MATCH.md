@@ -34,7 +34,7 @@ On the first run in a real desktop project, METIR downloads missing enabled libr
 | Source | What METIR uses |
 | --- | --- |
 | [ChEBI](https://www.ebi.ac.uk/chebi/) | Bundled release 258, 33,352 curated neutral records. The [attribution](../metir/data/NOTICE.txt) covers the structure subset and 4,505 accession links to HMDB. |
-| [GNPS](https://library.gnps2.org/libraries) | The search index contains 9,522 compatible spectra (24.4 MB compressed). Fallback uses the GNPS-LIBRARY MGF from the publisher or a verified backup. METIR scores a spectrum when the measured ion is explicitly linked and the precursor and ion form are compatible. |
+| [GNPS](https://library.gnps2.org/libraries) | The search index contains 9,656 compatible spectra (25.4 MB compressed). Fallback uses the GNPS-LIBRARY MGF from the publisher or a verified backup. METIR scores a spectrum when the measured ion is explicitly linked and the precursor and ion form are compatible. |
 | [HMDB 5.0](https://hmdb.ca/downloads) | The search index contains 206,021 metabolites (14.7 MB compressed). Fallback uses the verified All Metabolites ZIP from Drive or the publisher. Commercial use requires permission under [HMDB terms](https://hmdb.ca/about). Credit Wishart et al., [HMDB 5.0](https://doi.org/10.1093/nar/gkab1062), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The local index retains selected fields and checks structure consistency. |
 | [Rat serum](https://www.ebi.ac.uk/metabolights/MTBLS13869) and [rat plasma](https://www.ebi.ac.uk/metabolights/MTBLS12949) | 371 serum annotations with a reported full structure key. The 88 plasma links are indirect, using a unique ChEBI cross-reference, compatible ion mass and stereochemistry filter. |
 | [Mouse plasma](https://doi.org/10.3390/metabo9050101) | 505 annotations with a reported full key from Metabolomics Workbench ST001154. The three rodent datasets together cover 899 distinct keys. See [methods and attribution](../metir/data/RODENT_NOTICE.txt) for exclusions and reproduction. |
@@ -42,6 +42,27 @@ On the first run in a real desktop project, METIR downloads missing enabled libr
 METIR installs enabled HMDB and GNPS indexes once under `~/.metir/match-libraries`. First use checks the sizes and SHA-256 digests of the compressed and expanded [reference copies](https://drive.google.com/drive/folders/1LockRNohtcdm29wR68Au63QKfKiqYLEo), then verifies SQLite integrity. A missing or damaged bundled table can be restored from a separate 2.6 MB archive in the same folder. Recovery writes to `~/.metir/reference` and leaves the application files intact. If an index is unavailable, the original files together total about 1.3 GB and may take several minutes to process.
 
 **Run details** shows the actual sources, counts, checksums and settings used for the last run. If downloads fail, a warning names unavailable sources and matching continues with available evidence. Automatic setup preserves custom indexes. Manual replacement changes future runs for all local studies. Cancelling preserves the previous version. For manual import use a GNPS reference MGF or HMDB XML, a ZIP containing one XML, or a CSV/TSV with accession, name, formula, monoisotopic_mass, inchikey, and optional neutral smiles, status and biospecimen_locations. A full key or a verifiable neutral structure is required.
+
+## Link measured spectra
+
+The desktop **SIRIUS** page handles both embedded MZmine results and existing alignments. Use **Link RAW or mzML** to attach observed fragments to the original rows of a CSV. With the default settings a scan needs compatible polarity, charge and isolation, a unique precursor within 10 ppm and 0.1 min, and positive peak area in its injection when area columns exist. The most intense usable product spectrum represents the row. The original measurements stay unchanged. Known ambiguous assignments are excluded. The scan time, injection, precursor error and acquisition digest stay in the local project. No raw file is sent to a remote server.
+
+Alternatively, **Attach MGF** joins measured spectra by `FEATURE_ID`, polarity and `PEPMASS`. A CSV containing areas cannot supply fragments by itself. Use **Check coverage** to count compatible rows. A scan can have no exact-key GNPS reference even with adequate measured fragments. Inspect the MS² explanation for the selected candidate.
+
+## Run spectral models locally
+
+On the desktop choose a polarity, then install each desired model in **SIRIUS**. Installation downloads pinned public artifacts under `~/.metir/tools`. Large model downloads require a separate action. The database download setting concerns GNPS and HMDB. Once installed, models use local inputs and do not require a SIRIUS account. The application caches recent scores in memory by spectrum, polarity, release and model inputs. A change to an evidence cutoff can reuse those scores.
+
+* [MS2Query 1.5.4](https://github.com/iomega/ms2query) uses the official [positive](https://zenodo.org/records/13348638) or [negative](https://zenodo.org/records/13348683) model files. Allow about 3.12 GB for POS or 1.29 GB for NEG, plus the shared Python environment. Enabled by default when installed, it retrieves three distinct neighbors per measured spectrum. Choose 1 to 10 in **Settings → Evidence steps and tolerances**. Check **MS2Query neighbors** in Search and download **Neighbors CSV** to examine even those outside the precursor window. Only compatible structures contribute to ranking.
+* [Coley group MIST](https://github.com/coleygroup/MIST) is optional and off by default. Its [pretrained CANOPUS checkpoint](https://doi.org/10.5281/zenodo.24964821) runs locally on CPU. The installer targets x86-64 Windows and Linux source installations with Python 3.11 to 3.13. Allow about 480 MB of downloads. Enable **MIST** in POS for positive singly charged precursors. METIR checks neutral structures, assigns fragment formulas under each supported ion hypothesis, predicts fingerprint probabilities and measures cosine against a 4,096-bit radius-2 Morgan fingerprint without chirality. The default 20 ppm fragment window and three assigned product formulas can be changed along with the instrument profile. Missing structures, unsupported forms, precursor mismatches or too few assigned fragments leave no score. The comparison cannot establish stereochemistry. See [Goldman and colleagues](https://doi.org/10.1038/s42256-023-00708-3) for the original approach.
+
+Choose **Match MS² locally** or **Search → Auto-match**. For a smaller scope, **ASCA+ → Match significant** runs the enabled models on the selected effect's feature-wise discoveries. **MS2Query support** and **MIST support** show the first candidate with credited points per feature and its actual rank. Switch to **All ions** for the overall leaders. **Run details** lists model versions, coverage, skips and settings. The score columns in **Evidence CSV** distinguish raw similarity from awarded points.
+
+## Launch SIRIUS
+
+Use the desktop installer for SIRIUS 6, or point `METIR_SIRIUS` to a locally installed CLI executable. Use **SIRIUS account** for sign-in and **Check login** for status. Check the [account and license](https://v6.docs.sirius-ms.io/account-and-license/) and applicable terms. A subscription shown on a website does not sign in the local client.
+
+Choose the instrument and analysis. **Run SIRIUS + match** starts the [CLI](https://v6.docs.sirius-ms.io/cli/) with selected measured spectra and private numeric IDs, then reads the summary tables back into the study and reranks candidates. The temporary workspace is discarded. Results retain the input digest, version, settings, counts and mapping to original IDs. Formulas can help rank compositions. For structure or class prediction, each online run needs explicit permission to share the selected spectra with SIRIUS services. No sample names, peak-area matrix or study identifiers are included in the exported MGF. The vendor client can perform account and license checks even for formulas. Use local matching without SIRIUS when working offline.
 
 ## Review human database candidates
 
@@ -76,12 +97,16 @@ Scores are review heuristics. They have no calibrated probability or false ident
 | Formula | 6 | Check neutral monoisotopic mass, unsaturation and broad elemental ratios. **Predict formula** is a limited CHNOPS search, independent of naming. |
 | Isotopes and ion partners | 10 + 8 | Compare correlated M+1/M+2 signals with a theoretical envelope. Look for coeluting adducts using peak shape or area profiles. A suspected isotope child blocks auto-pinning. |
 | Sample quality | 4 | Two points per available passing criterion. Default mean sample/blank ≥ 3 and reference QC RSD ≤ 30%. Missing values earn zero. You can require both checks. |
-| SIRIUS and MS² | 14 + 40, capped at 44 together | Use compatible reported ranks and identity agreement. Exact spectral credit requires sufficient cosine and matched fragments. Local scoring uses square-root intensities, one-to-one fragment matching and excludes the precursor. Analog hits do not verify a candidate. |
+| SIRIUS and MS² | 14 + 40 | Use compatible reported ranks and identity agreement. A SIRIUS formula alone can add 1.68 points. Exact spectral credit requires sufficient cosine and matched fragments. Local scoring uses square-root intensities, one-to-one fragment matching and excludes the precursor. |
+| MS2Query | 24 by default | Multiply the configured weight by the similarity for a compatible full structure key and ion form at or above 0.70. Check the measured and theoretical precursors. Below-threshold and analog hits receive zero. |
+| MIST | 8 by default when enabled | Multiply the configured weight by fingerprint cosine at or above 0.80. This threshold is an adjustable review heuristic. |
 | Retention | 25 | Same-method authentic standards get the strongest credit. Unverified RT and a validated local logP trend get at most one quarter of this weight. |
 | Human and rodent references | 4 + 6 by default | A ChEBI-to-HMDB link receives half the HMDB weight, a matching HMDB key three quarters, and an entry with specimen information the full weight. A rodent record receives half across species, three quarters within species, or full weight in the same species and specimen. Indirect rodent links earn half of that amount. Each database family contributes at most once. |
 | Study matrix record | 2 | Requires a documented detection and matching matrix. HMDB credit is counted once. A human record cannot establish a rat measurement. |
 
 Missing or disabled evidence contributes zero. Conflicting formulas, isotope patterns, quality failures and authentic RT conflicts subtract 18, 12, 12 and 18 points respectively and block auto-pinning. The total is clipped to 0–100. METIR compares distinct full-key and ion-form candidates. Automatic assignment requires the score and lead thresholds, plausible formula, no blocking conflicts and either an eligible MS² match or an authentic RT match corroborated by ions, isotopes or a leading full-key SIRIUS result. Unresolved stereoisomers remain in review.
+
+All four spectral methods may draw from one scan. Positive points share a maximum of 44, allocated to verified MS² first, then MS2Query, SIRIUS and MIST. Their raw scores are preserved even when the remaining budget is zero. Neither model by itself meets the independent evidence requirement for automatic pinning.
 
 A **?** before a molecule means a provisional leading hypothesis. You can turn these labels off. They never establish a pathway identity. Pins take precedence over imported candidate names, followed by provisional labels and then the original ID. Existing figures captured from notebooks or saved to a figure board are snapshots.
 
@@ -97,6 +122,8 @@ For imported results, use explicitly feature-wise `feature_q`, `feature_bh_q`, `
 python -m pytest tests -q
 python tools/check_automatch.py
 python tools/check_match_review.py
+python tools/check_sirius.py
+python tools/check_sirius.py --models  # requires installed MS2Query POS and MIST
 python tools/check_feature_labels.py
 python tools/benchmark_matching.py --project path/to/your.metir --factors group sex --term group
 python tools/benchmark_matching.py --plot-only

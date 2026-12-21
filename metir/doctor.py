@@ -81,6 +81,8 @@ def check():
             "matching.js",
             "match_review.js",
             "matching.css",
+            "sirius.js",
+            "sirius.css",
             "charts.js",
             "results.js",
             "lcms.js",

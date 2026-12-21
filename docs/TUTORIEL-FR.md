@@ -110,9 +110,11 @@ Dans **Statistics**, choisis les groupes de référence et de comparaison. L’A
 
 ## Du spectre au candidat
 
-Dans MZmine, exporte le MGF en conservant `FEATURE_ID`. Dans **SIRIUS**, utilise **Subset MGF**. Note les numéros absents et vérifie que les spectres MS² sont disponibles.
+Dans **SIRIUS**, relie les injections d’origine avec **Link RAW or mzML** ou importe un MGF avec **Attach MGF** en conservant `FEATURE_ID` et `PEPMASS`. Vérifie la couverture avec **Check coverage**. Le CSV des aires ne contient pas les fragments.
 
-Dans le logiciel SIRIUS, vérifie le profil Orbitrap, la tolérance MS² de 15 ppm, les adduits, les bases disponibles et la recherche spectrale. Confirme les signes des adduits en mode négatif avec la plateforme. Lance le calcul dans SIRIUS puis réimporte les tableaux de structures, classes CANOPUS et correspondances spectrales.
+**Match MS² locally** compare les spectres à GNPS et aux références locales. Installe MS2Query pour la polarité active. Les analogues restent visibles sans recevoir de points d’identité. Pour les ions positifs, tu peux aussi activer MIST pour comparer les empreintes moléculaires prédites avec celles des candidats. Ajuste les seuils dans **Settings**. Les deux options fonctionnent aussi dans **ASCA+ → Match significant**.
+
+Pour lancer SIRIUS depuis METIR, ouvre **SIRIUS account**, connecte-toi puis utilise **Check login**. Vérifie le profil instrumental, les tolérances, les adduits et les bases. **Run SIRIUS + match** réintègre les résultats. CSI:FingerID et CANOPUS demandent une autorisation distincte pour chaque envoi de spectres.
 
 Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif de −8 est supérieur à −130. Vérifie le spectre, les alternatives et la stéréochimie avant de retenir un nom. L’InChIKey complet permet de chercher le nom IUPAC dans PubChem. NPClassifier propose des classes à partir du SMILES. Chaque interrogation externe nécessite un choix explicite.
 

@@ -521,7 +521,7 @@ const studyPca = (() => {
       heading +
       `<div class="page" id="study-pca">
       ${settingsForm()}
-      <div id="pca-results">${data() ? scorePanel() : ""}</div>
+      <div id="pca-results">${data() ? scorePanel() : activeData()?.pcaIssue ? `<p class="warn">Processing completed. Study PCA skipped. ${esc(activeData().pcaIssue)} Review the settings before running PCA again.</p>` : ""}</div>
       <div id="pca-quality">${quality() ? qcPanel() : ""}</div>
     </div>`
     );

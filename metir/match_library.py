@@ -52,8 +52,14 @@ def _text(value):
 def _number(value):
     """Never allow a nonfinite value into a comparison or JSON export."""
     try:
-        result = float(_text(value).replace(",", "."))
-    except ValueError:
+        # Thousands of linked DDA scans already contain numeric values. Avoid
+        # round-tripping millions of intensities through decimal strings.
+        result = (
+            float(value)
+            if type(value) in (float, int)
+            else float(_text(value).replace(",", "."))
+        )
+    except (ValueError, OverflowError):
         return None
     return result if math.isfinite(result) else None
 
@@ -309,6 +315,7 @@ class MatchLibrary:
         if mode not in reference.ADDUCTS:
             raise ValueError("Choose POS or NEG for spectral matching.")
         self.mode = mode
+        self._features = project.get("features", {})
         self.use_ms2 = settings.get("ms2", True)
         self.use_rt = settings.get("retention", True)
         self.use_biology = settings.get("biology", True)
@@ -330,12 +337,12 @@ class MatchLibrary:
         self._standards = defaultdict(list)
         self._records = {}
         self._counts = dict(standards=0, msp=0, mgf=0, skippedMsp=0, skippedMgf=0)
-        # Candidates for a given feature are evaluated together. Avoid retaining
-        # another copy of a potentially very large project in the library.
+        # Candidates for a feature are evaluated together. Cache prepared
+        # spectra only for the current row and retain the original project by reference.
         self._last = None
         self._imported = defaultdict(list)
         self._gnps = None
-        self._query_cache = {}
+        self._queries = None
         self._trend = None
         standards = _file(settings, "standards", MAX_STANDARD_BYTES)
         msp = _file(settings, "msp", MAX_FILE_BYTES)
@@ -364,19 +371,32 @@ class MatchLibrary:
             if self.mode == "POS"
             else {"n", "negative", "neg", "-", "1-", "-1"}
         )
-        return all(
-            not row.get(field) or _text(row[field]).lower() in accepted
-            for field in ("polarity", "ionmode", "charge")
-        )
+        for field in ("polarity", "ionmode", "ionMode", "mode", "charge"):
+            value = _text(row.get(field)).lower()
+            if value and value not in accepted:
+                # Some exports carry a separate unsigned charge magnitude.
+                # Require explicit signed mode in this case.
+                if (
+                    field == "charge"
+                    and value == "1"
+                    and any(
+                        row.get(tag)
+                        for tag in ("polarity", "ionmode", "ionMode", "mode")
+                    )
+                ):
+                    continue
+                return False
+        return True
 
     def _form(self, row):
         """Recognize the app's ion forms and refuse contradictory tags."""
-        names = {name.upper(): name for name in self.forms}
         forms = set()
         for field in ("adduct", "precursortype", "iontype"):
             label = _text(row.get(field)).replace(" ", "").replace("−", "-").upper()
             if label:
-                forms.add(names.get(label))
+                # Share GNPS spellings (including M+H) but never switch modes.
+                form = gnps.FORMS.get(label)
+                forms.add(form[1] if form and form[0] == self.mode else None)
         if len(forms) > 1 or None in forms:
             raise ValueError("Unknown or conflicting ion form.")
         return next(iter(forms), "")
@@ -467,7 +487,13 @@ class MatchLibrary:
                     label = header.get("featureid")
                     if not label or not precursor or "pepmass" not in header:
                         raise ValueError("MGF needs FEATURE_ID and PEPMASS.")
-                    key = label
+                    # Preserve the MZmine row ID. A SCANS number or a title
+                    # cannot establish the link to an aligned feature.
+                    if "/" in label:
+                        prefix, _, label = label.partition("/")
+                        if prefix.upper() != self.mode or not label or "/" in label:
+                            raise ValueError("MGF feature polarity does not match.")
+                    key = re.sub(r"^(\d+)\.0+$", r"\1", label)
                 else:
                     key, candidate = _identity(header, "MSP")
                     if not precursor:
@@ -488,6 +514,16 @@ class MatchLibrary:
                 tic=sum(p[1] for p in spectrum["peaks"]),
             )
             if kind == "mgf":
+                # CSI:FingerID must receive the original peaks, never the
+                # merged, root-normalized vectors used for cosine scoring.
+                entry.update(
+                    source="MGF",
+                    raw=spectrum["peaks"],
+                    chargeReported=bool(_text(header.get("charge"))),
+                )
+                seconds = _number(header.get("rtinseconds"))
+                if seconds is not None and seconds >= 0:
+                    entry["rt"] = seconds / 60
                 self._scans[key].append(entry)
             else:
                 self._hits[key].append(entry)
@@ -516,7 +552,7 @@ class MatchLibrary:
         if self._last is feature:
             return
         self._last = feature
-        self._query_cache = {}
+        self._queries = None
         self._imported.clear()
         if not self.use_ms2:
             return
@@ -524,10 +560,26 @@ class MatchLibrary:
             if not isinstance(hit, dict) or not self._mode(hit):
                 continue
             try:
-                key, candidate = _identity(hit, "Imported MS²")
+                # SIRIUS can report only the connectivity block alongside a
+                # reference SMILES. Resolve the *full* key from that structure
+                # and reject disagreement. A prefix by itself earns no credit.
+                prefix = _text(hit.get("inchikey") or hit.get("key")).upper()
+                if len(prefix) == 14 and hit.get("smiles"):
+                    key, candidate = _identity(
+                        dict(hit, key="", inchikey=""), "Imported MS²"
+                    )
+                    if key[:14] != prefix:
+                        continue
+                else:
+                    key, candidate = _identity(hit, "Imported MS²")
                 adduct = self._form(hit)
             except ValueError:
                 continue
+            if _text(hit.get("referenceMz")):
+                mz = _number(feature.get("mz"))
+                precursor = _number(hit["referenceMz"])
+                if not mz or not precursor or not self._close(mz, precursor):
+                    continue
             cosine = _number(hit.get("cosine"))
             if cosine is None or not 0 <= cosine <= 1:
                 continue
@@ -580,35 +632,104 @@ class MatchLibrary:
                     matched.setdefault(hit["key"], record)
         return list(matched.values())
 
-    def _query(self, feature, mz, adduct):
-        """Use a single measured scan chosen before any spectral comparisons.
+    @staticmethod
+    def _label(feature):
+        """Use the declared alignment ID, never a scan number."""
+        return _text(feature.get("id")) or _text(feature.get("key")).split("/")[-1]
 
-        For replicate scans use maximum total ion current, as in LC-MS
-        alignment. Explicit study links and precursor agreement are required.
-        """
-        if adduct in self._query_cache:
-            return self._query_cache[adduct]
-        label = _text(feature.get("id")) or _text(feature.get("key")).split("/")[-1]
-        sources = []
-        options = self._scans.get(label, ())
-        for scan in options:
-            if (not scan["adduct"] or scan["adduct"] == adduct) and self._close(
-                mz, scan["mz"]
+    def _measured(self, feature):
+        """Validate both sources once before using a scan for scoring or export."""
+        mz = _number(feature.get("mz"))
+        if not mz or mz <= 0 or feature.get("mode", self.mode) != self.mode:
+            return []
+        options = [
+            scan
+            for scan in self._scans.get(self._label(feature), ())
+            if self._close(mz, scan["mz"])
+        ]
+        raw = feature.get("fragment")
+        if isinstance(raw, dict):
+            # mzML stores a charge magnitude with polarity on the enclosing scan.
+            # Signed charge strings must agree with the polarity of the study.
+            tags = dict(raw)
+            if _text(tags.get("charge")) == "1":
+                tags.pop("charge")
+            precursor = _number(raw.get("precursor"))
+            # DDA precursor linking uses its own explicit tolerance. The separate
+            # structure mass window remains at the user's configured ppm.
+            link_ppm = _number(raw.get("linkPpm", self.ppm))
+            if (
+                self._mode(tags)
+                and precursor
+                and precursor > 0
+                and link_ppm
+                and 0 < link_ppm <= 50
+                and abs(mz - precursor) <= mz * link_ppm * 1e-6
             ):
-                sources.append((scan["tic"], "MGF", scan["peaks"]))
-        raw = feature.get("fragment") or {}
-        precursor = _number(raw.get("precursor"))
-        if (
-            precursor
-            and self._close(mz, precursor)
-            and _text(raw.get("charge")) in ("", "1")
-        ):
-            peaks = _peaks(raw.get("peaks"), precursor, self.fragment_da)
-            if peaks:
-                sources.append((sum(float(p[1]) for p in raw["peaks"]), "DDA", peaks))
-        query = max(sources, key=lambda item: item[0])[1:] if sources else None
-        self._query_cache[adduct] = query
-        return query
+                try:
+                    adduct = self._form(tags)
+                except ValueError:
+                    return options
+                peaks = _peaks(raw.get("peaks"), precursor, self.fragment_da)
+                if peaks:
+                    options.append(
+                        dict(
+                            source="DDA",
+                            chargeReported=bool(_text(raw.get("charge"))),
+                            mz=precursor,
+                            adduct=adduct,
+                            rt=_number(raw.get("rt")),
+                            peaks=peaks,
+                            raw=raw["peaks"],
+                            tic=sum(_number(p[1]) for p in raw["peaks"]),
+                        )
+                    )
+        return options
+
+    def query_spectra(self):
+        """Return one real, feature-linked MS² scan per ion for external analysis.
+
+        Highest total ion current is chosen independently of any library hit.
+        Return fresh lists of untransformed peaks and retention times in minutes.
+        This intentionally excludes reference spectra and imported score tables.
+        """
+        result = {}
+        for key, feature in self._features.items():
+            if "/" in key and key != f"{self.mode}/{self._label(feature)}":
+                continue
+            scan = max(
+                (
+                    s
+                    for s in self._measured(feature)
+                    if not s["adduct"] or s["adduct"] in self.selected
+                ),
+                key=lambda s: s["tic"],
+                default=None,
+            )
+            if scan is None:
+                continue
+            rt = scan.get("rt")
+            if rt is None:
+                rt = _number(feature.get("rt"))
+            result[key] = dict(
+                mz=scan["mz"],
+                peaks=[[_number(p[0]), _number(p[1])] for p in scan["raw"]],
+                rt=rt if rt is not None and rt >= 0 else None,
+                source=scan["source"],
+                adduct=scan["adduct"],
+                charge=1 if self.mode == "POS" else -1,
+                chargeReported=scan["chargeReported"],
+            )
+        return result
+
+    def _query(self, feature, adduct):
+        """Select the strongest compatible scan before testing any reference."""
+        if self._queries is None:
+            self._queries = sorted(self._measured(feature), key=lambda s: -s["tic"])
+        for scan in self._queries:
+            if not scan["adduct"] or scan["adduct"] == adduct:
+                return scan["source"], scan["peaks"]
+        return None
 
     def _similarity(self, source, cosine, count):
         """Never treat a strong cosine alone as a verified spectral hit."""
@@ -650,15 +771,15 @@ class MatchLibrary:
             if hit["accession"]:
                 report["accession"] = hit["accession"]
             scores.append(report)
-        references = self._hits.get(key)
-        if mz and (references or self._gnps is not None):
-            query = self._query(feature, mz, adduct)
-            for entry in references if query and references else ():
+        references = self._hits.get(key, ())
+        query = self._query(feature, adduct)
+        if query:
+            source, measured = query
+            for entry in references:
                 if entry["adduct"] not in ("", adduct) or not self._close(
                     mz, entry["mz"]
                 ):
                     continue
-                source, measured = query
                 cosine, count = _cosine(measured, entry["peaks"], self.fragment_da)
                 scores.append(
                     self._similarity(
@@ -667,14 +788,15 @@ class MatchLibrary:
                 )
             # Query the disk index only when both an identity and an explicitly
             # linked measured spectrum exist. Never join empirical RT from GNPS.
-            if query and self._gnps is not None:
-                source, measured = query
+            if self._gnps is not None:
                 for accession, precursor, peaks in gnps.spectra(
                     self._gnps, key, self.mode, adduct
                 ):
                     if not self._close(mz, precursor):
                         continue
                     reference_peaks = _peaks(peaks, precursor, self.fragment_da)
+                    if not reference_peaks:
+                        continue
                     cosine, count = _cosine(measured, reference_peaks, self.fragment_da)
                     result = self._similarity(
                         f"{source} vs GNPS · {accession}", cosine, count
@@ -692,13 +814,63 @@ class MatchLibrary:
                 "Analog hit only. Related fragments cannot establish this structure.",
                 verified=False,
             )
-        return _section(
-            "missing",
-            "No linked measured spectrum with a matching precursor and adduct."
-            if references
-            else "No exact-key MS² reference or reported match for this candidate.",
-            verified=False,
-        )
+        return self._missing_ms2(feature, key, adduct, query)
+
+    def _missing_ms2(self, feature, key, adduct, query):
+        """Explain the first unavailable input without implying a failed search."""
+        if not query:
+            if feature.get("fragment") or self._label(feature) in self._scans:
+                reason = "incompatibleQuery"
+                detail = (
+                    "A scan is linked, but its precursor, polarity, charge, "
+                    f"adduct ({adduct}) or fragment peaks are incompatible."
+                )
+            elif feature.get("spectra"):
+                reason = "incompatibleReport"
+                detail = (
+                    "No compatible imported hit for this full structure key and ion. "
+                    "Link measured MS² to compare the spectra locally."
+                )
+            elif self._scans:
+                reason = "unlinkedId"
+                detail = (
+                    "No measured MGF scan for this feature ID. Check FEATURE_ID "
+                    "against the original alignment and polarity."
+                )
+            else:
+                reason = "missingQuery"
+                detail = (
+                    "No measured MS² linked to this feature. Attach the matching "
+                    "RAW or mzML runs, or an MGF with FEATURE_ID and PEPMASS."
+                )
+        elif not self._hits and self._gnps is None:
+            reason = "missingLibrary"
+            detail = (
+                f"{query[0]} scan ready. Enable GNPS or add an MSP library in Settings."
+            )
+        else:
+            # Only inspect the small index after a real scan was linked. This
+            # distinguishes a different ion form from an absent structure.
+            has_key = key in self._hits or (
+                self._gnps is not None
+                and self._gnps.execute(
+                    "SELECT 1 FROM spectra WHERE key=? LIMIT 1", (key,)
+                ).fetchone()
+                is not None
+            )
+            if has_key:
+                reason = "incompatibleReference"
+                detail = (
+                    f"{query[0]} scan ready. The library lists this structure but "
+                    f"has no usable reference for {adduct} within {self.ppm:g} ppm."
+                )
+            else:
+                reason = "missingReference"
+                detail = (
+                    f"{query[0]} scan ready. The active libraries contain no MS² "
+                    "reference for this full structure key."
+                )
+        return _section("missing", detail, reason=reason, verified=False)
 
     def _retention(self, feature, candidate, records):
         """Prefer measured authentic RT. A predicted value is only a weak clue."""

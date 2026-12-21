@@ -13,7 +13,10 @@ const evidenceHelp = {
   quality:
     "A sample signal well above the blank argues against contamination. A low pooled QC RSD suggests repeatable measurement. Each passing check earns 2 points. A failed check blocks automatic pinning.",
   sirius:
-    "Compare the imported SIRIUS ranking and full structure key with this candidate. This can add up to 14 points. SIRIUS and MS² together earn at most 44 because they may use the same spectrum.",
+    "Link measured fragments and run SIRIUS in SIRIUS & MS², or import results from the same alignment. A matching formula gives partial credit. Full structure agreement can earn 14 points. Spectral evidence shares 44 points.",
+  ms2query:
+    "MS2Query finds similar library spectra. The default score cutoff is 0.70. Only a consistent full structure key, ion form and precursor within tolerance earn points. Analog hits stay visible with zero identity credit. The model score is a similarity, not a probability.",
+  mist: "MIST uses positive-ion fragment formulas to predict a 4,096-bit structural fingerprint. Cosine similarity above the selected cutoff can add supporting points. Stereochemistry is unresolved. The model alone cannot authorize an automatic pin.",
   ms2: "Compare the shared fragments and their relative intensity pattern. A cosine close to 1 means similar spectra. Check the fragment count too. An analog hit suggests a related structure. MS² earns up to 40 points.",
   retention:
     "Compare arrival time in minutes with an authentic standard measured using the same method. This can add up to 25 points. A predicted trend carries less weight. A conflicting standard blocks automatic pinning.",
@@ -79,7 +82,7 @@ function matchGuide() {
         ],
         [
           "Add confirming evidence",
-          "Use Import evidence for SIRIUS or spectral hits. In Settings, attach measured spectra with matching feature IDs, an MSP reference library or standards from the same LC method.",
+          "In SIRIUS & MS² link the original injections or attach an MGF. Install local models there or import existing results here. Add reference spectra and same-method standards in Settings.",
           '.am-start [data-act="import"]',
           "A spectrum needs FEATURE_ID matching the aligned row and PEPMASS for the measured precursor. A GNPS reference spectrum alone cannot establish that the sample contains the compound.",
         ],
@@ -87,7 +90,7 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "METIR downloads missing indexes once, about 39 MB for both. If the mirror is unavailable it tries the larger source files. Review any warnings to see which sources were searched.",
+            : "METIR downloads missing indexes once, about 40 MB for both. If the mirror is unavailable it tries the larger source files. Review any warnings to see which sources were searched.",
           '[data-act="match-run"]',
           "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
         ],
@@ -207,7 +210,7 @@ function matchGuide() {
     row.gap == null
       ? "There was no runner-up to compare."
       : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
-  const points = (key) => evidence[key].points;
+  const points = (key) => evidence[key]?.points ?? 0;
   return {
     goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
     steps: [
@@ -229,6 +232,17 @@ function matchGuide() {
         '[data-check="ms2"]',
         "Automatic pinning requires verified MS² or a matching authentic standard plus corroboration from isotopes, ion partners or a leading full-key SIRIUS result. Review possible isotope children and quality failures first.",
       ],
+      ...(evidence.ms2query &&
+      (r.models?.ms2query?.stats || r.models?.mist?.stats)
+        ? [
+            [
+              "Check model support",
+              `MS2Query contributed ${points("ms2query")} points and MIST contributed ${points("mist")}. Filter by model support to see the highest supported rank for each feature. Analogs are listed under spectral neighbors.`,
+              '[data-check="ms2query"]',
+              "The four methods share a 44-point cap in this order. Direct library matches are counted first, then MS2Query, SIRIUS and MIST. A zero can mean that the shared budget is already used.",
+            ],
+          ]
+        : []),
       [
         "Check biological support",
         `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}. ${r.sources?.hmdb ? "Choose HMDB above the results to see every feature with a human database candidate, even without rodent evidence." : "These records help prioritize candidates. Use Settings to check which libraries are available."}`,

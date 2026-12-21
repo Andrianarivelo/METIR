@@ -342,9 +342,12 @@ def check(page, shots):
     click('[data-proctab="3"]')
     capture("quality", "Open Feature audit to inspect the reasons for exclusion.")
     go("pca")
-    capture("quality", "Choose a subset and the settings for Study PCA.", "#pca-run")
-    click("#pca-run")
     page.wait_for_selector(".pca-plots")
+    capture(
+        "quality",
+        "Review the automatic fit or change the settings and rerun Study PCA.",
+        "#pca-run",
+    )
     check_charts()
     capture(
         "quality",

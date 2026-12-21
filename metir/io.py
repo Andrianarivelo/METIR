@@ -117,7 +117,7 @@ def candidate(row):
         inchikey=pick(row, "inchikey", "inchikey2D"),
         iupac=pick(row, "iupacname", "iupac"),
         family=pick(row, "family", "chemicalClass"),
-        rank=number(pick(row, "structureRank", "rank", "candidateRank")),
+        rank=number(pick(row, "structurePerIdRank", "structureRank", "rank", "candidateRank")),
         score=number(pick(row, "CSI:FingerIDScore", "csiScore", "CSI:FingerID")),
         confidence=number(
             pick(row, "confidenceScoreExact", "confidenceScore", "confidence")
@@ -337,7 +337,7 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
                         row, "database", "library", "libraryname", "spectrumsource"
                     )
                     or filename,
-                    accession=pick(row, "spectrumid", "libraryid", "accession"),
+                    accession=pick(row, "spectrumid", "libraryid", "accession", "referenceLinks"),
                     matchedPeaks=number(
                         pick(
                             row,
@@ -348,8 +348,8 @@ def add(p, mode, kind, filename, content, progress=None, mapping=None):
                         )
                     ),
                     formula=pick(row, "molecularFormula", "formula"),
-                    smiles=pick(row, "smiles", "canonicalSmiles"),
-                    adduct=pick(row, "adduct", "ionType", "precursorType"),
+                    smiles=pick(row, "smiles", "canonicalSmiles", "referenceSmiles"),
+                    adduct=pick(row, "adduct", "ionType", "precursorType", "referenceAdduct"),
                     name=pick(
                         row, "name", "compoundName", "libraryName", "referenceName"
                     ),

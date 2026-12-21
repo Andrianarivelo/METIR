@@ -19,7 +19,9 @@ from rdkit.Chem import rdMolDescriptors
 from .reference import ADDUCTS
 
 
-VERSION = 1
+# Version 2 adds ammoniated precursors from GNPS. The table layout is
+# unchanged, so previously indexed libraries remain readable.
+VERSION = 2
 MAX_PEAKS = 30000
 MAX_LINE = 65536
 MAX_MATCHES = 1000
@@ -65,6 +67,12 @@ def _forms():
         first = next(iter(entries))
         dimer = first.replace("[M", "[2M")
         forms[dimer] = mode, dimer, 2, entries[first]
+    # GNPS writes ammonium as neutral ammonia plus one proton. Only these
+    # singly charged spellings have the same composition as [M+NH4]+.
+    # _entry still checks polarity, charge, structure and measured precursor.
+    for alias in ("M+NH3+H", "M+H+NH3"):
+        for value in (alias, alias + "+", f"[{alias}]", f"[{alias}]+"):
+            forms[value] = forms["[M+NH4]+"]
     return forms
 
 

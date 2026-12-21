@@ -332,6 +332,8 @@ Supported lists include Mascot Generic Format `.mgf` blocks, NIST-style `.msp` e
 
 ## Work with SIRIUS
 
+For an existing alignment, choose **Link RAW or mzML** or **Attach MGF**, then **Check coverage**. **Match MS² locally** uses GNPS plus enabled local models. Install MS2Query for your polarity and enable MIST if you want positive-ion fingerprint scoring. **Run SIRIUS + match** launches a separate analysis. Use **SIRIUS account** to sign in and review your subscription. The [spectral workflow](AUTO_MATCH.md#link-measured-spectra) explains scope, downloads, scoring and web consent.
+
 ![Checking notebook IDs, structure evidence, review decisions and the SIRIUS handoff](../metir/static/guide-review.gif)
 
 Use the [example files](../examples) to rehearse this process. Keep POS throughout.
@@ -339,7 +341,7 @@ Use the [example files](../examples) to rehearse this process. Keep POS througho
 1. Import [selection.ipynb](../examples/selection.ipynb). In **Figures**, set the effect to `Diet contrast` and confirm IDs 101 and 102. Import [areas.csv](../examples/areas.csv) as MZmine features and [samples.csv](../examples/samples.csv) as metadata.
 2. Check the selection in **SIRIUS**. To add or remove a feature, use **Explore → Select for MS²**. Export selected IDs as a checklist.
 3. Choose **Subset MGF** and open [ions.mgf](../examples/ions.mgf). ID 101 is exported and 102 is reported as missing. Check `FEATURE_ID` and polarity. A scan number by itself is insufficient. For a batch processed in METIR use the selected measured spectra when available.
-4. For real data, run SIRIUS separately with the correct instrument settings, database scope, polarity and ionization assumptions. Preserve the feature identifiers. Keep the SIRIUS workspace and record the versions and settings.
+4. For real data, check the selected scope, instrument settings, database, polarity and ionization assumptions. Run SIRIUS in METIR or import your own summary tables. Preserve the feature identifiers.
 5. Rehearse the return trip by importing [structures.csv](../examples/structures.csv), [classes.tsv](../examples/classes.tsv) and [matches.tsv](../examples/matches.tsv) under **SIRIUS structures**, **CANOPUS classes** and **SIRIUS spectral matches** respectively. Check the two structure alternatives for 101.
 6. Compare class, formula and spectral evidence and record your decision. The example spectra are fabricated for testing the handoff and have no biological interpretation.
 
