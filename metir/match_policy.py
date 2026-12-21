@@ -1,0 +1,177 @@
+"""Transparent evidence requirements for putative annotations.
+
+The ranking score resolves ordering. The rule below separately requires an
+experimental anchor. These dependent spectrum scores have no joint null
+distribution here, so neither the points nor the grade imply a probability.
+"""
+
+from collections import Counter
+
+SPECTRAL = ("ms2", "ms2query", "sirius", "mist")
+SPECTRAL_CAP = 44
+SIRIUS_LEADER = 0.65
+
+
+def share_spectrum(evidence):
+    """Allocate the shared cap proportionally, preserving negative penalties.
+
+    Use integer hundredths and largest remainders so the displayed audit adds
+    up to the exact budget even when all four channels agree.
+    """
+    raw = {
+        k: round(evidence[k]["points"] * 100)
+        for k in SPECTRAL
+        if evidence[k]["points"] > 0
+    }
+    total = sum(raw.values())
+    budget = SPECTRAL_CAP * 100
+    if total <= budget:
+        return
+    split = {k: divmod(n * budget, total) for k, n in raw.items()}
+    remainder = budget - sum(whole for whole, _ in split.values())
+    extras = sorted(split, key=lambda k: (-split[k][1], k))[:remainder]
+    for k, (whole, _) in split.items():
+        check = evidence[k]
+        check["uncapped"] = check["points"]
+        check["points"] = (whole + (k in extras)) / 100
+        check["detail"] += (
+            f" Shared spectral cap {SPECTRAL_CAP} · {check['uncapped']:g} before scaling."
+        )
+
+
+def decision_path(lead, opts):
+    """Return the experimental route or explain why the leader needs review.
+
+    Complementary tools can reinforce an observation but they do not supply
+    independent replicates. In particular a singleton is never called a
+    successful discrimination between structures.
+    """
+    ev = lead["evidence"]
+    verified = ev["ms2"].get("verified") and ev["ms2"]["status"] == "support"
+    standard = (
+        ev["retention"].get("authentic") and ev["retention"]["status"] == "support"
+    )
+    mist = ev["mist"]
+    positive = mist.get("measured")
+    passes = mist["status"] == "support"
+    separates = passes and mist.get("separated")
+    ion = next(
+        (name for name in ("isotope", "adduct") if ev[name]["status"] == "support"), ""
+    )
+    sirius = (
+        lead["basis"] == "Full key" and ev["sirius"].get("strength", 0) >= SIRIUS_LEADER
+    )
+    support = ion or ("leading SIRIUS full key" if sirius else "")
+    if standard:
+        corroboration = (
+            "verified MS²"
+            if verified
+            else "separated MIST match"
+            if separates
+            else support
+        )
+        if corroboration:
+            return f"Authentic RT + {corroboration}", ""
+    if not verified:
+        return "", "Need verified MS² or an authentic RT with corroborating evidence"
+    # Exact MS2Query support already requires a full structure, matching
+    # precursor and ion form. Analogs and unweighted scores cannot qualify.
+    if ev["ms2query"]["points"] > 0:
+        support = support or "compatible MS2Query match"
+    if not positive:
+        if support:
+            return f"Verified MS² + {support} (no measured POS spectrum)", ""
+        return (
+            "",
+            "Verified MS² without a measured positive spectrum needs ion, leading full-key SIRIUS or compatible MS2Query support",
+        )
+    if not passes:
+        if mist.get("score") is None:
+            return (
+                "",
+                "Measured POS spectrum lacks a usable MIST comparison. Check model coverage and fragments",
+            )
+        return (
+            "",
+            f"MIST requires cosine ≥ {opts['minMistScore']:g} and ≥ {opts['mistMinPeaks']} assigned fragments",
+        )
+    if separates:
+        return "Verified MS² + separated MIST match", ""
+    if mist.get("gap") is not None:
+        return (
+            "",
+            f"MIST lead {mist['gap']:+.3f} below {opts['mistMargin']:g} against another connectivity",
+        )
+    if support:
+        return f"Verified MS² + MIST without a competitor + {support}", ""
+    return (
+        "",
+        "No scored MIST competitor. Need ion, leading full-key SIRIUS or compatible MS2Query support",
+    )
+
+
+def methods(report, library, ions):
+    """Freeze the actual settings, model coverage and decision counts per run."""
+    opts = report["settings"]
+    leaders = [r for r in report["rows"] if r["rank"] == 1]
+    paths = Counter(r["evidencePath"] for r in leaders if r["eligible"])
+    models = report["models"]
+    positive = report["mode"] == "POS"
+    scope = report.get("screen")
+    intro = ""
+    if scope and not opts["reviewAll"]:
+        intro = f"Matching was restricted to ASCA+ features at BH q ≤ {scope['alpha']:g} for {scope['term']}. "
+    text = (
+        intro
+        + f"METIR Auto-match {report['version']} ranked {report['mode']} structure and adduct candidates within ±{ions.ppm:g} ppm. "
+        f"Correlated spectral contributions were scaled proportionally to a maximum of {SPECTRAL_CAP} points. "
+        f"Good denoted a putative annotation with a score ≥ {opts['minScore']:g}/100, a lead ≥ {opts['margin']:g} points when alternatives existed, "
+        "a plausible formula and no conflicting evidence or unresolved stereoisomers. "
+        f"We required a corroborated authentic retention time (±{library.rt_tol:g} min) or a corroborated library match "
+        f"(cosine ≥ {library.min_cosine:g}, ≥ {library.min_fragments} matched fragments). "
+    )
+    if positive:
+        text += (
+            f"For measured positive spectra the library route required MIST cosine ≥ {opts['minMistScore']:g} "
+            f"with ≥ {opts['mistMinPeaks']} assigned fragments and a lead ≥ {opts['mistMargin']:g} "
+            "over the best other scored connectivity for that formula and adduct when available. "
+        )
+    text += (
+        "Without a scored competitor, library hits needed additional ion or structure evidence. "
+        "Grades were independent of feature-test q values and did not estimate identification probabilities or false discovery rates."
+    )
+    # Keep the manuscript paragraph short. Export the exact fallback rules,
+    # exclusions and tuning parameters alongside it for reproducibility.
+    qc = "were both required" if opts["requireQC"] else "were checked when available"
+    details = [
+        f"Sample-to-blank ratio ≥ {ions.blank:g} and pooled QC RSD ≤ {ions.rsd:g}% {qc}. Held, excluded and suspected isotope-child features were ineligible.",
+        f"Local library comparisons used ±{library.fragment_da:g} Da. An authentic RT required verified MS², "
+        + ("a separated MIST match, " if positive else "")
+        + "isotope or adduct support, or a leading full-key SIRIUS result.",
+        "With no scored competitor or no measured positive spectrum, verified MS² required isotope or adduct support, a leading full-key SIRIUS result or a compatible MS2Query hit.",
+    ]
+    if positive:
+        details.append(
+            f"MIST used the {opts['mistInstrument']} profile and ±{opts['mistFragmentPpm']:g} ppm for fragments. "
+            f"The maximum before spectral scaling was {opts['mistWeight']:g} points. A missing MIST result blocked the library route for measured positive spectra."
+        )
+    if opts["ms2query"] and opts["ms2queryWeight"] > 0:
+        details.append(
+            f"MS2Query support required a compatible full InChIKey, precursor and ion form and score ≥ {opts['minQueryScore']:g} "
+            f"among the first {opts['ms2queryTopK']} neighbors (maximum {opts['ms2queryWeight']:g} points before scaling)."
+        )
+    coverage = []
+    for key, label in (("mist", "MIST"), ("ms2query", "MS2Query")):
+        stats = models.get(key, {}).get("stats")
+        if stats:
+            coverage.append(
+                f"{label} {stats['version']} returned results for {stats['matched']}/{stats['requested']} submitted ions."
+            )
+        else:
+            coverage.append(f"{label} returned no model results in this run.")
+    coverage.append(
+        f"{sum(paths.values())} of {report['scanned']} screened features qualified as Good."
+    )
+    return dict(
+        text=text, details=details, coverage=" ".join(coverage), paths=dict(paths)
+    )

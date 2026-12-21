@@ -227,6 +227,27 @@ def test_accelerated_scoring_and_pooled_evidence_preserve_alternatives():
         assert a["evidence"] == b["evidence"]
 
 
+def test_shortlist_preserves_pinned_rank_and_complete_decision(monkeypatch):
+    """Trimming happens after tie checks and cannot change a feature's grade."""
+    from metir import match_batches
+
+    data = study()
+    data["features"]["POS/A"].update(mz=205.09715409)
+    full = scan(data)
+    pinned = full["rows"][-1]
+    data["features"]["POS/A"]["reference"] = dict(
+        inchikey=pinned["ref"], adduct=pinned["adduct"]
+    )
+    monkeypatch.setattr(match_batches, "REVIEW_TARGET", 2)
+    compact = scan(data)
+    assert len(compact["rows"]) < len(full["rows"])
+    assert compact["ranking"]["evaluated"] == len(full["rows"])
+    assert compact["rows"][0] == full["rows"][0]
+    assert compact["rows"][-1] == pinned
+    assert set(compact["refs"]) == {row["ref"] for row in compact["rows"]}
+    assert compact["ranking"]["sourceCounts"] == full["ranking"]["sourceCounts"]
+
+
 @pytest.mark.parametrize(
     "settings",
     [

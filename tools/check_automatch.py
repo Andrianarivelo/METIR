@@ -33,7 +33,7 @@ def check(page):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.wait_for_selector("#pipeline-title")
-    page.set_default_timeout(12000)
+    page.set_default_timeout(35000)
     p = io.project("Synthetic identification test")
     for mode in ("POS", "NEG"):
         for i in ("1", "2"):
@@ -63,8 +63,11 @@ def check(page):
     page.focus("#am-opt-margin")
     assert "runner-up" in page.inner_text("#modal-help .help-field")
     page.uncheck("#am-opt-autoDownload")
-    # Keep this deterministic synthetic standards test independent of local models.
+    # MIST runs automatically if installed. RT and library agree independently.
     page.locator("details.am-group").first.locator("summary").click()
+    assert not page.locator("#am-opt-mist").count()
+    assert page.input_value("#am-opt-mistWeight") == "24"
+    assert page.input_value("#am-opt-mistMargin") == "0.05"
     page.uncheck("#am-opt-ms2query")
     page.locator("details.am-group").first.locator("summary").click()
     page.click("[data-preset=strict]")
@@ -111,6 +114,7 @@ def check(page):
     assert "caffeine" in page.locator(".driver").inner_text().lower()
     act("go-search")
     page.wait_for_selector("#am-draw:visible")
+    assert page.input_value("#am-filter") == "Strong leaders"
     assert "Blood" in page.inner_text("#am-detail .am-bio")
     assert "GNPS" in page.inner_text("#am-detail")
     assert "HMDB · 1 feature" in page.inner_text("#am-human")

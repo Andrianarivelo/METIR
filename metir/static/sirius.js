@@ -106,8 +106,12 @@ const spectralStudio = (() => {
       ${Object.entries(modelNames)
         .map(([id, name]) => {
           const s = p.matching?.[mode]?.models?.[id]?.stats;
-          return `<div class="sp-model" id="sp-box-${id}"><div class="row wrap"><label class="sp-check"><input id="sp-use-${id}" type="checkbox" disabled>${name}</label><b class="space"></b><span id="sp-install-${id}"></span></div>
-        <div class="small">${id === "mist" ? "Optional · Positive-ion fingerprint similarity" : "Library neighbors · Analogs are shown separately"}${s ? " · Last search " + num(s.matched) + " / " + num(s.requested) : ""}</div><div class="small" id="sp-state-${id}">${enabled() ? "Checking installation…" : "Desktop only"}</div></div>`;
+          const label =
+            id === "mist"
+              ? `<strong>MIST · ${mode === "POS" ? "Automatic" : "Positive ions only"}</strong>`
+              : `<label class="sp-check"><input id="sp-use-${id}" type="checkbox" disabled>${name}</label>`;
+          return `<div class="sp-model" id="sp-box-${id}"><div class="row wrap">${label}<b class="space"></b><span id="sp-install-${id}"></span></div>
+        <div class="small">${id === "mist" ? "Checks fingerprint similarity and separation from isomers" : "Library neighbors · Analogs are shown separately"}${s ? " · Last search " + num(s.matched) + " / " + num(s.requested) : ""}</div><div class="small" id="sp-state-${id}">${enabled() ? "Checking installation…" : "Desktop only"}</div></div>`;
         })
         .join("")}
       </div>`,
@@ -209,16 +213,21 @@ const spectralStudio = (() => {
       for (const id of Object.keys(modelNames)) {
         const info = data[id],
           check = $("#sp-use-" + id);
-        check.disabled = !(info.installed && info.available);
-        check.checked = !check.disabled && matching.options()[id];
-        $("#sp-state-" + id).textContent = check.disabled
-          ? info.reason || "Install to use in this polarity."
+        const ready = info.installed && info.available;
+        $("#sp-state-" + id).textContent = !ready
+          ? info.reason ||
+            (id === "mist" && matching.options().autoDownload && !p.demo
+              ? "First compatible search installs the model locally · about 480 MB."
+              : "Install to use in this polarity.")
           : "Installed · " + info.version;
         if (
           !info.installed &&
           (id === "mist" ? info.available : info.supported)
         )
           install(id, info);
+        if (id === "mist") continue;
+        check.disabled = !ready;
+        check.checked = ready && matching.options()[id];
         check.onchange = () => {
           (p.matchSettings ??= {})[mode] = {
             ...matching.options(),
@@ -471,7 +480,6 @@ const spectralStudio = (() => {
       ms2: true,
       gnps: true,
       ms2query: $("#sp-use-ms2query").checked,
-      mist: $("#sp-use-mist").checked,
       alpha: s.alpha ?? matching.options().alpha,
     };
     if (vendor) {

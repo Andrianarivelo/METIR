@@ -1093,13 +1093,13 @@ function transfer() {
         ],
         [
           "Check MS2Query neighbors",
-          "Optional local models install once per polarity. MS2Query returns similar library spectra. A neighbor with a different precursor is an analog and earns no identity points.",
+          "Install MS2Query once per polarity. It returns similar library spectra. A neighbor with a different precursor is an analog and earns no identity points.",
           "#sp-box-ms2query",
           "For support, METIR checks the reference structure, precursor, adduct, theoretical mass and model threshold. Open a candidate in Search to see each neighbor, score and reason. Model scores are similarities.",
         ],
         [
           "Compare MIST fingerprints",
-          "Optional for positive ions. MIST uses fragment formulas to predict structural features, then compares them to the proposed structures. Turn it on to include this step in Auto-match.",
+          "MIST runs automatically on compatible positive spectra with candidate structures. First use can set it up locally. Check Settings for the instrument, minimum assigned fragments and cosine lead.",
           "#sp-box-mist",
           "An unsupported adduct or too few assigned fragments gives no score. The fingerprint cannot distinguish stereoisomers. MIST, MS2Query, SIRIUS and library evidence share at most 44 points because they can use the same scan.",
         ],

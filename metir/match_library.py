@@ -686,7 +686,7 @@ class MatchLibrary:
                     )
         return options
 
-    def query_spectra(self):
+    def query_spectra(self, keys=None):
         """Return one real, feature-linked MS² scan per ion for external analysis.
 
         Highest total ion current is chosen independently of any library hit.
@@ -695,6 +695,10 @@ class MatchLibrary:
         """
         result = {}
         for key, feature in self._features.items():
+            # Keep all features available for ion-partner checks while
+            # avoiding peak processing outside the requested ASCA+ subset.
+            if keys is not None and key not in keys:
+                continue
             if "/" in key and key != f"{self.mode}/{self._label(feature)}":
                 continue
             scan = max(

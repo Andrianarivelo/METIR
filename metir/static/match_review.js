@@ -142,6 +142,7 @@ const matchReview = (() => {
   }
   const filters = [
     "All ions",
+    "Strong leaders",
     "Needs review",
     "Good",
     "Average",
@@ -168,6 +169,8 @@ const matchReview = (() => {
     switch (filter) {
       case "All ions":
         return true;
+      case "Strong leaders":
+        return Boolean(g.rows[0]?.eligible);
       case "Needs review":
         return g.review;
       case "Pinned":
@@ -261,6 +264,14 @@ const matchReview = (() => {
         return "Check isotope and adduct partners or a leading full-key SIRIUS result to corroborate the standard.";
       return "Link a measured MS² spectrum by feature ID or add an authentic same-method standard with supporting ion evidence.";
     }
+    if (e.mist?.measured && !row.evidencePath) {
+      if (e.mist.score == null)
+        return "Check MIST in SIRIUS & MS², the instrument and the number of assigned fragments. Missing coverage cannot support a library-only decision.";
+      if (e.mist.gap != null && !e.mist.separated)
+        return "Compare other structures with the same formula and ion form. A diagnostic fragment or an authentic standard can help resolve a close fingerprint match.";
+      if (e.mist.status !== "support")
+        return "The measured fragments provide limited fingerprint support. Review the spectrum and check a same-method standard before naming this feature.";
+    }
     return "Check coeluting ion forms, isotope ratios and a same-method standard for independent corroboration.";
   }
 
@@ -347,15 +358,15 @@ const matchReview = (() => {
       ${metric("Needs review", count(totals.get("Needs review")), "Open unpinned ions", "Needs review")}
       ${metric("Near significance", test ? count(totals.get("Near significance")) : "—", test ? "Outside cutoff" : "No feature test", "Near significance")}</div>
       ${outsideNear ? `<p class="am-near">${count(outsideNear)} near significance outside this run. Choose Review all to inspect them.</p>` : ""}
-      <p class="small">${count(r.rows.length)} candidate ion forms · ${count(distinct.size)} distinct full keys · Percentages use all ${count(n)} scanned features. Select a count to review those ions.</p>
+      <p class="small">${count(r.ranking?.evaluated ?? r.rows.length)} candidate ion forms · ${count(r.ranking?.distinct ?? distinct.size)} distinct full keys · Percentages use all ${count(n)} scanned features. Select a count to review those ions.</p>
       <div class="am-breakdown">
       ${card("Identity confidence", stats(["Good", "Average", "Poor"]), "Pinned candidate when present in the run, otherwise the leader. Poor includes unmatched ions.")}
       ${card("Current decisions", stats(["Auto-pinned", "Manually pinned", "Unpinned · locked", "Provisional"]), "A manual pin changes the assignment and keeps its measured confidence.")}
       ${card("Feature tests", test ? stats(["Significant", "Near significance", "Above window", "No feature q"]) : "", test ? [test.label, test.method, threshold(test)].join(" · ") : threshold(null))}
-      ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(sources), "An ion can match more than one database. Coverage includes alternatives.")}
+      ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(r.ranking?.sourceCounts ? new Map(Object.entries(r.ranking.sourceCounts)) : sources), "An ion can match more than one database. Coverage includes alternatives.")}
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
       ${r.models?.ms2query?.stats || r.models?.mist?.stats ? card("Spectral models", stats(["MS2Query neighbors", "MS2Query support", "MIST support", "Verified MS²"]), "Includes all ranks. Neighbors include analogs. Support requires credited points.") : ""}
-      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up.</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
+      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a runner-up. ${r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
       </div>`;
   }
   return {

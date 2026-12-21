@@ -219,6 +219,31 @@
   overflow-wrap: anywhere;
   color: var(--sub);
 }
+.am-compact {
+  padding: 6px 12px;
+  line-height: 1.4;
+  color: #a7bdd3;
+}
+.am-methods {
+  line-height: 1.55;
+  user-select: text;
+}
+.am-rates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+  font-variant-numeric: tabular-nums;
+}
+.am-rates > div {
+  padding: 12px;
+  background: #101a28;
+  border-radius: 8px;
+}
+.am-rates strong {
+  font-size: 19px;
+  color: #58deca;
+}
 #modal:has(#am-config) {
   max-width: min(94vw, 940px);
   width: 940px;

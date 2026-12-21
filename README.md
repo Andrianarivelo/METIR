@@ -196,7 +196,9 @@ The first real desktop run downloads missing enabled HMDB and GNPS indexes (abou
 
 **HMDB searches human candidates for every species**, including rat and mouse. The HMDB button in Search shows features with a direct hit. Adjust the human bonus independently of [rodent evidence](metir/data/RODENT_NOTICE.txt). [HMDB](https://hmdb.ca/about) is available for noncommercial use with attribution. Commercial users need permission.
 
-For a CSV alignment, open **SIRIUS** to attach the original RAW or mzML runs or a measured MGF. Choose **Match MS² locally** for GNPS, [MS2Query](https://github.com/iomega/ms2query) and optional positive-mode [MIST](https://github.com/coleygroup/MIST) fingerprint scoring. Install the desired models once. Each model can also run inside **Search → Auto-match** and **ASCA+ → Match significant**. [Setup, review filters and scoring](docs/AUTO_MATCH.md#run-spectral-models-locally) explain the controls. The embedded MZmine run stays local. SIRIUS web analysis is a separate action that needs permission each time.
+For a CSV alignment, open **SIRIUS** to attach the original RAW or mzML runs or a measured MGF. **Match MS² locally**, **Search → Auto-match** and **ASCA+ → Match significant** automatically run [MIST](https://github.com/coleygroup/MIST) on compatible positive spectra. First-use setup downloads about 480 MB when downloads are enabled. Install [MS2Query](https://github.com/iomega/ms2query) once per polarity for compatible library hits and separate analogs. The embedded MZmine run stays local. SIRIUS web analysis is a separate action that needs permission each time.
+
+**Good** requires a corroborated experimental match. For measured positive spectra the library route requires MIST agreement, including separation from competing structures when present. **Methods & validation** exports the exact rule and measures coverage and precision on a separate blinded panel. See the [decision rule and reference checks](docs/AUTO_MATCH.md#what-qualifies-as-good).
 
 ## Run a study
 

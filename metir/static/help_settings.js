@@ -24,7 +24,8 @@ const settingHelp = (() => {
     ms2queryWeight: "A qualifying neighbor earns this maximum times its model score. An analog receives zero identity points. Combined spectral support cannot exceed 44.",
     minQueryScore: "Choose a similarity cutoff from 0 to 1. The default 0.70 is a screening threshold. The reference must also agree with the precursor mass and ion form.",
     ms2queryTopK: "Inspect one to ten neighbors per spectrum. A larger number can surface a compatible candidate behind a highly similar analog.",
-    mistWeight: "A qualifying predicted fingerprint earns this maximum times its cosine. MIST cannot distinguish structures that differ only in stereochemistry.",
+    mistWeight: "This maximum times the cosine gives the initial contribution. Four methods can use the same scan, so METIR scales their contributions proportionally when the sum exceeds 44.",
+    mistMargin: "Compare the leading annotation with the best different connectivity scored for the same formula and adduct. Cosines of 0.90 and 0.84 give a lead of 0.06. A lone score has no measured lead and needs additional support.",
     mistFragmentPpm: "MIST needs a plausible formula for each fragment. Choose the mass tolerance for your fragment measurements in parts per million.",
     mistMinPeaks: "Require enough distinct assigned product formulas among the strongest peaks. Larger values reduce coverage but avoid scoring sparse scans.",
     mistInstrument: "Choose the instrument that recorded the fragments. Leave Unknown when the acquisition type is uncertain.",
@@ -38,7 +39,7 @@ const settingHelp = (() => {
     "am-form":
       "Choose forms compatible with your mobile phase and polarity. Adding an implausible adduct increases the number of unrelated candidates. At least one form must remain checked.",
     autoDownload:
-      "The first real desktop run fetches missing enabled libraries and repairs missing bundled tables. Both search indexes total about 40 MB. The original source files are larger. Turn this off for offline work.",
+      "Desktop searches fetch missing indexes (about 40 MB) and install MIST (about 480 MB) on first compatible use. Turn downloads off for offline work. Installed MIST still runs. No study data is sent.",
     chebi:
       "Use the bundled neutral structures to find candidates by accurate mass. A reference can also link to HMDB. Matching the mass does not resolve isomers.",
     rodents: evidenceHelp.rodent,

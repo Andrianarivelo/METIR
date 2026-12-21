@@ -254,6 +254,12 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.server.library.request(self.path.split("/")[-1], req)
                 elif self.path == "/api/match-sources":
                     result = self.server.catalog.status() if self.local() else {}
+                elif self.path == "/api/match-validation" and self.local():
+                    # Blinded truth is only accepted after a completed search.
+                    # Never send it to the scorer, the project or a web service.
+                    from .match_validation import validate
+
+                    result = validate(req.get("report"), req.get("truth"))
                 elif self.path == "/api/job-start":
                     # The client cannot choose a local path or impersonate the catalog.
                     req.pop("_catalog", None)

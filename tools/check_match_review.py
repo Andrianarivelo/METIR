@@ -105,6 +105,32 @@ def check(page, shots=None):
     assert page.locator('#am-list [data-grade="Good"]').count() == 1
     assert page.locator('#am-list [data-grade="Average"]').count() == 1
     assert page.locator('#am-list [data-grade="Poor"]').count() == 4
+    page.click("#am-strong")
+    assert page.locator("[data-am-review]").count() == 1
+    with page.expect_download() as downloaded:
+        page.click("#am-strong-csv")
+    with downloaded.value.path().open(encoding="utf-8-sig") as file:
+        strong = list(csv.DictReader(file))
+    assert len(strong) == 1 and strong[0]["candidate_confidence"] == "Good"
+    assert strong[0]["full_inchikey"] == CAFFEINE
+    page.click("#am-strong")
+    assert page.locator("[data-am-review]").count() == 6
+    # A blinded, post-hoc check uses the frozen leaders, including abstentions.
+    page.click("#am-info")
+    with page.expect_download() as downloaded:
+        page.click("#am-methods")
+    text = downloaded.value.path().read_text(encoding="utf-8")
+    assert "MIST" in text and "1 of 6" in text and "≥ 0.05" in text
+    page.click("#am-validation summary")
+    truth = f"feature_key,inchikey\nPOS/1,{CAFFEINE}\nPOS/2,{TRP}\n"
+    page.set_input_files(
+        "#am-truth", dict(name="truth.csv", mimeType="text/csv", buffer=truth.encode())
+    )
+    page.wait_for_selector("#am-validation-csv")
+    result = page.inner_text("#am-validation-result")
+    assert "50.0%" in result and "100.0%" in result and "1 without a Good" in result
+    assert page.evaluate("JSON.stringify(p.features)") == initial
+    page.keyboard.press("Escape")
     page.click('[data-am-review="POS/1"]')
     page.wait_for_function("() => document.querySelector('#am-draw')?.naturalWidth>0")
     assert "purine alkaloid" in page.inner_text("#am-detail")

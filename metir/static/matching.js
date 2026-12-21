@@ -34,8 +34,9 @@ const matching = (() => {
     ms2queryWeight: 24,
     minQueryScore: 0.7,
     ms2queryTopK: 3,
-    mistWeight: 8,
+    mistWeight: 24,
     minMistScore: 0.8,
+    mistMargin: 0.05,
     mistInstrument: "Unknown",
     mistMinPeaks: 3,
     mistFragmentPpm: 20,
@@ -63,7 +64,6 @@ const matching = (() => {
     sirius: true,
     ms2: true,
     ms2query: true,
-    mist: false,
     biology: true,
     retention: true,
   };
@@ -100,11 +100,14 @@ const matching = (() => {
     index.clear();
     focus();
   }
-  const options = () => ({
-    ...defaults,
-    adducts: forms[mode],
-    ...p.matchSettings?.[mode],
-  });
+  // Upgrade defaults for future runs. Saved reviews keep their own rules.
+  function options() {
+    const saved = p.matchSettings?.[mode] || {};
+    const next = { ...defaults, adducts: forms[mode], ...saved, mist: true };
+    if (saved.mistMargin == null && [0, 8].includes(saved.mistWeight))
+      next.mistWeight = defaults.mistWeight;
+    return next;
+  }
   // Read only the visible choice from the existing result index. The guide
   // follows the saved decision even after Settings changes for the next run.
   function reviewContext() {
@@ -232,6 +235,12 @@ const matching = (() => {
         spectra,
         fragment,
         effects: effect ? effects : {},
+        // A pinned lower rank remains inspectable in a compact review. The
+        // scorer uses this pair only after every decision has been made.
+        reference: f.reference && {
+          inchikey: f.reference.inchikey,
+          adduct: f.reference.adduct,
+        },
       };
       if (
         mz > 0 &&
@@ -463,13 +472,20 @@ const matching = (() => {
       <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
       ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
       ${r.models?.ms2query?.stats?.matched ? '<button id="am-neighbor-csv">Neighbors CSV</button>' : ""}
-      <button id="am-info">Run details</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
+      <button id="am-info">${r.methods ? "Methods & validation" : "Run details"}</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
       <div class="am-switch row wrap">
       <button id="am-ions" aria-pressed="true" aria-controls="am-review">Molecules</button>
       <button id="am-stats" aria-pressed="false" aria-controls="am-overview">Overview</button>
+      ${
+        r.ranking
+          ? `<button id="am-strong" aria-pressed="false" title="Only rank-one candidates meeting every Good criterion, including those left unpinned">Strong only · ${number(r.ranking.strong)}</button>
+      <button id="am-strong-csv" ${r.ranking.strong ? "" : "disabled"} title="Export only the Good leaders from this run">${icon("download")}Strong CSV</button>`
+          : ""
+      }
       <b class="space"></b>
       ${r.settings.reviewAll ? "<span class='small'>Review only · pins preserved</span>" : `<button id="am-all" title="Search every feature and preserve all current assignments">Review all${s?.nearKeys?.length ? " · " + number(s.nearKeys.length) + " near" : ""}</button>`}
       </div>
+      ${r.ranking && r.ranking.evaluated > r.rows.length ? `<div class="small am-compact">${number(r.ranking.evaluated)} candidates scored · ${number(r.rows.length)} saved for review. Every ion keeps its leading ranks and key evidence. Margins use all competitors.</div>` : ""}
       <div id="am-test" class="row wrap"></div>
       <div id="am-overview" hidden></div>
       <div id="am-review"><div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, family, formula or ID">${sel("am-filter", filters, filter, `aria-label="Filter by confidence, review status or feature q"`)}<span id="am-page" class="small"></span>
@@ -544,7 +560,10 @@ const matching = (() => {
       );
     }
     query = "";
-    filter = filters[0];
+    filter =
+      !current && !r.settings.reviewAll && r.ranking?.strong
+        ? "Strong leaders"
+        : filters[0];
     offset =
       Math.floor(
         Math.max(
@@ -616,6 +635,10 @@ const matching = (() => {
       String(!overviewOpen && filter === humanFilter),
     );
     $("#am-ions").setAttribute("aria-pressed", String(!overviewOpen));
+    $("#am-strong")?.setAttribute(
+      "aria-pressed",
+      String(!overviewOpen && filter === "Strong leaders"),
+    );
     for (const g of groups)
       Object.assign(g, matchReview.summary(r, g, activeTest));
     if (overviewOpen) {
@@ -633,7 +656,15 @@ const matching = (() => {
         if (idx < 0) continue;
         g.row = g.rows[idx];
         g.grade = matchReview.confidence(r, g.row);
-        g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]]} rank ${g.row.rank} of ${g.rows.length} · ${g.state}`;
+        g.state = `${filter === humanFilter ? "HMDB" : names[modelFilters[filter]]} rank ${g.row.rank} of ${g.row.count ?? g.rows.length} · ${g.state}`;
+      }
+    }
+    if (filter === "Strong leaders") {
+      for (const g of groups) {
+        g.row = g.rows[0];
+        g.grade = matchReview.confidence(r, g.row);
+        if (g.f.reference && g.row && !matchReview.isPin(g.f, g.row))
+          g.state = "Another candidate pinned";
       }
     }
     const visible = groups.filter(
@@ -672,13 +703,13 @@ const matching = (() => {
                 : "";
             return `<div class="am-item"><button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
           <span><strong>${esc(name)}</strong>
-          <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(rows.length) + " candidates" : ""}</small>
+          <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(row.count ?? rows.length) + " candidates" : ""}</small>
           <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span></span></button>
           <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
           },
         )
         .join("") ||
-      `<div class="pad">${r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}${r.screen && !r.settings.reviewAll ? " Choose Review all to include features outside the cutoff." : ""}</div>`;
+      `<div class="pad">${filter === "Strong leaders" && !r.ranking?.strong ? "No leader met all Good criteria. Choose All ions to review the evidence." : r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}${r.screen && !r.settings.reviewAll ? " Choose Review all to include features outside the cutoff." : ""}</div>`;
     for (const node of $$("[data-am-key], [data-am-review]"))
       node.onclick = () => {
         current = node.dataset.amKey || node.dataset.amReview;
@@ -778,10 +809,10 @@ const matching = (() => {
   function compare(r, rows, row, f) {
     if (rows.length < 2) return "";
     // Keep an arbitrary selected rank in context without drawing thousands of
-    // structures. The selector still reaches every candidate in the run.
+    // structures. Saved alternatives retain their original numerical ranks.
     const short = rows.slice(0, 4);
     if (!short.includes(row)) short.push(row);
-    return `<div class="am-compare"><div class="over">Compare candidates · ${number(rows.length)}</div>
+    return `<div class="am-compare"><div class="over">Compare candidates · ${number(rows.length)}${row.count > rows.length ? " saved of " + number(row.count) + " scored" : ""}</div>
       ${short
         .map((x) => {
           const ref = r.refs[x.ref];
@@ -825,7 +856,7 @@ const matching = (() => {
       <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : ""}${f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
       ${testNote(f.key)}` +
       (row
-        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${i + 1}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
+        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${x.rank}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
        <div class="am-molecule"><div><h2>${esc(ref.name)}</h2><strong>${esc(ref.formula)} · ${esc(row.adduct)}</strong>
        ${matchReview.description(ref, row, f)}
        <div class="row wrap links">${links(row, ref)}</div></div>
@@ -843,7 +874,9 @@ const matching = (() => {
         : `${decisionNote(r, f, rows, row)}${controls}${review}`);
     for (const node of $$("[data-am-rank]"))
       node.onclick = () => {
-        alternative = Number(node.dataset.amRank) - 1;
+        alternative = rows.findIndex(
+          (x) => x.rank === Number(node.dataset.amRank),
+        );
         detail();
         panel.focus({ preventScroll: true });
         panel.scrollIntoView({ block: "start" });
@@ -932,7 +965,7 @@ const matching = (() => {
       true,
     );
   }
-  function audit(r) {
+  function audit(r, strongOnly = false) {
     const s = r.screen;
     const header = [
       "feature_key",
@@ -946,6 +979,8 @@ const matching = (() => {
       "near_q_limit",
       "significance_flag",
       "candidate_confidence",
+      "policy_version",
+      "experimental_path",
       "review_status",
       "is_pinned_candidate",
       "families",
@@ -953,6 +988,8 @@ const matching = (() => {
       "panel_note",
       "review_advice",
       "rank",
+      "candidates_evaluated",
+      "candidates_saved",
       "score",
       "band",
       "gap",
@@ -975,6 +1012,9 @@ const matching = (() => {
       "ms2query_reference_mz",
       "mist_fingerprint_cosine",
       "mist_assigned_fragments",
+      "mist_rival_cosine",
+      "mist_cosine_lead",
+      "mist_separated",
       ...Object.keys(featureAssignment()),
       ...Object.keys(names).flatMap((k) => [
         k + "_status",
@@ -1001,6 +1041,8 @@ const matching = (() => {
         activeTest?.upper,
         matchReview.significance(activeTest, key),
         scanned ? matchReview.confidence(r, row) : "",
+        r.version,
+        row?.evidencePath,
         f && matchReview.decision(f),
         row && matchReview.isPin(f, row),
         ref?.families?.join("|"),
@@ -1008,6 +1050,8 @@ const matching = (() => {
         ref?.context,
         scanned && f ? matchReview.advice(r, index.get(key), row, f) : "",
         row?.rank,
+        row?.count,
+        index.get(key)?.length,
         row?.score,
         row?.band,
         row?.gap,
@@ -1030,6 +1074,9 @@ const matching = (() => {
         sections(r, row)?.ms2query?.referenceMz,
         sections(r, row)?.mist?.score,
         sections(r, row)?.mist?.assigned,
+        sections(r, row)?.mist?.rival,
+        sections(r, row)?.mist?.gap,
+        sections(r, row)?.mist?.separated,
         ...Object.values(featureAssignment(p.features[key])),
         ...Object.keys(names).flatMap((k) => {
           const e = sections(r, row)?.[k];
@@ -1037,12 +1084,67 @@ const matching = (() => {
         }),
       ]);
     }
+    if (strongOnly) {
+      for (const row of r.rows)
+        if (row.rank === 1 && row.eligible) append(row.key, row);
+      return csv("strong-candidates-" + r.mode, rows);
+    }
     for (const row of r.rows) append(row.key, row);
     for (const key of r.unmatched) append(key);
     if (s) {
       for (const key of Object.keys(s.tests)) if (!index.has(key)) append(key);
     }
     csv("matching", rows);
+  }
+  // Only rank-one predictions and unmatched keys enter the independent
+  // validation. No manual choices, spectra or reference names are needed.
+  async function validatePanel(r, file, target) {
+    if (file.size > 4 * 1024 * 1024)
+      throw Error("Use a validation CSV or TSV up to 4 MB.");
+    const { version, mode, scanned, unmatched } = r;
+    const rows = r.rows
+      .filter((row) => row.rank === 1)
+      .map(({ key, ref, rank, confidence }) => ({
+        key,
+        ref,
+        rank,
+        confidence,
+      }));
+    const truth = await file.text();
+    const audit = await api("match-validation", {
+      report: { version, mode, scanned, unmatched, rows },
+      truth,
+    });
+    if (!target.isConnected || result() !== r) return;
+    const pct = (n) => (n * 100).toFixed(1) + "%";
+    function metric(title, m) {
+      return `<div><div class="small">${title}</div><strong>${m.trials ? pct(m.estimate) : "Undefined"}</strong>
+        <div>${m.successes} / ${m.trials}</div>
+        <div class="small">${m.trials ? pct(m.lower) + " to " + pct(m.upper) : "No Good calls"}</div></div>`;
+    }
+    target.innerHTML = `<div class="am-rates">
+      ${metric("Coverage", audit.coverage)}
+      ${metric("Full-key precision", audit.precision)}
+      ${metric("Connectivity precision", audit.connectivityPrecision)}
+      </div>
+      <p>${audit.total} standards · ${audit.incorrect} incorrect Good · ${audit.abstained} without a Good call. Intervals are exact 95% binomial intervals.</p>
+      ${audit.limitations.map((t) => `<p class="small">${esc(t)}</p>`).join("")}
+      <div class="row wrap"><button id="am-validation-csv">Validation CSV</button><button id="am-validation-report">Save report</button></div>`;
+    $("#am-validation-csv").onclick = () =>
+      csv("validation-" + mode, [
+        Object.keys(audit.rows[0]),
+        ...audit.rows.map((row) => Object.values(row)),
+      ]);
+    $("#am-validation-report").onclick = () =>
+      save(
+        "validation-" + mode + ".json",
+        JSON.stringify(
+          { ...audit, methods: r.methods, settings: r.settings, run: r.at },
+          null,
+          2,
+        ),
+        "application/json",
+      );
   }
   function info(r) {
     const {
@@ -1052,6 +1154,7 @@ const matching = (() => {
       screen,
       evidencePool,
       evidenceOrder,
+      methods,
       ...rest
     } = r;
     if (r.models?.ms2query)
@@ -1059,11 +1162,65 @@ const matching = (() => {
         ...r.models,
         ms2query: { ...r.models.ms2query, neighbors: undefined },
       };
+    const local = !hosted && localLibrary;
+    const summary = methods
+      ? `<section class="am-methods">
+        <div class="row wrap"><strong class="space">Auto-match ${esc(r.version)} · ${esc(r.mode)}</strong>
+        <button id="am-methods">${icon("download")}Methods TXT</button></div>
+        <p>${esc(methods.coverage)}</p>
+        ${Object.entries(methods.paths)
+          .map(
+            ([name, n]) => `<div class="small">${esc(n)} · ${esc(name)}</div>`,
+          )
+          .join("")}
+        <details class="am-group" open><summary>Methods for this run</summary><p>${esc(methods.text)}</p></details>
+        <details class="am-group"><summary>Evidence requirements and exclusions</summary>${(methods.details || []).map((s) => `<p>${esc(s)}</p>`).join("")}</details>
+        ${
+          local
+            ? `<details class="am-group" id="am-validation"><summary>Validate on blinded standards</summary>
+          <p>Use a separate panel chosen before seeing the results. Supply one feature per distinct connectivity, including misses. Exclude self-matches and standards used to tune the rule.</p>
+          <p class="small">CSV or TSV · feature_key, inchikey · full keys only. Truth stays local and separate from the study. Only automatic grades are tested. Manual pins have no effect.</p>
+          <div class="row wrap"><button id="am-truth-template">Blank CSV</button><button id="am-select-truth" class="accent">Check standards</button>
+          <input type="file" id="am-truth" accept=".csv,.tsv,.txt" hidden></div>
+          <div id="am-validation-result" aria-live="polite"></div></details>`
+            : ""
+        }
+        </section>`
+      : "";
     overlay(
-      "Run details",
-      `<p>${rows.length} hypotheses · ${r.matched} matched · ${unmatched.length} unmatched. CSV includes all feature tests, including nonselected ions. Scores are heuristic and capped at 100.</p><pre class="am-info">${esc(JSON.stringify({ ...rest, screen: screen ? { ...screen, keys: undefined, nearKeys: undefined, tests: undefined } : null }, null, 2))}</pre>`,
+      methods ? "Methods & validation" : "Run details",
+      summary +
+        `<details class="am-group" ${methods ? "" : "open"}><summary>Run details · ${r.ranking?.evaluated ?? rows.length} scored · ${rows.length} saved · ${r.matched} matched · ${unmatched.length} unmatched</summary><pre class="am-info">${esc(JSON.stringify({ ...rest, screen: screen ? { ...screen, keys: undefined, nearKeys: undefined, tests: undefined } : null }, null, 2))}</pre></details>`,
       true,
     );
+    if (!methods) return;
+    $("#am-methods").onclick = () =>
+      save(
+        "METIR-methods-" + r.mode + ".txt",
+        [methods.text, ...(methods.details || []), methods.coverage].join(
+          "\n\n",
+        ) + "\n",
+      );
+    if (!local) return;
+    $("#am-truth-template").onclick = () =>
+      csv("blinded-standards", [["feature_key", "inchikey"]]);
+    const picker = $("#am-truth"),
+      choose = $("#am-select-truth"),
+      target = $("#am-validation-result");
+    choose.onclick = () => picker.click();
+    picker.onchange = async () => {
+      if (!picker.files[0]) return;
+      choose.disabled = true;
+      target.textContent = "Checking standards…";
+      try {
+        await validatePanel(r, picker.files[0], target);
+      } catch (e) {
+        target.textContent = e.message;
+      } finally {
+        picker.value = "";
+        choose.disabled = false;
+      }
+    };
   }
   function bind() {
     const o = options(),
@@ -1118,6 +1275,16 @@ const matching = (() => {
     testPicker();
     $("#am-ions").onclick = () => showOverview(false);
     $("#am-stats").onclick = () => showOverview(true);
+    if ($("#am-strong")) {
+      $("#am-strong").onclick = () =>
+        showOverview(
+          false,
+          !overviewOpen && filter === "Strong leaders"
+            ? filters[0]
+            : "Strong leaders",
+        );
+      $("#am-strong-csv").onclick = () => audit(result(), true);
+    }
     if ($("#am-all"))
       $("#am-all").onclick = () =>
         run(result().screen?.term || "", true).catch(fail);
@@ -1134,11 +1301,13 @@ const matching = (() => {
       alternative = Math.max(
         0,
         rows?.findIndex((x) =>
-          filter === humanFilter
-            ? x.sources.HMDB
-            : filter in modelFilters
-              ? sections(result(), x)?.[modelFilters[filter]]?.points > 0
-              : matchReview.isPin(p.features[current], x),
+          filter === "Strong leaders"
+            ? x.rank === 1
+            : filter === humanFilter
+              ? x.sources.HMDB
+              : filter in modelFilters
+                ? sections(result(), x)?.[modelFilters[filter]]?.points > 0
+                : matchReview.isPin(p.features[current], x),
         ) ?? 0,
       );
       offset = 0;
@@ -1280,7 +1449,7 @@ const matching = (() => {
       <h3>Ion forms · ${mode}</h3>
       <div class="row wrap am-options">${forms[mode].map((form) => `<label class="am-tick"><input type="checkbox" name="am-form" value="${form}" ${o.adducts.includes(form) ? "checked" : ""}>${form}</label>`).join("")}</div>
       <h3>Reference libraries</h3>
-      ${hosted ? "" : check("autoDownload", "Download missing GNPS and HMDB libraries on first use in a real project")}
+      ${hosted ? "" : check("autoDownload", "Fetch missing libraries and set up MIST on first eligible search (about 480 MB for MIST)")}
       <div class="am-source">${check("chebi", "ChEBI 258 · 33,352 neutral entries")}</div>
       <div class="am-source">${check("rodents", "Rodent occurrence · published study annotations")}</div>
       ${source("gnps", "GNPS · spectral library", ".mgf,.txt")}
@@ -1288,14 +1457,15 @@ const matching = (() => {
       <p class="small">HMDB searches human records by mass even for rat and mouse studies. Set its bonus to zero to keep candidates without adding points. No rodent record is required.</p>
       <p class="small">${hosted ? "Install large libraries using the desktop app." : "Both indexes total 40 MB. If unavailable, the original files total about 1.3 GB and take longer to index. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
       <details class="am-group"><summary>Evidence steps and tolerances</summary>
-       <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "ms2query", "mist", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
-       <p class="small">Install local models in SIRIUS &amp; MS². MS2Query checks for compatible library structures and shows analogs separately. MIST compares predicted fingerprints in positive mode. These scores share a 44-point budget with SIRIUS and MS².</p>
+       <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "ms2query", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
+       <p class="small"><strong>MIST runs automatically on compatible positive spectra.</strong> It checks whether the proposed structure beats other structures with the same formula and ion form. MS2Query analogs stay separate. Both models share 44 points proportionally with SIRIUS and MS² library matches.</p>
        <div class="am-fields">
        ${slider("ms2queryWeight", "MS2Query points (max)", 0, 35)}
        ${input("minQueryScore", "Minimum MS2Query score", 0, 1)}
        ${input("ms2queryTopK", "MS2Query neighbors", 1, 10, 1)}
-       ${slider("mistWeight", "MIST points (max)", 0, 25)}
+       ${slider("mistWeight", "MIST points (max)", 1, 35)}
        ${input("minMistScore", "Minimum MIST cosine", 0, 1)}
+       ${input("mistMargin", "MIST cosine lead", 0.001, 1)}
        ${input("mistFragmentPpm", "MIST fragment ± ppm", 0.1, 100)}
        ${input("mistMinPeaks", "MIST assigned fragments", 1, 10, 1)}
        <label>MIST instrument${sel("am-opt-mistInstrument", ["Unknown", "Orbitrap", "QTOF"], o.mistInstrument, 'data-opt="mistInstrument"')}</label></div>

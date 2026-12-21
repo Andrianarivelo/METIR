@@ -16,7 +16,7 @@ const evidenceHelp = {
     "Link measured fragments and run SIRIUS in SIRIUS & MS², or import results from the same alignment. A matching formula gives partial credit. Full structure agreement can earn 14 points. Spectral evidence shares 44 points.",
   ms2query:
     "MS2Query finds similar library spectra. The default score cutoff is 0.70. Only a consistent full structure key, ion form and precursor within tolerance earn points. Analog hits stay visible with zero identity credit. The model score is a similarity, not a probability.",
-  mist: "MIST uses positive-ion fragment formulas to predict a 4,096-bit structural fingerprint. Cosine similarity above the selected cutoff can add supporting points. Stereochemistry is unresolved. The model alone cannot authorize an automatic pin.",
+  mist: "MIST predicts a 4,096-bit fingerprint from positive-ion fragments. Check the cosine, assigned fragment count and lead over the best other connectivity with the same formula and adduct. A single candidate cannot demonstrate separation. MIST cannot resolve stereochemistry or authorize a pin alone.",
   ms2: "Compare the shared fragments and their relative intensity pattern. A cosine close to 1 means similar spectra. Check the fragment count too. An analog hit suggests a related structure. MS² earns up to 40 points.",
   retention:
     "Compare arrival time in minutes with an authentic standard measured using the same method. This can add up to 25 points. A predicted trend carries less weight. A conflicting standard blocks automatic pinning.",
@@ -41,7 +41,7 @@ function matchGuide() {
   const settings = '[data-act="match-settings"]';
   const review = [
     "Keep an audit trail",
-    "Evidence CSV includes alternative candidates, point totals, missing checks and original IDs. Use Run details to see the libraries and settings used for this result.",
+    "Strong only and Strong CSV select Good leaders, even if unpinned. Evidence CSV includes saved alternatives, original ranks and total candidate counts. Large searches score every rival before trimming review rows. Open Methods & validation for the exact rule and a blinded check.",
     "#am-csv",
     "The controls at the top apply to your next search. Saving settings alone leaves these scores unchanged. Rerun the same scope before comparing the new results.",
   ];
@@ -90,7 +90,7 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "METIR downloads missing indexes once, about 40 MB for both. If the mirror is unavailable it tries the larger source files. Review any warnings to see which sources were searched.",
+            : "METIR downloads missing indexes once, about 40 MB for both. MIST installs on first eligible positive search, about 480 MB. If an index mirror fails, METIR tries larger source files. Review any warnings.",
           '[data-act="match-run"]',
           "One molecule can produce several ions. For each feature METIR ranks distinct structure and ion form combinations, then compares the leader with the runner-up.",
         ],
@@ -100,7 +100,7 @@ function matchGuide() {
             ? `Automatic pins need ${o.minScore}/100, a lead of at least ${o.margin} points when there is a runner-up, and supporting structure evidence. A ? marks a tentative name.`
             : "Review only keeps existing pins. Inspect the leading names and choose Pin manually to use a hypothesis in the live plots.",
           ".am-start",
-          "A pin needs eligible MS² evidence or an authentic retention time corroborated by isotope, ion partner or leading full-key SIRIUS evidence. Conflicts and unresolved stereoisomers block automatic pinning.",
+          "Good needs a verified library hit with supporting evidence or a corroborated authentic retention time. The library route requires MIST for measured positive spectra. Conflicts and unresolved stereoisomers block automatic pinning.",
         ],
         ...lookups,
       ],
@@ -230,7 +230,7 @@ function matchGuide() {
         "Check the measured evidence",
         `MS² contributed ${points("ms2")} points and retention time contributed ${points("retention")}. Select ? beside any check to see what it measures and how to interpret it.`,
         '[data-check="ms2"]',
-        "Automatic pinning requires verified MS² or a matching authentic standard plus corroboration from isotopes, ion partners or a leading full-key SIRIUS result. Review possible isotope children and quality failures first.",
+        r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
       ],
       ...(evidence.ms2query &&
       (r.models?.ms2query?.stats || r.models?.mist?.stats)
@@ -239,7 +239,7 @@ function matchGuide() {
               "Check model support",
               `MS2Query contributed ${points("ms2query")} points and MIST contributed ${points("mist")}. Filter by model support to see the highest supported rank for each feature. Analogs are listed under spectral neighbors.`,
               '[data-check="ms2query"]',
-              "The four methods share a 44-point cap in this order. Direct library matches are counted first, then MS2Query, SIRIUS and MIST. A zero can mean that the shared budget is already used.",
+              r.methods ? `The four methods share 44 points proportionally. MIST needs cosine ≥ ${r.settings.minMistScore} and ≥ ${r.settings.mistMinPeaks} assigned fragments. For a library-based Good call, its lead must reach ${r.settings.mistMargin} when competitors exist. Without one, look for ion, leading full-key SIRIUS or compatible MS2Query support.` : "Archived results may have allocated all spectral credit before MIST ran.",
             ],
           ]
         : []),
@@ -360,7 +360,7 @@ function matchingDialog(root) {
           "Choose how names appear",
           "Auto-pin applies only to strong, distinct candidates. Turn it off for manual review. Provisional names carry a ?. Existing manual choices and explicit unpins stay protected.",
           "#am-opt-autoPin",
-          "A strong candidate also needs verified MS² or an authentic retention time corroborated by another measurement or a leading full-key SIRIUS result. Lowering the score alone cannot bypass these checks.",
+          "A strong candidate also needs corroborated library or authentic retention-time evidence. The library route requires MIST on measured positive spectra. Lowering the score alone cannot bypass these checks.",
         ],
         [
           "Match your instrument",
@@ -378,7 +378,7 @@ function matchingDialog(root) {
           "Check evidence thresholds",
           `Open Evidence steps and tolerances. The current MS² thresholds require cosine ≥ ${value("minCosine")} and at least ${value("minFragments")} shared fragments. Select each field for tuning advice.`,
           ".am-group summary",
-          "A high cosine from very few fragments can be misleading. Use replicate controls and standards to evaluate the mass, time and quality limits. Disabled or missing checks contribute zero.",
+          `MIST runs automatically on compatible positive spectra. Its current thresholds are cosine ≥ ${value("minMistScore")}, ≥ ${value("mistMinPeaks")} assigned fragments and a ${value("mistMargin")} lead for competing structures. Use standards to evaluate cutoffs before locking the analysis.`,
         ],
         [
           "Attach measurements",
@@ -404,8 +404,13 @@ function matchingDialog(root) {
         [
           "Check the scope",
           "Review the polarity and number of ions. One matched ion can have many hypotheses. Unmatched ions had no candidate in this run.",
-          ":scope > p",
+          root.querySelector(".am-methods") ? ".am-methods > p" : ".am-group summary",
         ],
+        ...(root.querySelector("#am-validation") ? [
+          ["Export the rule", "Methods TXT uses the thresholds and model coverage of this completed run. Keep Evidence CSV for individual decisions.", "#am-methods"],
+          ["Check a blinded panel", "Use held-out standards with one prespecified feature per connectivity. Full-key precision counts correct Good calls divided by all Good calls. Coverage divides Good calls by all standards, including misses.", "#am-validation summary",
+          "The 95% intervals assume independent trials. Check shared batches and chemical families. Agreement with a validation panel cannot determine the error rate of every study annotation."],
+        ] : []),
         [
           "Read the settings",
           "Check the recorded adducts, ppm, score and minimum lead. For ASCA+, look at the effect, q cutoff, test method and permitted shuffles.",

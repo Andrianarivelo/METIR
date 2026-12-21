@@ -107,16 +107,16 @@ Standard tables can use CSV, TSV, text, XLSX, ODS, JSON objects in an array or o
 1. Open **Processing**. If an internal standard was added to every injection, check its identity, RT and signal. Enter the exact **Standard row ID**. Otherwise leave it empty. Use **Theo · RPPOS** only when its proposed standard matches this alignment.
 2. Enable **QC screening** only for a study with appropriate controls. Confirm the QC sample type, reference dilution and minimum number of reference detections. If there are no pooled QCs, leave these controls off.
 3. With enough reference QCs spread across injection order, consider **QC-RLSC** to correct smooth drift. Expand **Drift, precision and dilution thresholds** to set LOWESS span, robust iterations, correction bounds and feature filters. Smaller spans follow shorter changes and can overfit.
-4. Choose **Run processing**. In **Overview**, compare the counts before and after each filter. **Standard** shows the standard signal. **Drift** compares a selected feature before and after correction. Inspect coverage warnings at the ends of the run.
+4. Choose **Process + PCA**. METIR processes the original areas, then fits Study PCA on retained features using the current PCA settings. In **Overview**, check the counts and fit status. **Standard** shows the standard signal. **Drift** compares a selected feature before and after correction. Inspect coverage warnings at the ends of the run.
 5. Check RSD and robust RSD* for precision across reference QCs. A dilution correlation asks whether the raw signal rises with concentration. An undefined correlation means the evidence is missing. Decide explicitly whether to exclude it.
-6. In **Feature audit**, inspect rejected features and reasons. In **Export**, save the settings, audit and matrices. Use **Process + PCA** to run both stages with the current settings. Rerun downstream work after changing the sample sheet or processing choices.
+6. In **Feature audit**, inspect rejected features and reasons. In **Export**, save the settings, audit and matrices. If Study PCA is skipped, check the reason above the audit. Processing results remain available. Rerun downstream work after changing the sample sheet or processing choices.
 
 See [preprocessing details](PREPROCESSING.md) for formulas, supported designs and limits.
 
 ## Read Study PCA
 
 1. Open **Study PCA**. Start with all biological samples. Choose optional grouping columns to fit subsets separately. Set the number of components. Expand the settings to choose transformation, scaling, missing-value handling, order and subject ID.
-2. Choose **Run PCA**. Check how many features entered each model. Look at pooled QC dispersion where QC data are available. Tight QCs support repeatability. They cannot rule out every source of bias.
+2. Use **Run PCA** to refit after adjusting settings or to explore an aligned table before processing. Check how many features entered each model. Look at pooled QC dispersion where QC data are available. Tight QCs support repeatability. They cannot rule out every source of bias.
 3. Switch components, color and shape to inspect a group, batch or sample type. Click a point to check its identity. Check the variance explained by each component. A visible separation on a low-variance component needs supporting evidence.
 4. Compare scores with injection order. A large absolute Spearman correlation and small adjusted q can flag a systematic trend. Look for confounded group order before interpreting it biologically.
 5. Export the QC, score and test tables or use a plot’s **CSV** for the displayed coordinates. Subset fits have independent axes and arbitrary signs. Avoid connecting scores across separate fits.
@@ -160,7 +160,7 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 1. Open **Settings**. Select your species, specimen and plausible adducts. Adjust the pin threshold, lead over the runner-up and human or rodent evidence sliders. **Strict**, **Balanced** and **Exploratory** change the mass, score, lead, feature q, cosine and matched-fragment thresholds.
 2. The first real desktop run downloads missing enabled GNPS and HMDB libraries unless disabled. This can take several minutes. Install your own reference MGF or HMDB All Metabolites ZIP in Settings. HMDB 5.0, Wishart et al., is licensed CC BY-NC 4.0. Commercial users need permission. SIRIUS and spectral hits import by aligned feature ID. Add measured MGF, MSP or same-method standards under **Study evidence**.
 3. Use **Review matches** to compare candidates, structures and points. **Evidence CSV** includes all alternatives. Look up an exact feature with # followed by its ID. Missing checks add zero. Human records contribute context across species. Rat serum, rat plasma and mouse plasma have separate provenance.
-4. A score of 75 and a lead of 10 are required by default, together with eligible MS² or an authentic retention time corroborated by other evidence. The score is a heuristic. **?** flags a provisional name. A tie or unresolved stereochemistry stays in review. Manual pins and explicit unpins are protected on reruns. Check an authentic standard before claiming an identification.
+4. By default **Good** requires 75 points, a 10-point lead when alternatives exist and a corroborated MS² reference or authentic retention time. The score is a ranking heuristic. **?** flags a provisional name. A tie or unresolved stereochemistry stays in review. Manual pins and explicit unpins are protected on reruns. Check an authentic standard before claiming an identification.
 5. In **ASCA+**, switch between **All**, **Significant** and **Named**. These filters preserve the fitted model and effect percentages. Live plots and tables follow your pins. Raw IDs remain in the project and exported tables.
 
 ### Review every feature
@@ -172,6 +172,14 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 3. **Near significance** flags feature q values just outside the cutoff. With **Near q** at 20%, ASCA+ flags 0.05 < q ≤ 0.06 at the default cutoff. Statistics uses q < 0.05, so its window includes 0.05. Near misses remain non-significant. Choose a comparison when several are available.
 4. Use **Review** at the right of any scanned row. Search by family or name, choose a rank and enlarge the structure. Read the database roles, score breakdown and suggested next check. A family or role can be missing from the reference.
 5. **Pin manually** or **Replace pin** changes the assignment. **Keep manually** protects an automatic choice. A lower-ranked alternative keeps its own confidence. Check the original ID, full key, grade, pin and q flag together in **Evidence CSV**.
+
+### Check a Good call
+
+**Strong only** shows just the qualifying leaders, including unpinned ones. **Strong CSV** exports those leaders. Large searches run in batches. Each feature keeps the leading ranks, its pinned candidate when found and key alternatives. The displayed number of scored candidates includes every competitor used for grading. **Evidence CSV** covers the saved review rows.
+
+For measured positive spectra, the library route requires a verified reference hit (default cosine ≥ 0.80 and ≥ 3 matched fragments) and MIST fingerprint support (cosine ≥ 0.80 and ≥ 3 assigned fragments). The proposed connectivity must beat the best other scored connectivity for that formula and adduct by ≥ 0.05. Without a competing score or a measured positive spectrum, check for isotope, ion partner, leading full-key SIRIUS or compatible MS2Query support. An unscored positive spectrum cannot pass the library route. An authentic RT can qualify with verified MS², separated MIST support, a leading full-key SIRIUS result, an isotope or an ion partner.
+
+Open **Methods & validation** to download the settings and rule for the completed run. On desktop use **Validate on blinded standards** with a separate CSV or TSV containing `feature_key` and `inchikey`. Choose one feature per distinct connectivity before reviewing results. Keep failures and unmatched ions. Exclude tuning samples and self-matches. This compares the automatic Good calls with known identities, reports coverage and precision with 95% intervals, and preserves every pin. Treat Good as a putative annotation. Feature q values test a different question.
 
 ## Compare two groups
 
@@ -332,7 +340,7 @@ Supported lists include Mascot Generic Format `.mgf` blocks, NIST-style `.msp` e
 
 ## Work with SIRIUS
 
-For an existing alignment, choose **Link RAW or mzML** or **Attach MGF**, then **Check coverage**. **Match MS² locally** uses GNPS plus enabled local models. Install MS2Query for your polarity and enable MIST if you want positive-ion fingerprint scoring. **Run SIRIUS + match** launches a separate analysis. Use **SIRIUS account** to sign in and review your subscription. The [spectral workflow](AUTO_MATCH.md#link-measured-spectra) explains scope, downloads, scoring and web consent.
+For an existing alignment, choose **Link RAW or mzML** or **Attach MGF**, then **Check coverage**. **Match MS² locally** uses GNPS and runs MIST automatically on compatible positive spectra. The first eligible search can install MIST locally (about 480 MB). Install MS2Query for your polarity. **Run SIRIUS + match** launches a separate analysis. Use **SIRIUS account** to sign in and review your subscription. The [spectral workflow](AUTO_MATCH.md#link-measured-spectra) explains scope, downloads, scoring and web consent.
 
 ![Checking notebook IDs, structure evidence, review decisions and the SIRIUS handoff](../metir/static/guide-review.gif)
 
@@ -341,7 +349,7 @@ Use the [example files](../examples) to rehearse this process. Keep POS througho
 1. Import [selection.ipynb](../examples/selection.ipynb). In **Figures**, set the effect to `Diet contrast` and confirm IDs 101 and 102. Import [areas.csv](../examples/areas.csv) as MZmine features and [samples.csv](../examples/samples.csv) as metadata.
 2. Check the selection in **SIRIUS**. To add or remove a feature, use **Explore → Select for MS²**. Export selected IDs as a checklist.
 3. Choose **Subset MGF** and open [ions.mgf](../examples/ions.mgf). ID 101 is exported and 102 is reported as missing. Check `FEATURE_ID` and polarity. A scan number by itself is insufficient. For a batch processed in METIR use the selected measured spectra when available.
-4. For real data, check the selected scope, instrument settings, database, polarity and ionization assumptions. Run SIRIUS in METIR or import your own summary tables. Preserve the feature identifiers.
+4. For real data, check scope, instrument, database and polarity. Use **Run SIRIUS + match** or import summary tables. Preserve the feature identifiers.
 5. Rehearse the return trip by importing [structures.csv](../examples/structures.csv), [classes.tsv](../examples/classes.tsv) and [matches.tsv](../examples/matches.tsv) under **SIRIUS structures**, **CANOPUS classes** and **SIRIUS spectral matches** respectively. Check the two structure alternatives for 101.
 6. Compare class, formula and spectral evidence and record your decision. The example spectra are fabricated for testing the handoff and have no biological interpretation.
 

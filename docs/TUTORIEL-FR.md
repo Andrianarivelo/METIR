@@ -112,7 +112,9 @@ Dans **Statistics**, choisis les groupes de référence et de comparaison. L’A
 
 Dans **SIRIUS**, relie les injections d’origine avec **Link RAW or mzML** ou importe un MGF avec **Attach MGF** en conservant `FEATURE_ID` et `PEPMASS`. Vérifie la couverture avec **Check coverage**. Le CSV des aires ne contient pas les fragments.
 
-**Match MS² locally** compare les spectres à GNPS et aux références locales. Installe MS2Query pour la polarité active. Les analogues restent visibles sans recevoir de points d’identité. Pour les ions positifs, tu peux aussi activer MIST pour comparer les empreintes moléculaires prédites avec celles des candidats. Ajuste les seuils dans **Settings**. Les deux options fonctionnent aussi dans **ASCA+ → Match significant**.
+**Match MS² locally** compare les spectres à GNPS et aux références locales. Installe MS2Query pour la polarité active. Les analogues restent visibles sans recevoir de points d’identité. MIST analyse automatiquement les spectres positifs compatibles, y compris dans **ASCA+ → Match significant**. Si les téléchargements sont autorisés, la première installation utilise environ 480 Mo. Ajuste les seuils dans **Settings**.
+
+Pour les spectres positifs mesurés, la voie fondée sur une référence MS² exige aussi un cosinus MIST ≥ 0,80, au moins trois fragments attribués et une avance ≥ 0,05 sur la meilleure autre connectivité de même formule et de même adduit lorsqu’elle est disponible. Un temps de rétention sur étalon authentique avec corroboration peut aussi justifier **Good**. Cette mention décrit une annotation provisoire. **Methods & validation** permet de télécharger la règle appliquée et de mesurer la précision et la couverture sur des étalons indépendants, avec des intervalles à 95 %.
 
 Pour lancer SIRIUS depuis METIR, ouvre **SIRIUS account**, connecte-toi puis utilise **Check login**. Vérifie le profil instrumental, les tolérances, les adduits et les bases. **Run SIRIUS + match** réintègre les résultats. CSI:FingerID et CANOPUS demandent une autorisation distincte pour chaque envoi de spectres.
 

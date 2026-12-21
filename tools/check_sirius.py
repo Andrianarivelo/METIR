@@ -49,7 +49,9 @@ def check(page, models=False, shots=None):
     assert "MS2Query" in page.inner_text("#help-reading")
     assert not page.locator("#sp-consent").is_visible()
     if models:
-        assert page.is_checked("#sp-use-mist") and page.is_checked("#sp-use-ms2query")
+        assert page.locator("#sp-use-mist").count() == 0
+        assert "Automatic" in page.inner_text("#sp-box-mist")
+        assert page.is_checked("#sp-use-ms2query")
     page.click("#sp-raw")
     page.set_input_files(
         "#sp-injections",

@@ -64,6 +64,7 @@ def local(tmp_path, monkeypatch):
     """Simulate the two installed workers, keeping real identity and scoring code."""
     model_evidence._CACHE.clear()
     for tool in (ms2query_tool, mist_tool):
+        monkeypatch.setattr(tool, "search", lambda *_: dict(hits={}, stats={}))
         monkeypatch.setattr(
             tool,
             "status",
@@ -143,7 +144,7 @@ def test_analog_never_adds_identity_or_points(local, monkeypatch, change):
     assert row(local())["evidence"]["ms2query"]["points"] == 0
 
 
-def test_mist_is_optional_candidate_specific_and_spectral_credit_is_bounded(
+def test_mist_is_automatic_candidate_specific_and_spectral_credit_is_bounded(
     local, monkeypatch
 ):
     monkeypatch.setattr(ms2query_tool, "search", lambda *_: results(HIT))
@@ -152,12 +153,13 @@ def test_mist_is_optional_candidate_specific_and_spectral_credit_is_bounded(
         assert list(scans) == [QUERY]
         assert any(c["key"] == KEY for c in scans[QUERY]["candidates"])
         assert opts["minPeaks"] == 3 and opts["fragmentPpm"] == 20
-        return results(dict(key=KEY, adduct=FORM, score=0.9, rank=1))
+        return results(dict(key=KEY, adduct=FORM, score=0.9, assigned=4, rank=1))
 
     monkeypatch.setattr(mist_tool, "search", predict)
     p = project()
-    assert row(local(p))["evidence"]["mist"]["status"] == "disabled"
-    assert row(local(p, mist=True))["evidence"]["mist"]["points"] == 7.2
+    assert row(local(p))["evidence"]["mist"]["points"] == 21.6
+    assert row(local(p, mist=False, mistWeight=8))["evidence"]["mist"]["points"] == 21.6
+    assert not row(local(p))["eligible"]  # Both models share one scan, no anchor.
     assert (
         row(local(p, mist=True, minMistScore=0.95))["evidence"]["mist"]["points"] == 0
     )
@@ -167,11 +169,118 @@ def test_mist_is_optional_candidate_specific_and_spectral_credit_is_bounded(
     )
     r = local(p, mist=True)
     evidence = row(r)["evidence"]
-    assert (
-        sum(evidence[k]["points"] for k in ("ms2", "ms2query", "mist", "sirius")) == 44
-    )
-    assert evidence["ms2"]["points"] == 40 and evidence["ms2query"]["points"] == 4
+    assert sum(
+        evidence[k]["points"] for k in ("ms2", "ms2query", "mist", "sirius")
+    ) == pytest.approx(44)
+    for k in ("ms2", "ms2query", "mist", "sirius"):
+        assert 0 < evidence[k]["points"] < evidence[k]["uncapped"]
+    assert row(r)["eligible"] and "without a competitor" in row(r)["evidencePath"]
     json.dumps(r, allow_nan=False)
+
+
+def verified():
+    """Provide an imported, chemically exact library hit and a measured query."""
+    p = project()
+    p["features"][QUERY]["spectra"] = [dict(key=KEY, cosine=0.98, matchedPeaks=6)]
+    return p
+
+
+@pytest.mark.parametrize(
+    "runner, expected",
+    [(0.749, True), (0.75, True), (0.751, False), (0.80, False), (0.95, False)],
+)
+def test_good_requires_mist_separation_even_with_ms2query(
+    local, monkeypatch, runner, expected
+):
+    """Compare unrounded similarities, even for below-threshold alternatives."""
+    monkeypatch.setattr(ms2query_tool, "search", lambda *_: results(HIT))
+    best = dict(key=KEY, adduct=FORM, formula="C8H10N4O2", score=0.80, assigned=3)
+    rival = dict(best, key="AAAAAAAAAAAAAA-UHFFFAOYSA-N", score=runner)
+    rows = [
+        rival,
+        best,
+        dict(best, key=KEY[:14] + "-ABCDEFGHSA-N", score=0.80),
+        dict(rival, adduct="[M+Na]+", score=1),
+        dict(rival, formula="C8H6O6", score=1),
+    ]
+    monkeypatch.setattr(
+        mist_tool, "search", lambda *_: dict(hits={QUERY: rows}, stats={})
+    )
+    report = local(verified())
+    leader = row(report)
+    assert leader["eligible"] is expected
+    assert (leader["confidence"] == "Good") is expected
+    assert leader["evidence"]["mist"]["gap"] == pytest.approx(0.80 - runner)
+    assert (sum(report["methods"]["paths"].values()) == 1) is expected
+    if not expected:
+        assert "MIST lead" in leader["reason"]
+    # A cached raw similarity must be evaluated using the new cutoff.
+    assert not row(local(verified(), mistMargin=0.1))["eligible"]
+
+
+def test_singleton_mist_needs_extra_support_and_model_only_abstains(local, monkeypatch):
+    """No runner-up cannot be reported as a successful discrimination."""
+    fingerprint = dict(key=KEY, adduct=FORM, score=0.96, assigned=3)
+    monkeypatch.setattr(mist_tool, "search", lambda *_: results(fingerprint))
+    leader = row(local(verified()))
+    assert "No scored MIST competitor" in leader["reason"] and not leader["eligible"]
+    assert not row(local(project()))["eligible"]
+    p = verified()
+    p["features"][QUERY]["candidates"] = [dict(inchikey=KEY, rank=1)]
+    assert row(local(p))["eligible"]
+    assert not row(local(p, minMistScore=0.99))["eligible"]
+    assert not row(local(p, mistMinPeaks=4))["eligible"]
+    assert not row(local(p, runModels=False))["eligible"]
+
+
+def test_mist_fresh_install_is_local_scoped_and_respects_offline(local, monkeypatch):
+    """Only download for a usable query with structures, never as part of RAW."""
+
+    def status(mode):
+        return dict(version="release", installed=False, available=True)
+
+    calls = []
+
+    def install(mode, settings, progress):
+        calls.append((mode, settings))
+        progress(50, "Installing")
+        return dict(status(mode), installed=True)
+
+    def search(scans, mode, settings, progress):
+        progress(50, "Running")
+        return results(dict(key=KEY, adduct=FORM, score=0.95, assigned=5))
+
+    monkeypatch.setattr(catalogs.Catalog, "ensure", lambda *_: [])
+    monkeypatch.setattr(mist_tool, "status", status)
+    monkeypatch.setattr(mist_tool, "install", install)
+    monkeypatch.setattr(mist_tool, "search", search)
+    p = project()
+    local(p, autoDownload=False)
+    local(p, autoDownload=True, runModels=False)
+    local(p, autoDownload=True, chebi=False)
+    p["targets"] = ["POS/72"]
+    local(p, autoDownload=True)
+    assert not calls
+    report = local(p, autoDownload=True, reviewAll=True, mist=False)
+    assert calls == [("POS", {"confirm": "release"})]
+    assert report["models"]["mist"]["stats"]["matched"] == 1
+    assert not report["settings"]["autoPin"]
+
+
+def test_mist_outage_does_not_weaken_positive_rule(local, monkeypatch):
+    """MS2Query cannot silently replace an unavailable positive-mode check."""
+
+    def unavailable(*_):
+        raise ValueError("model missing")
+
+    monkeypatch.setattr(mist_tool, "search", unavailable)
+    monkeypatch.setattr(ms2query_tool, "search", lambda *_: results(HIT))
+    r = local(verified())
+    assert "model missing" in r["warnings"][0]
+    assert row(r)["confidence"] == "Average" and "MIST" in row(r)["reason"]
+    assert row(
+        local(verified(), standards="chebi_id,rt_min,authentic\n27732,2.15,yes\n")
+    )["eligible"]
 
 
 def test_cancel_is_never_converted_to_missing_model(local, monkeypatch):
@@ -183,10 +292,49 @@ def test_cancel_is_never_converted_to_missing_model(local, monkeypatch):
         local()
 
 
+def test_fingerprint_batches_keep_all_competitors_and_counts(local, monkeypatch):
+    """Exercise both many-query boundaries and a single oversized family."""
+    from metir import match_batches
+
+    p = verified()
+    p["features"]["POS/72"]["fragment"] = deepcopy(p["features"][QUERY]["fragment"])
+    calls = []
+
+    def score(scans, mode, settings, progress):
+        hits = {}
+        for key, s in scans.items():
+            calls.append(len(s["candidates"]))
+            hits[key] = [
+                dict(c, score=0.93 if c["key"] == KEY else 0.92, assigned=4)
+                for c in s["candidates"]
+            ]
+        return dict(hits=hits, stats={})
+
+    monkeypatch.setattr(mist_tool, "search", score)
+    monkeypatch.setattr(ms2query_tool, "search", lambda *_: results(HIT))
+    full = local(p)
+    assert max(calls) > 1
+    model_evidence._CACHE.clear()
+    calls.clear()
+    monkeypatch.setattr(mist_tool, "MAX_CANDIDATES", 1)
+    monkeypatch.setattr(match_batches, "REVIEW_TARGET", 2)
+    split = local(p)
+    assert max(calls) == 1
+    assert split["models"]["mist"]["stats"]["batches"] == 2
+    assert split["models"]["mist"]["stats"]["matched"] == 2
+    assert split["ranking"]["evaluated"] == full["ranking"]["evaluated"]
+    assert row(split)["eligible"] == row(full)["eligible"]
+    assert row(split)["evidence"]["mist"]["gap"] == pytest.approx(0.01)
+    assert not row(split)["eligible"] and "MIST lead" in row(split)["reason"]
+
+
 @pytest.mark.parametrize(
     "options",
     [
         dict(minMistScore=1.1),
+        dict(mistMargin=0),
+        dict(mistMargin=1.01),
+        dict(mistWeight=0, mistMargin=0.05),
         dict(mistMinPeaks=0),
         dict(ms2queryWeight=36),
         dict(mistInstrument="tool"),

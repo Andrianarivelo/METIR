@@ -1,4 +1,4 @@
-"""Install and run the optional, local-only Coley group MIST CPU model.
+"""Install and run the local-only Coley group MIST CPU model.
 
 Only the installer uses the network. A scan, its candidate list and the
 predicted similarities travel over local pipes, never through an argument,
