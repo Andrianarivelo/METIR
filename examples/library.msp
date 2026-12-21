@@ -1,0 +1,17 @@
+Name: Simulated query
+PrecursorMZ: 205.0972
+Ion_mode: Positive
+Num Peaks: 4
+76.1 7
+118.064 24
+146.061 66
+188.070 100
+
+Name: Simulated reference
+PrecursorMZ: 205.0972
+Ion_mode: Positive
+Num Peaks: 4
+77.1 19
+118.065 38
+146.060 50
+188.071 86

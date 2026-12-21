@@ -2,13 +2,18 @@ const modeling = (() => {
   "use strict";
   // A metadata-only preview is disposable. Only a completed fit enters history.
   const selectedFields = (kind) =>
-    $$(`#model-options input[name="${kind}"]:checked:not(:disabled)`).map((i) => i.value);
+    $$(`#model-options input[name="${kind}"]:checked:not(:disabled)`).map(
+      (i) => i.value,
+    );
 
   function chips(name, keys, selected = []) {
     // Metadata names are user data. Never use them as element IDs or selectors.
-    return `<div class="model-chips">${keys.map((key) =>
-      `<label><input type="checkbox" name="${name}" value="${esc(key)}" ${selected.includes(key) ? "checked" : ""}>${esc(key)}</label>`
-    ).join("")}</div>`;
+    return `<div class="model-chips">${keys
+      .map(
+        (key) =>
+          `<label><input type="checkbox" name="${name}" value="${esc(key)}" ${selected.includes(key) ? "checked" : ""}>${esc(key)}</label>`,
+      )
+      .join("")}</div>`;
   }
 
   function field(title, control) {
@@ -18,11 +23,29 @@ const modeling = (() => {
   function numericFields(rows) {
     // Include incomplete numeric columns so the diagnostics explain missing values.
     const keys = Object.keys(rows[0] || {}).filter((key) => {
-      if (["sample_id", "rat_id", "rat_number", "raw_filename", "sample_group", "replicate"].includes(key)) return false;
-      const values = rows.map((r) => String(r[key] ?? "").trim()).filter(Boolean);
-      return values.length && values.every((v) => Number.isFinite(Number(v.replace(",", "."))));
+      if (
+        [
+          "sample_id",
+          "rat_id",
+          "rat_number",
+          "raw_filename",
+          "sample_group",
+          "replicate",
+        ].includes(key)
+      )
+        return false;
+      const values = rows
+        .map((r) => String(r[key] ?? "").trim())
+        .filter(Boolean);
+      return (
+        values.length &&
+        values.every((v) => Number.isFinite(Number(v.replace(",", "."))))
+      );
     });
-    return keys.sort((a,b) => Number(b === "injection_order") - Number(a === "injection_order"));
+    return keys.sort(
+      (a, b) =>
+        Number(b === "injection_order") - Number(a === "injection_order"),
+    );
   }
 
   // Build once per opening. Only the diagnostic panel changes while editing.
@@ -40,12 +63,22 @@ const modeling = (() => {
     const numeric = numericFields(rows);
     const blockKeys = Object.keys(rows[0] || {}).filter((key) => {
       const levels = new Set(rows.map((s) => s[key]));
-      return levels.size > 1 && levels.size < rows.length &&
-        !["sample_id", "raw_filename", "rat_id", "injection_order", "rat_number"].includes(key);
+      return (
+        levels.size > 1 &&
+        levels.size < rows.length &&
+        ![
+          "sample_id",
+          "raw_filename",
+          "rat_id",
+          "injection_order",
+          "rat_number",
+        ].includes(key)
+      );
     });
     const old = (run ? p.models[mode][0] : p.statistics?.[mode]) || {};
     const d = old.design || {};
-    const factors = d.factors || keys.filter((k) => k !== "sample_group").slice(0,2);
+    const factors =
+      d.factors || keys.filter((k) => k !== "sample_group").slice(0, 2);
     const factor = run ? factors[0] : old.factor;
     const second = factors[1] || "";
     const depth = d.depth ?? 2;
@@ -53,30 +86,40 @@ const modeling = (() => {
     const choices = ["199", "999", "1999", "4999"];
     const nPerm = String(old.requestedPermutations ?? old.permutations ?? 999);
     const repeated = "Repeated measurements require a separate model.";
-    const factorField = field(run ? "First factor" : "Compare by", sel("factor",keys,factor || keys[0]));
-    const more = `<div id="more-factors" class="model-line"><strong>Additional factors</strong>${chips("extra",keys,factors.slice(2))}</div>`;
+    const factorField = field(
+      run ? "First factor" : "Compare by",
+      sel("factor", keys, factor || keys[0]),
+    );
+    const more = `<div id="more-factors" class="model-line"><strong>Additional factors</strong> <span class="small">Up to five factors total</span>${chips("extra", keys, factors.slice(2))}</div>`;
     const covars = `<div class="model-line"><strong>Numeric covariates</strong>${
-      numeric.length ? chips("covariate",numeric,run ? d.covariates : old.covariates)
-      : "<p>No numeric predictors found. Add a column in Metadata.</p>"
+      numeric.length
+        ? chips("covariate", numeric, run ? d.covariates : old.covariates)
+        : "<p>No numeric predictors found. Add a column in Metadata.</p>"
     }<p>Adjust for linear trends only. Order adjustment cannot separate all sources of drift.</p></div>`;
 
     const asca = `<div class="model-pair">${factorField}
-        ${field("Second factor",`<select id="second"><option value="">None</option>${options(keys,second)}</select>`)}</div>
+        ${field("Second factor", `<select id="second"><option value="">None</option>${options(keys, second)}</select>`)}</div>
         ${more}
-        ${field("Interactions",`<select id="depth">
+        ${field(
+          "Interactions",
+          `<select id="depth">
           <option value="1">Main effects only</option>
           <option value="2">Up to two-way interactions</option>
-          <option value="full">All interactions</option></select>`)}
+          <option value="full">All interactions</option></select>`,
+        )}
         ${covars}
         <div class="model-line"><strong>Permute within</strong>
-          ${chips("block",blockKeys,d.blocks)}
+          ${chips("block", blockKeys, d.blocks)}
           <p>Leave empty for unrestricted permutations. Select only fields justified by the randomization. Residuals stay within each combination of selected levels.</p>
         </div>
-        <div class="model-pair">${field("Permutation draws",sel("perms",choices,choices.includes(nPerm) ? nPerm : "999"))}
-          ${field("Random seed",`<input type="number" id="seed" min="0" max="4294967295" step="1" required value="${esc(old.seed ?? 82)}">`)}</div>`;
+        <div class="model-pair">${field("Permutation draws", sel("perms", choices, choices.includes(nPerm) ? nPerm : "999"))}
+          ${field("Random seed", `<input type="number" id="seed" min="0" max="4294967295" step="1" required value="${esc(old.seed ?? 82)}">`)}</div>`;
 
-    const contrast = `${field("Test",`<select id="contrast-method">
-        <option value="welch">Welch · unadjusted</option><option value="adjusted">Adjusted linear model · HC3</option></select>`)}
+    const contrast = `${field(
+      "Test",
+      `<select id="contrast-method">
+        <option value="welch">Welch · unadjusted</option><option value="adjusted">Adjusted linear model · HC3</option></select>`,
+    )}
       ${factorField}
       <div class="model-pair"><label>Reference<select id="base"></select></label>
         <label>Comparison<select id="other"></select></label></div>
@@ -85,17 +128,18 @@ const modeling = (() => {
         ${covars}
       </div>
       <div class="model-pair">
-      ${field("Normalization",sel("norm",["None","Total area"],old.normalization))}
-      ${field("Missing entries",sel("missing",["Complete only","Half minimum"],old.missing))}</div>
+      ${field("Normalization", sel("norm", ["None", "Total area"], old.normalization))}
+      ${field("Missing entries", sel("missing", ["Complete only", "Half minimum"], old.missing))}</div>
       <p>Complete only retains zeros. Half minimum treats zeros as missing, removes features above 20% missing and replaces gaps with half the smallest positive area per feature.</p>`;
 
-    overlay(run ? "Fit ASCA+" : "Compare two groups",
+    overlay(
+      run ? "Fit ASCA+" : "Compare two groups",
       `<div id="model-options">
         <div class="model-body">
           <div class="model-options">
             <div class="model-caption">${count.toLocaleString()} ${activeData() ? "filtered features" : "aligned features"} · ${rows.length} biological samples</div>
             ${run ? asca : contrast}
-            ${field(run ? "ASCA+ scaling" : "PCA scaling",sel("scaling",["Unit variance","Center only"],old.scaling))}
+            ${field(run ? "ASCA+ scaling" : "PCA scaling", sel("scaling", ["Unit variance", "Center only"], old.scaling))}
             <p>Areas use log₂(1 + area). QC, blank and excluded rows are omitted. ${repeated}</p>
           </div>
           <div class="model-check">
@@ -104,19 +148,23 @@ const modeling = (() => {
           </div>
         </div>
         <div class="model-footer"><span id="model-note"></span>
-          ${btn(run ? "run" : "runstats","fit","Run analysis","accent")}
+          ${btn(run ? "run" : "runstats", "fit", "Run analysis", "accent")}
         </div>
-      </div>`, true);
+      </div>`,
+      true,
+    );
     const root = $("#model-options");
     if (run) $("#depth").value = depth > 2 ? "full" : String(depth);
     else {
-      $("#contrast-method").value = old.method === "OLS HC3" ? "adjusted" : "welch";
+      $("#contrast-method").value =
+        old.method === "OLS HC3" ? "adjusted" : "welch";
       setGroups(old.contrasts);
     }
     const start = root.querySelector("[data-act]");
     // Reject late responses when a newer edit, a different study or a closed
     // modal has superseded this request. A failing preview never enables Run.
-    let revision = 0, timer;
+    let revision = 0,
+      timer;
     function refresh(e) {
       if (e?.target.id === "factor" && !run) setGroups();
       const seq = ++revision;
@@ -127,120 +175,203 @@ const modeling = (() => {
       if (run) {
         const second = $("#second");
         if (second.value === active[0]) second.value = "";
-        for (const choice of second.options) choice.disabled = choice.value === active[0];
+        for (const choice of second.options)
+          choice.disabled = choice.value === active[0];
         if (second.value) active.push(second.value);
         $("#more-factors").hidden = !second.value || keys.length <= 2;
-      } else $("#adjustments").hidden = $("#contrast-method").value !== "adjusted";
+      } else
+        $("#adjustments").hidden = $("#contrast-method").value !== "adjusted";
       // Prevent duplicate design columns without removing the block option.
-      for (const input of root.querySelectorAll('input[name="extra"],input[name="adjust"]')) {
-        input.disabled = active.includes(input.value) || !!input.closest("[hidden]");
+      for (const input of root.querySelectorAll(
+        'input[name="extra"],input[name="adjust"]',
+      )) {
+        input.disabled =
+          active.includes(input.value) || !!input.closest("[hidden]");
         input.parentElement.hidden = active.includes(input.value);
       }
       active.push(...selectedFields(run ? "extra" : "adjust"));
       for (const input of root.querySelectorAll('input[name="covariate"]')) {
-        input.disabled = active.includes(input.value) || !!input.closest("[hidden]");
+        input.disabled =
+          active.includes(input.value) || !!input.closest("[hidden]");
         input.parentElement.hidden = active.includes(input.value);
       }
       if (run) $("#depth").disabled = active.length < 2;
       const cfg = settings(run);
-      const state = $("#design-state"), panel = $("#design-preview");
+      const state = $("#design-state"),
+        panel = $("#design-preview");
       const note = $("#model-note");
-      const live = () => seq === revision && root.isConnected && $("#modal").open;
+      const live = () =>
+        seq === revision && root.isConnected && $("#modal").open;
       state.className = "small";
       state.textContent = "Checking…";
-      panel.setAttribute("aria-busy","true");
+      panel.setAttribute("aria-busy", "true");
       note.textContent = "";
       const finish = (ok, html, message) => {
         if (!live()) return;
         panel.removeAttribute("aria-busy");
-        state.textContent = ok ? "Ready" : "Check settings";
-        state.className = ok ? "mint" : "warn";
+        const caution = html.includes('class="warn"');
+        state.textContent = !ok
+          ? "Check settings"
+          : caution
+            ? "Review warnings"
+            : "Ready";
+        state.className = ok && !caution ? "mint" : "warn";
         panel.innerHTML = html;
+        panel.parentElement.scrollTop = 0;
         note.textContent = message;
         start.disabled = !ok;
       };
       timer = setTimeout(async () => {
         if (!live()) return;
         try {
-          if (run && !$("#seed").validity.valid) throw Error("Enter an integer seed from 0 to 4,294,967,295.");
+          if (run && !$("#seed").validity.valid)
+            throw Error("Enter an integer seed from 0 to 4,294,967,295.");
           if (!run && cfg.method === "welch") {
-            const counts = cfg.contrasts.map((name) => rows.filter((s) => s[cfg.factor] === name).length);
-            if (cfg.contrasts[0] === cfg.contrasts[1] || Math.min(...counts) < 2)
-              throw Error("Choose distinct groups with at least two samples each.");
-            finish(true, `<p>${esc(cfg.contrasts[1])} (n = ${counts[1]}) minus ${esc(cfg.contrasts[0])} (n = ${counts[0]})</p>
+            const counts = cfg.contrasts.map(
+              (name) => rows.filter((s) => s[cfg.factor] === name).length,
+            );
+            if (
+              cfg.contrasts[0] === cfg.contrasts[1] ||
+              Math.min(...counts) < 2
+            )
+              throw Error(
+                "Choose distinct groups with at least two samples each.",
+              );
+            finish(
+              true,
+              `<p>${esc(cfg.contrasts[1])} (n = ${counts[1]}) minus ${esc(cfg.contrasts[0])} (n = ${counts[0]})</p>
               <p>Welch compares two means without adjusting for other variables. Filtering, normalization and PCA use all biological samples.</p>${designWarning()}
-              <p>Use the adjusted model to restrict the analysis to this pair and account for measured covariates.</p>`, "Independent groups · BH across features");
+              <p>Use the adjusted model to restrict the analysis to this pair and account for measured covariates.</p>`,
+              "Independent groups · BH across features",
+            );
             return;
           }
-          const summary = await api("design",{
-            task: run ? "fit" : "explore", settings: cfg, samples: p.samples[mode],
-            qcLabel: activeData()?.settings.qcLabel || "QC"
+          const summary = await api("design", {
+            task: run ? "fit" : "explore",
+            settings: cfg,
+            samples: p.samples[mode],
+            qcLabel: activeData()?.settings.qcLabel || "QC",
           });
-          const restriction = cfg.blocks?.length ? "Within " + cfg.blocks.join(" × ") : "Unrestricted";
-          finish(summary.ok !== false, diagnostics(summary, run),
-            run ? restriction + " · reduced-model residuals" : "Adjusted difference · 95% HC3 interval");
+          const restriction = cfg.blocks?.length
+            ? "Within " + cfg.blocks.join(" × ")
+            : "Unrestricted";
+          finish(
+            summary.ok !== false,
+            diagnostics(summary, run),
+            summary.ok === false
+              ? "Revise the design before fitting."
+              : run
+                ? restriction + " · reduced-model residuals"
+                : "Adjusted difference · 95% HC3 interval",
+          );
         } catch (error) {
-          finish(false, `<p class="warn">${esc(error.message)}</p>`, "Revise the design before fitting.");
+          finish(
+            false,
+            `<p class="warn">${esc(error.message)}</p>`,
+            "Revise the design before fitting.",
+          );
         }
       }, 110);
     }
-    root.addEventListener("change",refresh);
-    root.querySelector("#seed")?.addEventListener("input",refresh);
+    root.addEventListener("change", refresh);
+    root.querySelector("#seed")?.addEventListener("input", refresh);
     refresh();
   }
 
   function setGroups(pair = []) {
-    const values = [...new Set(sampleRows().filter(isBiological).map((s) => s[$("#factor").value]))].sort(byName);
+    const values = [
+      ...new Set(
+        sampleRows()
+          .filter(isBiological)
+          .map((s) => s[$("#factor").value]),
+      ),
+    ].sort(byName);
     $("#base").innerHTML = options(values, pair[0] || values[0]);
     $("#other").innerHTML = options(values, pair[1] || values[1]);
   }
 
   // The exact same settings object shape is used for preview, launch and restore.
   function settings(run) {
-    const factor = $("#factor").value, scaling = $("#scaling").value;
+    const factor = $("#factor").value,
+      scaling = $("#scaling").value;
     const covariates = selectedFields("covariate");
     if (run) {
-      const factors = [factor,$("#second").value,...selectedFields("extra")].filter(Boolean);
+      const factors = [
+        factor,
+        $("#second").value,
+        ...selectedFields("extra"),
+      ].filter(Boolean);
       const k = $("#depth").value;
       return {
-        factors, scaling, covariates, blocks: selectedFields("block"),
-        depth: k === "full" ? factors.length : Math.min(factors.length,Number(k)),
-        permutations: +$("#perms").value, seed: +$("#seed").value,
+        factors,
+        scaling,
+        covariates,
+        blocks: selectedFields("block"),
+        depth:
+          k === "full" ? factors.length : Math.min(factors.length, Number(k)),
+        permutations: +$("#perms").value,
+        seed: +$("#seed").value,
       };
     }
     const method = $("#contrast-method").value;
     return {
-      method, factor, scaling, contrasts: [$("#base").value,$("#other").value],
-      normalization: $("#norm").value, missing: $("#missing").value,
-      adjust: selectedFields("adjust"), covariates,
+      method,
+      factor,
+      scaling,
+      contrasts: [$("#base").value, $("#other").value],
+      normalization: $("#norm").value,
+      missing: $("#missing").value,
+      adjust: selectedFields("adjust"),
+      covariates,
     };
   }
 
   // Always show design caveats beside the estimates and in exported tables.
   function warnings(d) {
-    return [...new Set([...(d?.warnings || []),...(d?.orderWarnings || [])])];
+    return [...new Set([...(d?.warnings || []), ...(d?.orderWarnings || [])])];
   }
 
   function diagnostics(d, run) {
     const rank = d.columns ? `${d.rank} / ${d.columns}` : "N/A";
-    const metrics = [["Samples", d.n],["Rank", rank],["Residual df", d.residualDf ?? d.df ?? "N/A"]];
+    const metrics = [
+      ["Samples", d.n],
+      ["Rank", rank],
+      ["Residual df", d.residualDf ?? d.df ?? "N/A"],
+    ];
     const message = (s) => `<p class="warn">${esc(s)}</p>`;
     const rows = d.terms || [];
     const detail = run
       ? `<p>${d.observedCells} of ${d.cells} factor combinations present · ${d.emptyCells} empty · ${d.singletonCells} singletons</p>
          ${d.blocks.length ? `<p>${d.blockCount} blocks · ${d.movable} movable samples · ${d.withinDf ?? "N/A"} within-block residual df</p>` : ""}
          ${d.permutationsAvailable != null ? `<p>${d.permutationsAvailable.toLocaleString()} possible permutations including the original order</p>` : ""}`
-      : `<p>${d.counts.join(" vs ")} observations · maximum leverage ${fmt(d.maxLeverage,3)}</p>
+      : `<p>${d.counts.join(" vs ")} observations · maximum leverage ${fmt(d.maxLeverage, 3)}</p>
          <p>Only this pair enters filtering and estimation. The coefficient compares groups at equal covariate values. The model assumes independent samples and additive effects.</p>`;
-    return (d.errors || []).map(message).join("") +
-      `<div class="model-numbers">${metrics.map(([key,value]) => `<div><span>${key}</span><strong>${esc(value)}</strong></div>`).join("")}</div>` +
+    const notes = warnings(d);
+    const caution = d.orderWarnings?.length
+      ? '<div class="order-caution">Injection order overlaps with the design. Interpret group differences as exploratory.</div>'
+      : "";
+    return (
+      (d.errors || []).map(message).join("") +
+      caution +
+      `<div class="model-numbers">${metrics.map(([key, value]) => `<div><span>${key}</span><strong>${esc(value)}</strong></div>`).join("")}</div>` +
       detail +
-      (d.condition == null ? "" : `<p>Condition number ${fmt(d.condition,2)} · highest variance inflation factor ${fmt(d.maxVif,2)}</p>`) +
-      (rows.length ? `<div class="model-terms">${rows.map((t) =>
-        `<div class="model-term"><strong>${esc(t.term)}</strong><span>${t.df} df</span>
-         ${t.testable ? '<span class="mint">Testable</span>' : '<span class="warn">Descriptive</span>'}</div>`).join("")}</div>` : "") +
-      warnings(d).map(message).join("") +
-      (run ? "<p>Testable terms still require exchangeable errors within the allowed permutations. This check cannot verify randomization or independence.</p>" : "");
+      (d.condition == null
+        ? ""
+        : `<p>Condition number ${fmt(d.condition, 2)} · highest variance inflation factor ${fmt(d.maxVif, 2)}</p>`) +
+      (rows.length
+        ? `<div class="model-terms">${rows
+            .map(
+              (t) =>
+                `<div class="model-term"><strong>${esc(t.term)}</strong><span>${t.df} df</span>
+         ${t.testable ? '<span class="mint">Testable</span>' : '<span class="warn">Descriptive</span>'}</div>`,
+            )
+            .join("")}</div>`
+        : "") +
+      notes.map(message).join("") +
+      (run
+        ? "<p>Testable terms still require exchangeable errors within the allowed permutations. This check cannot verify randomization or independence.</p>"
+        : "")
+    );
   }
 
   // Transmit one active matrix. Large chromatograms, images and previous fits
@@ -248,20 +379,40 @@ const modeling = (() => {
   function matrixProject() {
     const result = activeData();
     const rows = result?.metrics.filter((r) => r.retained);
-    const features = rows ? rows.map((r) => p.features[mode + "/" + r.id]) : aligned();
-    const project = {samples: { [mode]: p.samples[mode] }, models:{}, features:{}};
+    const features = rows
+      ? rows.map((r) => p.features[mode + "/" + r.id])
+      : aligned();
+    const project = {
+      samples: { [mode]: p.samples[mode] },
+      models: {},
+      features: {},
+    };
     if (result) {
-      project.processing = { [mode]: {
-        metrics: rows.map(({id}) => ({id, retained:true})),
-        matrix: Object.fromEntries(rows.map(({id}) => [id, result.matrix[id]])),
-        samples: result.samples, settings: {qcLabel:result.settings.qcLabel}
-      }};
+      project.processing = {
+        [mode]: {
+          metrics: rows.map(({ id }) => ({ id, retained: true })),
+          matrix: Object.fromEntries(
+            rows.map(({ id }) => [id, result.matrix[id]]),
+          ),
+          samples: result.samples,
+          settings: { qcLabel: result.settings.qcLabel },
+        },
+      };
     }
     for (const f of features) {
-      const effects = Object.fromEntries(Object.entries(f.effects)
-        .filter(([,v]) => v.source !== "fit").map(([k]) => [k,{source:"import"}]));
-      project.features[f.key] = {key:f.key,id:f.id,mode,aligned:true,effects,
-        areas: result ? undefined : f.areas};
+      const effects = Object.fromEntries(
+        Object.entries(f.effects)
+          .filter(([, v]) => v.source !== "fit")
+          .map(([k]) => [k, { source: "import" }]),
+      );
+      project.features[f.key] = {
+        key: f.key,
+        id: f.id,
+        mode,
+        aligned: true,
+        effects,
+        areas: result ? undefined : f.areas,
+      };
     }
     return project;
   }
@@ -269,13 +420,18 @@ const modeling = (() => {
   async function runAnalysis(run) {
     if ($("#model-options [data-act]").disabled) return;
     const cfg = settings(run);
-    const result = await background(run ? "fit" : "explore",
-      {project:matrixProject(), mode, settings:cfg}, run ? "ASCA+" : "Statistical analysis");
+    const result = await background(
+      run ? "fit" : "explore",
+      { project: matrixProject(), mode, settings: cfg },
+      run ? "ASCA+" : "Statistical analysis",
+    );
     if (run) {
       for (const f of all()) {
-        for (const [k,v] of Object.entries(f.effects))
+        for (const [k, v] of Object.entries(f.effects))
           if (v.source === "fit") delete f.effects[k];
-        for (const [k,v] of Object.entries(result.features[f.key]?.effects || {}))
+        for (const [k, v] of Object.entries(
+          result.features[f.key]?.effects || {},
+        ))
           if (v.source === "fit") f.effects[k] = v;
       }
       p.models[mode] = result.models[mode];
@@ -287,18 +443,27 @@ const modeling = (() => {
       page = "fit";
     }
     close();
-    journal(run ? "Fitted ASCA+ · " + cfg.factors.join(", ") :
-      "Fitted contrast · " + cfg.factor + " · " + (result.method || "Welch"));
+    journal(
+      run
+        ? "Fitted ASCA+ · " + cfg.factors.join(", ")
+        : "Fitted contrast · " +
+            cfg.factor +
+            " · " +
+            (result.method || "Welch"),
+    );
     await render();
   }
 
   function ascaDescription(m) {
     const d = m.design;
     if (!d) return "Legacy fit · unrestricted residual permutations";
-    const terms = d.depth === 1 ? "main effects" : `interactions up to order ${d.depth}`;
-    return `${d.factors.join(", ")} · ${terms} · numeric adjustment ${d.covariates.join(", ") || "none"} · ` +
+    const terms =
+      d.depth === 1 ? "main effects" : `interactions up to order ${d.depth}`;
+    return (
+      `${d.factors.join(", ")} · ${terms} · numeric adjustment ${d.covariates.join(", ") || "none"} · ` +
       `${d.blocks.length ? "permute within " + d.blocks.join(" × ") : "unrestricted permutations"} · ` +
-      `rank ${d.rank}/${d.columns} · ${d.residualDf} residual df`;
+      `rank ${d.rank}/${d.columns} · ${d.residualDf} residual df`
+    );
   }
 
   function inference(m) {
@@ -307,22 +472,31 @@ const modeling = (() => {
   }
 
   function interpretation(m) {
-    if (m.q == null) return "Descriptive only. " + (m.reason || "No eligible permutations.");
+    if (m.q == null)
+      return "Descriptive only. " + (m.reason || "No eligible permutations.");
     const label = m.q <= 0.05 ? "Profile q ≤ 0.05" : "Inconclusive at q ≤ 0.05";
     return m.design?.orderWarnings?.length ? "Exploratory · " + label : label;
   }
 
   function designSummary(m) {
-    return `<p>${esc(ascaDescription(m))}</p>` +
-      warnings(m.design).map((w) => `<p class="warn">${esc(w)}</p>`).join("");
+    return (
+      `<p>${esc(ascaDescription(m))}</p>` +
+      warnings(m.design)
+        .map((w) => `<p class="warn">${esc(w)}</p>`)
+        .join("")
+    );
   }
 
   function summaryTable(models) {
     const first = models[0];
     if (!first) return "";
-    const rows = models.map((m) =>
-      `<tr><td>${esc(m.term)}</td><td>${m.df[0]}</td><td>${val(m.partial,2)}</td><td>${fmt(m.F,3)}</td>`+
-      `<td>${fmt(m.p,4)}</td><td>${fmt(m.q,4)}</td><td>${esc(m.q == null ? m.reason || "Descriptive only" : inference(m))}</td></tr>`).join("");
+    const rows = models
+      .map(
+        (m) =>
+          `<tr><td>${esc(m.term)}</td><td>${m.df[0]}</td><td>${val(m.partial, 2)}</td><td>${fmt(m.F, 3)}</td>` +
+          `<td>${fmt(m.p, 4)}</td><td>${fmt(m.q, 4)}</td><td>${esc(m.q == null ? m.reason || "Descriptive only" : inference(m))}</td></tr>`,
+      )
+      .join("");
     return `${designSummary(first)}<p>Log₂(1 + area) · ${esc(first.scaling)} · BH over testable terms only. Partial shares can overlap.</p>
       <div class="model-table"><table><thead><tr><th>Effect</th><th>df</th><th>Partial SS / total</th><th>Pseudo-F</th>
       <th>p</th><th>BH q</th><th>Permutation test</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -330,15 +504,57 @@ const modeling = (() => {
 
   function ascaCSV() {
     return csv("asca", [
-      ["effect","effect_df","residual_df","partial_percent","effect_PC1_percent","pseudo_F","p","BH_q",
-       "testable","reason","factors","depth","covariates","permute_within","permutations","exhaustive",
-       "seed","scaling","n","rank","condition","max_VIF","warnings"],
+      [
+        "effect",
+        "effect_df",
+        "residual_df",
+        "partial_percent",
+        "effect_PC1_percent",
+        "pseudo_F",
+        "p",
+        "BH_q",
+        "testable",
+        "reason",
+        "factors",
+        "depth",
+        "covariates",
+        "permute_within",
+        "permutations",
+        "exhaustive",
+        "seed",
+        "scaling",
+        "n",
+        "rank",
+        "condition",
+        "max_VIF",
+        "warnings",
+      ],
       ...p.models[mode].map((m) => {
         const d = m.design;
-        return [m.term,...m.df,m.partial,m.pc,m.F,m.p,m.q,m.q != null,m.reason,
-          d?.factors.join(" | "),d?.depth,d?.covariates.join(" | "), d?.blocks.join(" | ") || "Unrestricted",
-          m.permutations,!!m.exact,m.seed,m.scaling,m.ids.length,d?.rank,d?.condition,d?.maxVif,
-          warnings(d).join(" | ")];
+        return [
+          m.term,
+          ...m.df,
+          m.partial,
+          m.pc,
+          m.F,
+          m.p,
+          m.q,
+          m.q != null,
+          m.reason,
+          d?.factors.join(" | "),
+          d?.depth,
+          d?.covariates.join(" | "),
+          d?.blocks.join(" | ") || "Unrestricted",
+          m.permutations,
+          !!m.exact,
+          m.seed,
+          m.scaling,
+          m.ids.length,
+          d?.rank,
+          d?.condition,
+          d?.maxVif,
+          warnings(d).join(" | "),
+        ];
       }),
     ]);
   }
@@ -349,20 +565,40 @@ const modeling = (() => {
     return `${r.method} · categorical adjustment ${r.adjust.join(", ") || "none"} · numeric adjustment ${r.covariates.join(", ") || "none"} · ${r.df} residual df`;
   }
   function contrastSummary(r) {
-    return `<p>${esc(contrastText(r))} · log₂(1 + area) · BH across features</p>` +
-      (r.warnings || []).map((s) => `<p class="warn">${esc(s)}</p>`).join("");
+    return (
+      `<p>${esc(contrastText(r))} · log₂(1 + area) · BH across features</p>` +
+      (r.warnings || []).map((s) => `<p class="warn">${esc(s)}</p>`).join("")
+    );
   }
 
   function intervals(r) {
     if (!r.method) return "";
-    const ranked = r.tests.filter((t) => t.valid).sort((a,b) => a.p - b.p).slice(0,20);
-    const rows = ranked.map((t) =>
-      `<tr><td><button class="ghost" data-key="${esc(t.key)}">${esc(t.key)}</button></td>` +
-      `<td>${fmt(t.delta,5)}</td><td>${fmt(t.low,5)}</td><td>${fmt(t.high,5)}</td>`+
-      `<td>${fmt(t.p,5)}</td><td>${fmt(t.q,5)}</td></tr>`).join("");
+    const ranked = r.tests
+      .filter((t) => t.valid)
+      .sort((a, b) => a.p - b.p)
+      .slice(0, 20);
+    const rows = ranked
+      .map(
+        (t) =>
+          `<tr><td><button class="ghost" data-key="${esc(t.key)}">${esc(t.key)}</button></td>` +
+          `<td>${fmt(t.delta, 5)}</td><td>${fmt(t.low, 5)}</td><td>${fmt(t.high, 5)}</td>` +
+          `<td>${fmt(t.p, 5)}</td><td>${fmt(t.q, 5)}</td></tr>`,
+      )
+      .join("");
     return `<details class="model-output"><summary>Adjusted estimates · 95% confidence intervals</summary>
       <p>Up to 20 lowest p values. Intervals are per feature and use HC3 standard errors. Download all estimates with Results CSV.</p>
       <div class="model-table"><table><thead><tr><th>Feature</th><th>Difference</th><th>Lower</th><th>Upper</th><th>p</th><th>BH q</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
-  return {setup, runAnalysis, inference, interpretation, designSummary, summaryTable, ascaCSV, contrastText, contrastSummary, intervals};
+  return {
+    setup,
+    runAnalysis,
+    inference,
+    interpretation,
+    designSummary,
+    summaryTable,
+    ascaCSV,
+    contrastText,
+    contrastSummary,
+    intervals,
+  };
 })();

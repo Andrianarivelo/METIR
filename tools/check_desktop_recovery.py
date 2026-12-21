@@ -12,9 +12,14 @@ from pathlib import Path
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
+# Run directly from the source tree even when a different release is installed.
 sys.path.insert(0, str(ROOT))
-from metir.__main__ import DEFAULT_COMPOSITING, configure_compositing, create_window
-from metir.server import serve
+from metir.__main__ import (  # noqa: E402
+    DEFAULT_COMPOSITING,
+    configure_compositing,
+    create_window,
+)
+from metir.server import serve  # noqa: E402
 
 
 def verify(url):

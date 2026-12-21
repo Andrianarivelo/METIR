@@ -1,0 +1,14 @@
+METIR offline reference library
+
+Source: Chemical Entities of Biological Interest (ChEBI), EMBL-EBI,
+ChEBI curation team and contributors, ontology release 258.
+https://www.ebi.ac.uk/chebi/
+https://ftp.ebi.ac.uk/pub/databases/chebi/ontology/chebi.obo.gz
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+METIR filters the OBO file to selected 3-star neutral records. It shortens
+alias, parent and role lists, verifies structures with RDKit, regenerates
+SMILES and monoisotopic masses, and indexes the results by mass.
+Source digest, selection criteria and transformation code are published
+in tools/build_chebi.py. No endorsement by ChEBI or EMBL-EBI is implied.

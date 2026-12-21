@@ -69,7 +69,7 @@ const tour = (() => {
     const st = p.pca?.[mode];
     if (!st) return "";
     const fits = st.models.filter((m) => m.used);
-    const flagged = st.models.filter((m) => m.tests?.[0]?.q <= 0.05).length;
+    const flagged = st.models.filter((m) => m.tests?.[0]?.q != null && m.tests[0].q <= 0.05).length;
     return `${fits.length} PCA fits on ${st.source} areas · ${flagged} with PC1 associated with injection order at q ≤ 0.05`;
   };
   const statsCounts = () => {
@@ -133,7 +133,9 @@ const tour = (() => {
     "Processing",
     "Study PCA",
     "Statistics",
+    "Insights",
     "Review",
+    "Search",
     "Save",
   ];
   // One-line summary of each chapter, shown on the Guide page index.
@@ -144,7 +146,9 @@ const tour = (() => {
     "Standard, drift correction and quality filters",
     "QC behaviour, outliers and order effects",
     "ASCA+ effects and two-group contrasts",
+    "Intervals, scores and neural views",
     "Features, saved evidence and MS² names",
+    "Scan offline and pin a hypothesis",
     "Revisions, portable files and exports",
   ];
   const steps = [
@@ -230,6 +234,18 @@ const tour = (() => {
         ],
       ],
       live: sheetCounts,
+    },
+    {
+      page: "metadata",
+      chapter: 2,
+      anchors: [".sheet-search", ".sheet-scroll", "#main .empty"],
+      title: "Fill a sample sheet quickly",
+      lead: "Try a short range first. The row identity stays linked to the original area column.",
+      sections: [
+        ["Pick values", "Choose <b>Presets</b> for plasma, diet or treatment fields. Click a cell and Shift + click the last cell in a column. Choose a value above the grid or type your own."],
+        ["Duplicate or repeat", "Copy and paste a rectangle with Ctrl+C and Ctrl+V. Ctrl+D copies the first row down, Ctrl+R copies the first column right. Use <b>Pattern</b> to preview repeating groups in the current visible order."],
+        ["Match by ID", "After importing areas, use <b>Paste table</b> with headers, or load XLSX, ODS, CSV, TSV, JSON or JSONL through <b>Metadata</b>. Verify unmatched samples and conflicts. Undo restores cells. Rerun dependent analyses after edits."],
+      ],
     },
     {
       page: "processing",
@@ -346,8 +362,81 @@ const tour = (() => {
       live: statsCounts,
     },
     {
-      page: "explore",
+      page: "insights",
       chapter: 6,
+      anchors: [".ins-setup","#main .empty"],
+      title: "How large is a group difference?",
+      lead: "Select two groups. In the example, compare Enriched with Control and adjust for Sex. Choose Run insights after leaving the tour.",
+      sections: [
+        ["Effects and MA plot", "Read the modeled change in log₂(1 + area) and its 95% interval. Hollow circles mark unadjusted estimates. Select a row to compare each animal across strata."],
+        ["Detection", "If a peak is often missing, check how often it was detected. Fisher tests compare positive versus missing or zero areas. They use the full two groups without covariates."],
+        ["Check the design", "Check injection blocks before using order adjustment. A linear term cannot rescue a study with no overlap. Use independent biological replicates."],
+      ],
+      live: () => p.insights?.[mode] ? p.insights[mode].rows.length + " varying, complete features in the last fit" : "",
+    },
+    {
+      page: "insights",
+      chapter: 6,
+      anchors: ["#ins-results .tabs", "#ins-score", ".ins-welcome", "#main .empty"],
+      title: "Which other measurements track this ion?",
+      lead: "Look for patterns that remain after accounting for group and selected adjustments.",
+      sections: [
+        ["Co-variation", "Enter an anchor ID such as <b>1042</b>. In the network, line width encodes absolute partial rank correlation. Select a neighbor to inspect the paired observations."],
+        ["Scores", "Choose a numeric field such as <b>score_test</b> and rerun. Missing scores are omitted only from this view. The scatter shows observed values, while ρ uses adjusted ranks."],
+        ["Families", "Are particular classes overrepresented among area hits? The background includes tested, classified ions. Review members for multiple signals from the same compound."],
+      ],
+    },
+    {
+      page: "insights",
+      chapter: 6,
+      anchors: ["#ins-net", ".ins-setup", "#main .empty"],
+      title: "What do the neural views tell us?",
+      lead: "Both networks train locally on the active two-group matrix. Treat their results as exploratory.",
+      sections: [
+        ["Neural map", "An encoder compresses profiles without seeing the group labels. Choose a point or row to see which ions the network reconstructed poorly. Check sample handling and acquisition before excluding anything."],
+        ["Prediction", "Four-fold testing holds out each sample once. Read the confusion table and compare balanced accuracy against the 39 shuffled-label runs. This needs at least eight independent replicates per group."],
+        ["Limits", "Both networks use the measured profiles without covariate adjustment. Confounding can give excellent scores. The synthetic study contains a deliberately strong signal. Validate findings in an independent cohort."],
+      ],
+    },
+    {
+      page: "pathways",
+      chapter: 7,
+      anchors: ["#pw-form", "#main .empty"],
+      title: "Which molecules change together?",
+      lead: "Compare small pathway panels, custom sets, blocks or groups learned from similar abundance profiles.",
+      sections: [
+        ["Choose the design", "Use Welch for independent groups, Paired for matched subjects or Kruskal–Wallis for all groups."],
+        ["Check membership", "The mapping CSV traces full structure keys and duplicate ions. Check the original spectra before trusting an identity."],
+        ["Interpret the pattern", "Inspect sample scores, opposing members and the effect of removing one member. Validate data-derived groups in another cohort."],
+      ],
+    },
+    {
+      page: "dual",
+      chapter: 7,
+      anchors: ["#du-form", "#du-start"],
+      title: "Which molecules occur in both polarities?",
+      lead: "Combine compares two modes of the same study. Each feature keeps its original ID, measurements and annotation.",
+      sections: [
+        ["Choose a comparison", "Check the specimen field and RT offset. A specimen ID must identify a single draw in each mode. Choose a shared factor to test panels."],
+        ["Review matches", "Open the ion links to inspect adducts and carbon isotopes. Mass and time alone are tentative. Only unique full-key pairs can enter shared panel tests."],
+        ["Report", "Save the illustrated French report locally. Print it to PDF from a browser. Use the complete CSV tables to audit every decision."],
+      ],
+    },
+    {
+      page: "blocks",
+      chapter: 7,
+      anchors: ["#blk-wheel", "#main .empty"],
+      title: "Which families deserve a closer look?",
+      lead: "Open Blocks after Statistics, Insights or a saved contrast. Each sector groups features by chemical family or your own assignment.",
+      sections: [
+        ["Read the rings", "From outside in, check detection, direction, BH significance and your biological review. Untested features have no usable q value. The numbers count ions, so check for redundant adducts."],
+        ["Focus a block", "Select a sector for ranked changes, individual measurements and descriptive PCA. The score plot uses the complete block regardless of q."],
+        ["Make your own", "Use Edit blocks to combine families or paste IDs. Mark features of interest or background and record why. Save the project to keep your choices."],
+      ],
+    },
+    {
+      page: "explore",
+      chapter: 7,
       anchors: [".mapcard", "#cloud", "#main .split"],
       title: "Explore: inspect one feature at a time",
       lead: "Every dot is a feature placed by retention time and m/z. Select a dot or a table row to open it.",
@@ -365,7 +454,7 @@ const tour = (() => {
     },
     {
       page: "results",
-      chapter: 6,
+      chapter: 7,
       anchors: [".evidence-tabs", "#main .page"],
       title: "Evidence: read saved model results",
       lead: "Evidence gathers results imported from earlier notebooks and workbooks, without running their code.",
@@ -382,7 +471,7 @@ const tour = (() => {
     },
     {
       page: "transfer",
-      chapter: 6,
+      chapter: 7,
       stage: 6,
       anchors: ["#main .columns > div", "#main section"],
       title: "MS² review: put names on ions",
@@ -400,8 +489,21 @@ const tour = (() => {
       live: reviewCounts,
     },
     {
+      page: "search",
+      chapter: 8,
+      anchors: [".ref-controls","#ref-results"],
+      title: "Scan the bundled ChEBI library",
+      lead: "Start with the correct polarity, one plausible adduct and a tolerance based on your calibration. The offline scan includes 33,352 curated neutral records.",
+      sections: [
+        ["Try it", "In the demo, choose <b>Scan offline</b> and filter to 1042. Compare the signed ppm error, alternative structures and agreement with the current candidate. Search by name, class, formula or identifier as well."],
+        ["Keep a lead", "Choose <b>Pin hypothesis</b> to keep one lead in Explore, the review CSV and the project. Export <b>Matches CSV</b> to keep the full filtered list. A pin leaves the SIRIUS ranking intact."],
+        ["Before reporting", "Many isomers share a mass. Confirm with MS² and a retention-time standard. Only explicit online queries or external links contact other services."],
+      ],
+      live: () => n(all().filter(f=>f.reference).length) + " pinned hypotheses",
+    },
+    {
       page: "here",
-      chapter: 7,
+      chapter: 9,
       anchors: ['#head [data-act="export"]', "#head"],
       title: "Save and export a traceable record",
       lead: "Every decision should be reproducible from the saved project.",
@@ -412,7 +514,7 @@ const tour = (() => {
         ],
         [
           "Exporting",
-          "<b>Export</b> produces an HTML report, review CSV or ID lists. Each chart downloads as SVG, PNG or PDF.",
+          "<b>Export</b> produces an HTML report, review CSV or ID lists. Use <b>Style</b> below a chart to personalize the plot. Combine panels in the <b>Figure board</b> and download a vector PDF, SVG, PNG or a ZIP with plotted CSV data.",
         ],
         [
           "Good practice",

@@ -43,7 +43,17 @@ function snapshot(project) {
     if (k === "features") continue;
     // Completed analyses are replaced as a unit. A metadata keystroke or
     // review decision should never encode a large corrected matrix again.
-    if (["processing", "pca", "raw", "ions", "statistics"].includes(k)) {
+    if (
+      [
+        "processing",
+        "pca",
+        "raw",
+        "ions",
+        "statistics",
+        "insights",
+        "pathways",
+      ].includes(k)
+    ) {
       const old = activeBook.cache.get(k);
       if (!old || old.POS !== v.POS || old.NEG !== v.NEG)
         activeBook.cache.set(k, {
@@ -63,6 +73,17 @@ function snapshot(project) {
   return blocks;
 }
 function journal(label, { historyOnly = false } = {}) {
+  dual.invalidate();
+  // Mark the frozen comparison if assignments or evidence change. Reopening
+  // a previously saved snapshot alone must never change its provenance.
+  if (
+    /^(Updated molecular blocks|Review |Changed candidate|Removed ChEBI|Pinned|Classified structure|Updated structure|Imported )/.test(
+      label,
+    ) &&
+    p.pathways?.[mode]
+  ) {
+    p.pathways[mode] = { ...p.pathways[mode], stale: true };
+  }
   if (p.demo) {
     dirty = true;
     return;

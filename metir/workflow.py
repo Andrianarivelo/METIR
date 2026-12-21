@@ -25,8 +25,11 @@ def preview(data):
         from .contrast import diagnose
 
         return diagnose(
-            samples, cfg["factor"], cfg["contrasts"],
-            adjust=cfg.get("adjust"), covariates=cfg.get("covariates"),
+            samples,
+            cfg["factor"],
+            cfg["contrasts"],
+            adjust=cfg.get("adjust"),
+            covariates=cfg.get("covariates"),
         )
     raise ValueError("Select ASCA+ or an adjusted contrast to inspect the design.")
 
@@ -39,9 +42,31 @@ def perform(data, progress):
     project, task = data["project"], data["task"]
     options = data.get("settings", {})
     progress(2, "Validating inputs")
+    if task == "dual":
+        from .dual import run
+
+        return run(project, options, progress)
+    if task == "pathways":
+        from .pathways import run
+
+        return run(project, mode, options, progress)
+    if task == "scan":
+        from .reference import scan
+
+        return scan(project, mode, options, progress)
+    if task == "insights":
+        from .insights import run
+
+        return run(project, mode, options, progress)
     if task == "mzmine":
         return io.add(
-            project, mode, task, data["name"], base64.b64decode(data["bytes"]), progress
+            project,
+            mode,
+            task,
+            data["name"],
+            base64.b64decode(data["bytes"]),
+            progress,
+            mapping=data.get("mapping"),
         )
     if task == "processing":
         from .preprocess import run
@@ -88,6 +113,7 @@ def perform(data, progress):
             options["normalization"],
             options["missing"],
             options["scaling"],
+            progress=progress,
             **kwargs,
         )
     raise ValueError("Unknown workflow step.")

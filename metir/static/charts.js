@@ -73,8 +73,8 @@ const label = (
   attr = "",
 ) =>
   `<text x="${x}" y="${y}" text-anchor="${align}" fill="${color}" font-size="${size}" ${attr}>${esc(t)}</text>`;
-const svg = (w, h, body, desc) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" aria-label="${esc(desc)}" role="img" width="100%" viewBox="0 0 ${w} ${h}" font-family="Inter,Segoe UI,Arial,sans-serif"><title>${esc(desc)}</title>${body}</svg>`;
+const svg = (w, h, body, desc, records) =>
+  `<svg ${plotSource(records)} xmlns="http://www.w3.org/2000/svg" aria-label="${esc(desc)}" role="img" width="100%" viewBox="0 0 ${w} ${h}" font-family="Inter,Segoe UI,Arial,sans-serif"><title>${esc(desc)}</title>${body}</svg>`;
 function ticks(min, max, n = 6) {
   const step = Math.max((max - min) / n, 1e-10),
     scale = 10 ** Math.floor(Math.log10(step));
@@ -179,9 +179,20 @@ function cloud(data, selected, type, w, h) {
     h,
     body + sel,
     load ? "ASCA loading versus m/z" : "Feature map by retention time and m/z",
+    points.map((f) => ({
+      feature: f.key,
+      name: display(f),
+      family: family(f),
+      mz: f.mz,
+      rt_min: f.rt,
+      effect: term,
+      loading: f.effects[term]?.loading,
+      importance: importance(f),
+      selected: f.key === selected,
+    })),
   );
 }
-function strips(vals, groups, width, height, desc) {
+function strips(vals, groups, width, height, desc, ids, feature) {
   let levels = [...new Set(groups)].sort(byName);
   if (!vals.length || !levels.length) return "";
   const lower = Math.min(...vals),
@@ -234,7 +245,19 @@ function strips(vals, groups, width, height, desc) {
         11,
       );
   });
-  return svg(width, height, body, desc);
+  return svg(
+    width,
+    height,
+    body,
+    desc,
+    vals.map((value, i) => ({
+      sample: ids?.[i],
+      group: groups[i],
+      value,
+      feature,
+      effect: term,
+    })),
+  );
 }
 function ring(counts, total) {
   let a = 0,
@@ -251,6 +274,12 @@ function ring(counts, total) {
       label(110, 112, total, "middle", white, 32) +
       label(110, 132, "classified"),
     "Classified features",
+    counts.map(([family, count]) => ({
+      family,
+      count,
+      total,
+      percent: (100 * count) / total,
+    })),
   );
 }
 
@@ -325,7 +354,30 @@ function scatterStats(result, volcano) {
       label(R, y(1.30103) - 7, "q = 0.05", "end", colors[3]);
   for (const [a, b, id, c] of data)
     body += `<g ${volcano ? 'data-key="' + esc(id) + '"' : ""}><title>${esc(id)} · ${fmt(a, 3)} / ${fmt(b, 3)}</title>${circle(x(a), y(b), volcano ? 4.8 : 6.4, c, 'opacity=".87" stroke="#111a24" stroke-width="1"')}</g>`;
-  return svg(W, H, body, volcano ? "Differential abundance" : "PCA scores");
+  return svg(
+    W,
+    H,
+    body,
+    volcano ? "Differential abundance" : "PCA scores",
+    volcano
+      ? result.tests
+          .filter((t) => t.valid)
+          .map((t, i) => ({
+            feature: t.key,
+            delta: t.delta,
+            p: t.p,
+            q: t.q,
+            minus_log10_q: data[i][1],
+            reference: result.contrasts[0],
+            comparison: result.contrasts[1],
+          }))
+      : data.map(([pc1, pc2], i) => ({
+          sample: result.ids[i],
+          group: result.groups[i],
+          pc1,
+          pc2,
+        })),
+  );
 }
 function heatmap(result) {
   const W = 940,
@@ -365,9 +417,22 @@ function heatmap(result) {
       y = T + i * 21;
     body += `<g data-key="${esc(key)}">${label(L - 10, y + 14, crop((compound(f) ? display(f) + "  " : "") + "#" + f.id, 25), "end", ink, 12)}`;
     ids.forEach((j, k) => {
-      body += `<rect x="${L + step * k}" y="${y}" width="${step * 0.97}" height="20" fill="${values[j] < 0 ? colors[1] : colors[0]}" opacity="${Math.min(0.98, 0.08 + Math.abs(values[j]) * 0.4)}"><title>${esc(result.ids[j])} · z ${fmt(values[j])}</title></rect>`;
+      body += `<rect data-z="${values[j]}" x="${L + step * k}" y="${y}" width="${step * 0.97}" height="20" fill="${values[j] < 0 ? colors[1] : colors[0]}" opacity="${Math.min(0.98, 0.08 + Math.abs(values[j]) * 0.4)}"><title>${esc(result.ids[j])} · z ${fmt(values[j])}</title></rect>`;
     });
     body += "</g>";
   });
-  return svg(W, H, body, "Standardized feature heatmap");
+  return svg(
+    W,
+    H,
+    body,
+    "Standardized feature heatmap",
+    result.heat.flatMap(({ key, values }) =>
+      ids.map((j) => ({
+        feature: key,
+        sample: result.ids[j],
+        group: result.groups[j],
+        z: values[j],
+      })),
+    ),
+  );
 }

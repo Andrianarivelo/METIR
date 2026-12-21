@@ -1,0 +1,24 @@
+Aromatic amino acids	01230	C00078 C00079 C00082	Compare phenylalanine with tyrosine and check recent protein intake. Tryptophan also follows separate routes.
+Large neutral amino acids	02010	C00078 C00079 C00082 C00123 C00183 C00407	These amino acids can compete for transport. A plasma shift alone cannot establish tissue uptake.
+Branched-chain amino acids	00280	C00123 C00183 C00407	Check feeding, muscle turnover and separation of the isomers leucine and isoleucine.
+Tryptophan branches	00380	C00078 C00328 C00780 C00398 C00463 C00108	Check kynurenine and indole derivatives separately. Diet and microbial metabolism can both shift these pools.
+Phenylalanine and tyrosine	00360	C00079 C00082 C00180 C01586 C05598	Contrast aromatic amino acids with glycine conjugates. Check diet and renal clearance before invoking a microbial origin.
+Carnitine shuttle	00071	C00318 C02571 C02990 C00154	Compare free and acylated carnitines. Fasting and acyl chain length matter. Pool size alone cannot establish oxidation rate.
+Fatty acid pool	01040	C00249 C00712 C01595	Compare saturated and unsaturated species. Check extraction blanks, diet and oxidation during storage.
+Bile acid pool	00120	C00695 C02528 C05122 C01921 C04483	Compare conjugated and free forms. Consider feeding time, species and chromatographic separation of isomers.
+Purine turnover	00230	C00147 C00212 C00020 C00294 C00262 C00385 C00366 C00242 C00387	Check processing delay, hemolysis and renal clearance. Urate handling varies across species.
+Methylxanthine exposure	00232	C07481 C13747 C07130 C00385	Review caffeine exposure and collection time. Distinguish paraxanthine from theophylline by retention and fragments.
+Pyrimidines	00240	C00106 C00299 C00526 C00475 C00178	Check nucleosides and bases separately and review time to sample stabilization.
+Glucose and pyruvate	00010	C00031 C00221 C00267 C00022 C00186	Compare glucose, pyruvate and lactate. Delayed quenching can mimic increased glycolysis. Inspect glucose anomers.
+Citrate cycle	00020	C00158 C00417 C00026 C00042 C00122 C00149 C00036	Check citrate anticoagulant and sample handling. Circulating intermediates cannot establish mitochondrial flux.
+Ketone bodies	00072	C00164 C01089 C00207	Review fasting duration and sample storage. Acetone volatility and acetoacetate instability can bias recovery.
+Glutamate and glutamine	00250	C00025 C00064 C00026 C00334 C00049 C00152 C00041	Inspect glutamine loss during preparation and compare glutamate with related nitrogen carriers.
+Urea cycle	00220	C00077 C00327 C00062 C00086 C00049 C00122	Check protein intake and renal function alongside ornithine, citrulline and arginine.
+Creatine turnover	00330	C00300 C00791 C00581 C00062 C00037	Review muscle mass and renal clearance. Creatinine normalization can induce correlations with this set.
+Glycine and serine	00260	C00037 C00065 C00188 C00719 C00213 C00440	Look for concordance with betaine and folate-related measurements. Check nutritional status.
+Sulfur amino acids	00270	C00073 C00155 C00097 C00491 C00109	Inspect methionine and cysteine separately. Check oxidation during preparation before interpreting sulfur metabolism.
+Glutathione precursors	00480	C00051 C00127 C00097 C00037 C00025	Verify rapid quenching of thiols. Glutathione oxidation in the tube can distort an apparent redox shift.
+Taurine and conjugation	00430	C00245 C00519 C00097 C05122	Review taurine availability and related bile acid conjugates. Conjugation also depends on species.
+Histidine and histamine	00340	C00135 C00388 C00860	Review specimen type and handling. Histamine release during collection can dominate abundance.
+Dietary essential amino acids	01230	C00078 C00079 C00123 C00183 C00407 C00073 C00047 C00188 C00135	Compare sampling time and dietary protein composition. Essentiality depends on species and life stage.
+Amino acid nitrogen carriers	00250	C00064 C00025 C00041 C00049 C00152 C00062 C00077	Review protein intake and tissue context. Check whether a single high-abundance amino acid drives the pattern.

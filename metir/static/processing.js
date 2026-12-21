@@ -262,8 +262,8 @@ function drawProcessing() {
 }
 // Charts use shared coordinates, transparent point labels and axis units so
 // the exported plot is interpretable independently of the surrounding panel.
-function procPlot(width, h, body, caption) {
-  return svg(width, h, body, caption).replace(
+function procPlot(width, h, body, caption, records) {
+  return svg(width, h, body, caption, records).replace(
     "<svg ",
     `<svg class="plot-export" data-title="${esc(caption)}" `,
   );
@@ -311,7 +311,18 @@ function histogram(data, title, cut = null, range = null) {
       line(x, 47, x, 213, colors[3], 'stroke-dasharray="4 3"') +
       label(x, 42, "Cut " + short(cut), "middle", colors[3]);
   }
-  return procPlot(540, 249, body, title);
+  return procPlot(
+    540,
+    249,
+    body,
+    title,
+    counts.map((count, i) => ({
+      lower: min + (i * (max - min)) / bins,
+      upper: min + ((i + 1) * (max - min)) / bins,
+      count,
+      cut,
+    })),
+  );
 }
 function procOverview(r) {
   const s = r.summary,
@@ -394,7 +405,25 @@ function tracePlot(r, values, title, curve = [], domain = null) {
     const c = r.reference[i] ? colors[0] : r.qc[i] ? colors[1] : colors[2];
     body += `<circle cx="${x(xvals[i])}" cy="${y(value)}" fill="${c}" r="${r.qc[i] ? 3.8 : 2.7}" opacity=".87"><title>${esc(r.samples[i] + " · " + xvals[i] + " · " + value)}</title></circle>`;
   });
-  return procPlot(540, 272, body, title);
+  return procPlot(540, 272, body, title, [
+    ...values.flatMap((value, i) =>
+      Number.isFinite(value)
+        ? [
+            {
+              sample: r.samples[i],
+              series: r.reference[i]
+                ? "Reference QC"
+                : r.qc[i]
+                  ? "Other QC"
+                  : "Biological",
+              x: xvals[i],
+              value,
+            },
+          ]
+        : [],
+    ),
+    ...curve.map(([x, value]) => ({ series: "Curve", x, value })),
+  ]);
 }
 function procStandard(r) {
   if (!r.standard.length)
@@ -454,7 +483,18 @@ function dilutionPlot(r, m) {
   return card(
     "Dilution response",
     '<div class="plot-pad">' +
-      procPlot(540, 277, plot, "Dilution " + m.id) +
+      procPlot(
+        540,
+        277,
+        plot,
+        "Dilution " + m.id,
+        points.map(([concentration, area, sample]) => ({
+          feature: m.id,
+          sample,
+          concentration,
+          area,
+        })),
+      ) +
       "</div>",
   );
 }

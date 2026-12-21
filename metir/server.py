@@ -16,18 +16,34 @@ from .workspace import Library
 
 STATIC = Path(__file__).parent / "static"
 LIMIT = 128 * 1024**2
-demo = functools.lru_cache(maxsize=1)(demo)
+demo = functools.lru_cache(maxsize=2)(demo)
 
 
 def dispatch(path, data):
     if path == "/api/design":
         return preview(data)
+    if path in ("/api/area-preview", "/api/spectra"):
+        from . import openmsio
+
+        content = base64.b64decode(data["bytes"], validate=True)
+        if path == "/api/spectra":
+            return openmsio.library(data["name"], content)
+        table = openmsio.vendor_rows(data["name"], content)
+        return {
+            "columns": table["columns"],
+            "first": table["rows"][0],
+            "count": len(table["rows"]),
+        }
+    if path == "/api/offline":
+        from .reference import lookup
+
+        return lookup(data["query"])
     if path == "/api/sheet":
         from .metadata import prepare
 
         return prepare(data)
     if path == "/api/demo":
-        return demo()
+        return demo(dual=True) if data.get("dual") is True else demo()
     if path == "/api/new":
         return io.project(data.get("title", "New study")[:100])
     if path == "/api/draw":
@@ -41,6 +57,10 @@ def dispatch(path, data):
     if path == "/api/search":
         return chem.search(data["query"])
     p = data["project"]
+    if path == "/api/block-pca":
+        from .study_pca import block_scores
+
+        return block_scores(p, data["mode"], data["keys"], data.get("factor", ""))
     if path in ("/api/explore", "/api/fit"):
         # Direct clients and cancellable UI jobs must use the same statistical code.
         return perform(

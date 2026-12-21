@@ -26,9 +26,6 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 from metir.server import serve  # noqa: E402
 
-SELECTS = {"scansMode": "raw-scans-mode", "workers": "raw-workers", "profile": "raw-profile"}
-
-
 def check(page, shots):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -36,7 +33,7 @@ def check(page, shots):
     page.wait_for_function("() => typeof p !== 'undefined' && !!p && !!$('nav button')")
     page.evaluate("rawDialog()")
     page.wait_for_selector(".raw-guide")
-    keys = page.evaluate("[...rawFields.map((f) => f[0]), 'scansMode', 'workers', 'profile']")
+    keys = page.evaluate("[...rawFields.map((f) => f[0]), 'scansMode', 'correction', 'workers', 'profile']")
     defaults = page.evaluate("Object.fromEntries(rawFields.map(([k, , v]) => [k, String(v)]))")
     vw, vh = page.viewport_size["width"], page.viewport_size["height"]
 
@@ -50,6 +47,11 @@ def check(page, shots):
         text = pop.inner_text()
         assert len(text) > 80, (key, text)
         assert page.locator(".guide-steps li.on").count() >= 1, key
+        # The first lit step is scrolled into view inside the guide panel.
+        lit = page.locator(".guide-steps li.on").first.bounding_box()
+        guide = page.locator(".raw-guide").bounding_box()
+        assert guide["y"] - 1 <= lit["y"] and lit["y"] + lit["height"] <= guide["y"] + guide["height"] + 1, key
+        assert pop.count() == 1, ("bubble closed by guide scroll", key)
         if shots and key in ("noise", "prevalence", "profile"):
             page.screenshot(path=str(shots / f"tip-{key}.png"))
         page.keyboard.press("Escape")
@@ -73,6 +75,7 @@ def check(page, shots):
         page.fill(f"#raw-{key}", "7")
     page.select_option("#raw-scans-mode", "ms1")
     page.select_option("#raw-workers", "1")
+    page.select_option("#raw-correction", "on")
     page.select_option("#raw-profile", "original")
     assert page.evaluate("$('#raw-ms2ppm').disabled")
     if shots:
@@ -82,6 +85,7 @@ def check(page, shots):
         assert page.input_value(f"#raw-{key}") == value, key
     assert page.input_value("#raw-scans-mode") == "all"
     assert page.input_value("#raw-workers") == "2"
+    assert page.input_value("#raw-correction") == "off"
     assert page.input_value("#raw-profile") == "native"
     assert not page.evaluate("$('#raw-ms2ppm').disabled")
     assert page.evaluate("$('#injections').files.length") == 1, "reset dropped files"

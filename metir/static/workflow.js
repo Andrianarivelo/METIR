@@ -63,6 +63,12 @@ function invalidate(pol, includeProcessing = true) {
   if (pol === mode && filter === "Retained") filter = "";
   delete p.pca?.[pol];
   delete p.statistics?.[pol];
+  delete p.insights?.[pol];
+  delete p.pathways?.[pol];
+  if (pol === mode) {
+    insights.reset();
+    references.reset();
+  }
   p.models[pol] = [];
   for (const f of Object.values(p.features)) {
     if (f.mode !== pol) continue;
@@ -177,8 +183,8 @@ function pipelinePage() {
         : `<p>Import an aligned list to keep its feature IDs, or align your own injections.</p>
     ${p.demo ? '<label>New project name<input id="pipeline-title" maxlength="100" value="Plasma study"></label>' : ""}
     <div class="entry-options">
-      <button data-act="pipeline-table">${icon("metadata", 25)}<span><strong>Import MZmine table</strong>CSV or TSV · existing row IDs</span>${icon("right")}</button>
-      <button data-act="pipeline-raw">${icon("mzmine", 25)}<span><strong>Process injections</strong>Thermo RAW or mzML · new row IDs</span>${icon("right")}</button>
+      <button data-act="pipeline-table">${icon("metadata", 25)}<span><strong>Import MZmine table</strong>CSV, TSV, XLSX, ODS or JSON · existing IDs</span>${icon("right")}</button>
+      <button data-act="pipeline-raw">${icon("mzmine", 25)}<span><strong>Process injections</strong>Thermo RAW, mzML, mzXML, mzData or centroid tables</span>${icon("right")}</button>
     </div>`
     }
     ${
@@ -204,7 +210,7 @@ function pipelinePage() {
       stages
         .map(
           ([id, name], i) =>
-            `<button data-act="go-${id}"><b>0${i + 1}</b><span><strong>${name}</strong>${descriptions[i]}</span><em>${esc(status[i] || "Open")}</em>${icon("right")}</button>`,
+            `<button class="${status[i] ? "complete" : ""}" data-act="go-${id}"><b>0${i + 1}</b><span><strong>${name}</strong>${descriptions[i]}</span><em>${esc(status[i] || "Open")}</em>${icon("right")}</button>`,
         )
         .join("") +
       "</div>",
@@ -237,7 +243,7 @@ function pipelinePage() {
         recent +
         card(
           "Continue in METIR",
-          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("export", "export", "Export")}</div>`,
+          `<div class="pad row wrap">${btn("go-explore", "explore", "Explore")}${btn("go-asca", "asca", "ASCA+")}${btn("go-results", "results", "Evidence")}${btn("go-insights", "insights", "Insights")}${btn("go-search", "search", "Scan ChEBI")}${btn("export", "export", "Export")}</div>`,
         ) +
         "</div></div>",
     )
@@ -265,8 +271,8 @@ async function background(task, data, heading) {
   const job = pendingJob,
     dialog = $("#modal"),
     form = dialog.open;
-  const bar = `<div class="job"><div class="row"><strong id="job-label">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
-    <progress max="100" id="job-progress"></progress><p>${esc(heading)} · ${mode}</p>${action("cancel-job", "Cancel")}</div>`;
+  const bar = `<div class="job"><div class="row"><img alt="" src="pulse.svg"><strong id="job-label" role="status">Preparing data…</strong><b class="space"></b><span id="job-percent"></span></div>
+    <progress aria-labelledby="job-label" max="100" id="job-progress"></progress><ul id="job-history"></ul><p>${esc(heading)} · ${task === "dual" ? "RPOS + RNEG" : mode}</p>${action("cancel-job", "Cancel")}</div>`;
   if (form) {
     dialog.scrollTop = 0;
     for (const node of [...dialog.children]) node.inert = true;
@@ -285,11 +291,9 @@ async function background(task, data, heading) {
       const r = await api("job-status", { token });
       if (job.abort) break;
       if (r.error) throw Error(r.error);
+      activity.job(r.message, r.percent);
       if (r.done) return r.result;
-      $("#job-label").textContent = r.message;
-      $("#job-percent").textContent = Math.round(r.percent) + "%";
-      $("#job-progress").value = r.percent;
-      await sleepMs(120);
+      await sleepMs(r.percent < 10 ? 65 : 105);
     }
     await api("job-cancel", { token });
     throw Error("Cancelled. The previous results are unchanged.");
@@ -302,7 +306,7 @@ async function background(task, data, heading) {
     } else close();
   }
 }
-async function importAligned(file, pol, title) {
+async function importAligned(file, pol, title, mapping = null) {
   const study = p.demo ? await api("new", { title: title || "New study" }) : p;
   if (Object.values(study.features).some((f) => f.mode === pol && f.aligned))
     throw Error(
@@ -310,7 +314,13 @@ async function importAligned(file, pol, title) {
     );
   const result = await background(
     "mzmine",
-    { project: study, mode: pol, name: file.name, bytes: await bytes(file) },
+    {
+      project: study,
+      mode: pol,
+      name: file.name,
+      bytes: await bytes(file),
+      mapping,
+    },
     "Importing aligned features",
   );
   const fresh = p.demo;

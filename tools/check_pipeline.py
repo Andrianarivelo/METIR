@@ -223,7 +223,9 @@ def check(page, folder, output, screenshots=None):
     assert page.evaluate("selected === sorted()[1200].key")
     capture("explorer")
     click("svg")
-    assert page.locator("[data-plot]").count() == 6
+    for chart in (0, 1):
+        controls = page.locator(f'#modal [data-plot="{chart}"]')
+        assert controls.all_text_contents() == ["SVG", "PNG", "PDF", "CSV", "Style"]
     export('[data-plot="0"][data-format="SVG"]', "figures/feature-map.svg", b"<svg")
     if output:
         for fmt in ("PNG", "PDF"):

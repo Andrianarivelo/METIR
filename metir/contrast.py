@@ -186,6 +186,7 @@ def explore(
     missing,
     scaling,
     *,
+    progress=None,
     adjust=None,
     covariates=None,
 ):
@@ -233,7 +234,15 @@ def explore(
     # Share filtering, normalization, log transform, PCA, BH adjustment and
     # heatmap clustering with Welch after restricting the full matrix to the pair.
     result = stats.explore(
-        selected, pair, factor, model.labels, normalization, missing, scaling, test=hc3
+        selected,
+        pair,
+        factor,
+        model.labels,
+        normalization,
+        missing,
+        scaling,
+        progress=progress,
+        test=hc3,
     )
     for row, (low, high) in zip(result["tests"], intervals, strict=True):
         row.update(low=low, high=high)

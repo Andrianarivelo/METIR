@@ -25,7 +25,12 @@ let rawFocus = "",
 const rawInfo = () => p.raw?.[mode];
 function mzminePage() {
   const info = rawInfo();
-  let head = pageTop("MZmine", btn("import", "files", "Aligned table"), false);
+  let head = pageTop(
+    "MZmine",
+    btn("spectra", "mzmine", "Browse spectra") +
+      btn("import", "files", "Aligned table"),
+    false,
+  );
   if (info) return head + wrap(processedView(info));
   if (Object.values(p.raw || {}).some((r) => r.simulated))
     return (
@@ -73,7 +78,7 @@ function mzminePage() {
           "Process raw LC-MS scans",
           '<div class="pad"><div class="raw-banner"><span class="over">Embedded engine · ' +
             mode +
-            "</span><h2>Start with Thermo RAW or mzML</h2><p>Select one file per injection. For polarity-switching acquisitions, only scans matching the selected polarity enter the alignment.</p>" +
+            "</span><h2>Start with Thermo RAW or open scans</h2><p>Select one file per injection. For polarity-switching acquisitions, only scans matching the selected polarity enter the alignment.</p>" +
             btn("raw-open", "plus", "Set up processing", "accent") +
             (mode === "POS" && p.demo
               ? " " + btn("raw-example", "fit", "Try two simulated runs")
@@ -117,8 +122,8 @@ function rawDialog() {
     `<select id="${id}">${options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
   overlay(
     "LC-MS processing · " + mode,
-    '<div class="raw-layout"><div class="raw-main"><p>Set thresholds from blanks and pooled QC. These starting values produce new IDs. To reproduce an existing analysis, import its original aligned area table.</p><label>Injections · Thermo RAW, mzML or mzML.gz<input id="injections" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz"></label>' +
-      '<div class="small" id="raw-parser"></div>' +
+    '<div class="raw-layout"><div class="raw-main"><p>Set thresholds from blanks and pooled QC. These starting values produce new IDs. To reproduce an existing analysis, import its original aligned area table.</p><label>Injections · RAW, mzML, mzXML, mzData, ANDI-MS NetCDF, MS¹ CSV/TSV (open formats also .gz)<input id="injections" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.mzXML,.mzxml,.mzData,.mzdata,.cdf,.nc,.csv,.tsv,.gz"></label>' +
+      '<div class="small">MS¹ centroid tables need rt_min or rt_sec, polarity, mz and intensity. One file per injection. For a feature matrix use Import instead.</div><div class="small" id="raw-parser"></div>' +
       '<div class="row raw-params-head"><strong>Parameters</strong><span class="small">Select ? for a plain explanation</span><b class="space"></b>' +
       action(
         "raw-defaults",
@@ -145,6 +150,14 @@ function rawDialog() {
         ]),
       ) +
       field(
+        "correction",
+        "RT alignment",
+        choice("raw-correction", [
+          ["off", "Measured times"],
+          ["on", "Correct stable drift"],
+        ]),
+      ) +
+      field(
         "workers",
         "Processing",
         choice("raw-workers", [
@@ -152,6 +165,7 @@ function rawDialog() {
           ["1", "One at a time"],
         ]),
       ) +
+      `<div id="cdf-setup" hidden><label>NetCDF · single MS¹ channel<select id="raw-cdf"><option value="">Confirm acquisition…</option><option value="centroid">${mode} · Centroid</option><option value="profile">${mode} · Profile</option></select></label><p class="small">All NetCDF runs must share this polarity and peak type. Maximum 256 MiB each after expansion.</p></div>` +
       field(
         "profile",
         "Thermo peak picking",
@@ -168,7 +182,13 @@ function rawDialog() {
     true,
   );
   const chooser = $("#injections");
-  chooser.onchange = () => showRawParser(chooser).catch(fail);
+  chooser.onchange = () => {
+    $("#raw-cdf").value = "";
+    $("#cdf-setup").hidden = ![...chooser.files].some((f) =>
+      /\.(cdf|nc)(\.gz)?$/i.test(f.name),
+    );
+    showRawParser(chooser).catch(fail);
+  };
   $("#raw-scans-mode").onchange = () => {
     $("#raw-ms2ppm").disabled = $("#raw-scans-mode").value === "ms1";
   };
@@ -178,6 +198,7 @@ function rawDialog() {
 function rawDefaults() {
   for (const [name, , initial] of rawFields) $("#raw-" + name).value = initial;
   $("#raw-scans-mode").value = "all";
+  $("#raw-correction").value = "off";
   $("#raw-workers").value = "2";
   $("#raw-profile").value = "native";
   $("#raw-ms2ppm").disabled = false;
@@ -339,6 +360,10 @@ function watchRaw(token) {
         ...state.steps.map((step) => {
           const row = document.createElement("div");
           row.textContent = step.name + " · " + step.stage;
+          const meter = document.createElement("progress");
+          meter.value = step.progress;
+          meter.setAttribute("aria-label", row.textContent);
+          row.append(meter);
           return row;
         }),
       );
@@ -360,8 +385,18 @@ async function runRaw(simulated = false) {
   const files = Array.from($("#injections").files);
   if (!files.length) throw Error("Choose at least one injection.");
   const names = files.map((f) => f.name);
-  if (files.some((f) => !f.size || !/\.(?:raw|mzml(?:\.gz)?)$/i.test(f.name)))
-    throw Error("Use nonempty Thermo .raw, .mzML or .mzML.gz files.");
+  if (
+    files.some(
+      (f) =>
+        !f.size ||
+        !/\.(?:raw|(?:mzml|mzxml|mzdata|cdf|nc|csv|tsv)(?:\.gz)?)$/i.test(
+          f.name,
+        ),
+    )
+  )
+    throw Error(
+      "Choose RAW, mzML, mzXML, mzData, ANDI-MS or centroid CSV/TSV.",
+    );
   if (files.some((f) => f.size > 8 * 1024 ** 3))
     throw Error("Each injection must be at most 8 GiB.");
   const settings = Object.fromEntries(
@@ -376,7 +411,14 @@ async function runRaw(simulated = false) {
     }),
   );
   settings.ms1_only = $("#raw-scans-mode").value === "ms1";
+  settings.correct_rt = $("#raw-correction").value === "on";
   settings.profile = $("#raw-profile").value === "original";
+  if (files.some((f) => /\.(cdf|nc)(\.gz)?$/i.test(f.name))) {
+    if (!$("#raw-cdf").value)
+      throw Error("Confirm NetCDF polarity and scan type.");
+    settings.cdf_confirm = true;
+    settings.cdf_profile = $("#raw-cdf").value === "profile";
+  }
   const workers = Math.min(files.length, +$("#raw-workers").value);
   const status = $("#raw-status"),
     prog = $("#raw-progress");
@@ -462,6 +504,7 @@ async function runRaw(simulated = false) {
       p.title = "Synthetic LC-MS example";
       p.raw[pol].simulated = true;
     }
+    figuresLab.reset();
     rawOffset = 0;
     rawSample = 0;
     rawFocus = "";
@@ -490,10 +533,10 @@ async function runRaw(simulated = false) {
     prog.hidden = true;
   }
 }
-function rawPlot(body, title) {
+function rawPlot(body, title, records) {
   // Match the common SVG, PNG and PDF export controls. Include an unambiguous
   // filename in each download even when several charts share their axes.
-  return svg(526, 204, body, title).replace(
+  return svg(526, 204, body, title, records).replace(
     "<svg ",
     '<svg class="plot-export" data-title="' + esc(title) + '" ',
   );
@@ -555,7 +598,14 @@ function rawChart(data, caption, title, sticks = false) {
       path +
       '" stroke="#55e2c6" stroke-width="2" fill="none"/>';
   }
-  return rawPlot(s + label(276, 199, caption, "middle", ink), title);
+  return rawPlot(
+    s + label(276, 199, caption, "middle", ink),
+    title,
+    data.map(([x, intensity]) => ({
+      [sticks ? "mz" : "rt_min"]: x,
+      intensity,
+    })),
+  );
 }
 
 function rawPresence(info, retained) {
@@ -624,6 +674,7 @@ function rawPresence(info, retained) {
     rawPlot(
       chart + label(276, 199, "Injections with a peak", "middle", ink),
       "Feature presence",
+      bars,
     ) +
       '<div class="pad small row wrap">' +
       dot(colors[0], retained.toLocaleString() + " retained") +
@@ -751,6 +802,9 @@ function processedView(info) {
       " MS² scans matched before filtering · " +
       fmt(run.seconds, 2) +
       " s" +
+      (run.alignment
+        ? ` · RT ${esc(run.alignment)} · offset ${fmt(run.rtShift, 4)} min subtracted · ${run.anchors} landmarks`
+        : "") +
       (run.converter ? " · " + esc(run.converter) : "") +
       "</div>",
     sel(
@@ -797,6 +851,10 @@ function rawQC() {
       "matched_ms2_scans",
       "resolved_peaks",
       "observed_retained_features",
+      "rt_status",
+      "rt_subtracted_min",
+      "rt_anchors",
+      "rt_mad_min",
       "processing_seconds",
       "batch_workers",
       "batch_seconds",
@@ -808,13 +866,17 @@ function rawQC() {
     ...info.runs.map((r) => [
       r.name,
       mode,
-      r.converter || "mzML",
+      r.converter || r.format || "mzML",
       r.scans,
       r.profile,
       r.ms2,
       r.matched,
       r.peaks,
       features.reduce((n, f) => n + Number(f.areas[r.name] != null), 0),
+      r.alignment,
+      r.rtShift,
+      r.anchors,
+      r.rtMAD,
       r.seconds,
       info.workers || 1,
       info.elapsedSeconds,

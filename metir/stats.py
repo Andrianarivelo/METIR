@@ -27,6 +27,24 @@ def _bh(ps):
     return q.tolist()
 
 
+def _axes(matrix, dimensions=None):
+    """Return the leading sample axes without forming an unused wide V matrix.
+
+    The Gram eigenvalues are squared singular values. Fall back to the
+    direct SVD when the requested loading would involve dividing by noise.
+    """
+    if matrix.shape[1] > 2 * len(matrix):
+        values, u = np.linalg.eigh(matrix @ matrix.T)
+        if dimensions is None or values[-dimensions] > values[-1] * 1e-12:
+            s = np.sqrt(np.maximum(values[::-1], 0))
+            u = u[:, ::-1]
+            v = None
+            if dimensions:
+                v = (u[:, :dimensions].T @ matrix) / s[:dimensions, None]
+            return u, s, v
+    return np.linalg.svd(matrix, full_matrices=False)
+
+
 def _permutation_p(
     residual, model, term_basis, partial, error, available, requested, rng, report
 ):
@@ -252,7 +270,16 @@ def fit(
 
 
 def explore(
-    features, metadata, factor, contrasts, normalization, missing, scaling, *, test=None
+    features,
+    metadata,
+    factor,
+    contrasts,
+    normalization,
+    missing,
+    scaling,
+    progress=None,
+    *,
+    test=None,
 ):
     """Share filtering, transformation, PCA, BH and heatmap ranking across tests."""
     from scipy.stats import ttest_ind
@@ -306,8 +333,12 @@ def explore(
         raise ValueError("PCA requires at least two varying features.")
     z = (y - y.mean(axis=0)) / sd
     mat = z if scaling == "Unit variance" else y - y.mean(axis=0)
-    u, s, v = np.linalg.svd(mat, full_matrices=False)
+    if progress:
+        progress(53, "Projecting sample scores and feature loadings")
+    u, s, v = _axes(mat, 2)
     score = u[:, :2] * s[:2]
+    if progress:
+        progress(72, "Testing groups and controlling false discoveries")
     if test is not None:
         # Adjusted contrasts use exactly the same transformed matrix as the plots.
         delta, valid, ps = test(y)
@@ -324,6 +355,8 @@ def explore(
         ps = np.nan_to_num(ps, nan=1.0)
     qs = _bh(ps)
     order = np.argsort(ps, kind="stable")[:25]
+    if progress:
+        progress(90, "Clustering the leading features")
     heat = z[:, order].T
     order = order[leaves_list(linkage(heat, method="average", optimal_ordering=True))]
     return dict(

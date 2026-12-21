@@ -6,8 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from metir.batches import Batches
-from metir.lcms import engine, Parameters, process, assemble
+from metir.lcms import Parameters, assemble, engine, process
 
 FIXTURES = Path(__file__).resolve().parents[1] / "metir" / "static"
 
@@ -78,3 +79,60 @@ def test_invalid_inputs_and_aborted_jobs():
     jobs.abort(token)
     with pytest.raises(ValueError):
         jobs.finish(token)
+
+
+def test_reciprocal_landmarks_correct_stable_shift_without_changing_original_times():
+    from metir.lcms import align
+
+    def run(name, shift):
+        return {
+            "summary": {"name": name},
+            "peaks": [{"mz": 100 + i, "rt": i * 0.5 + 1 + shift} for i in range(14)],
+        }
+
+    a, b = run("a", 0), run("b", 0.2)
+    assert len(align([b, a], Parameters())) == 28
+    rows = align([b, a], Parameters(correct_rt=True))
+    assert len(rows) == 14
+    assert b["summary"]["anchors"] == 14
+    assert b["summary"]["rtShift"] == pytest.approx(0.2)
+    assert rows[0]["rt"] == pytest.approx(1)
+    assert rows[0]["samples"]["b"]["rt"] == pytest.approx(1.2)
+    b["peaks"] = b["peaks"][:6]
+    assert len(align([b, a], Parameters(correct_rt=True))) == 20
+    assert b["summary"]["rtShift"] == 0
+
+
+def test_fast_reader_blocks_declarations_and_preserves_groups():
+    from defusedxml.common import DTDForbidden
+
+    from metir.lcms import spectra
+
+    with pytest.raises(ValueError, match="mobility"):
+        list(spectra(BytesIO(stream(1).replace(b"1000514", b"1003008")), "POS"))
+    with pytest.raises(DTDForbidden):
+        list(
+            spectra(
+                BytesIO(b'<!DOCTYPE mzML [<!ENTITY x "123">]><mzML>&x;</mzML>'), "POS"
+            )
+        )
+    xml = b"""<mzML><referenceableParamGroup id="g"><cvParam accession="MS:1000130"/>
+    <cvParam accession="MS:1000511" value="1"/></referenceableParamGroup>
+    <spectrum defaultArrayLength="0"><referenceableParamGroupRef ref="g"/>
+    <cvParam accession="MS:1000016" unitAccession="UO:0000010" value="90"/>
+    </spectrum></mzML>"""
+    assert next(iter(spectra(BytesIO(xml), "POS")))[1] == 1.5
+
+
+def test_dense_sort_ties_and_window_boundaries():
+    # The high-density branch uses a stable byte-wise priority sort. A tie
+    # inside one trace must keep the first observed centroid in the scan.
+    w = engine()(1, 0.001, 5, 50, 3, 0.05, 1.5, 0, 1.5)
+    x = np.arange(1600, dtype=float) * 0.5 + 100
+    masses = np.column_stack([x, x + 0.0001]).ravel()
+    for i, y in enumerate([0, 5, 90, 120, 70, 6, 0]):
+        w.addScan(i * 0.02, masses, np.full_like(masses, y), False)
+    rows = w.finish()
+    assert len(rows) == len(x)
+    assert [t[0] for t in rows] == pytest.approx(x, abs=1e-10)
+    assert all(t[3] == pytest.approx(349.2) for t in rows)

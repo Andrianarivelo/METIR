@@ -51,7 +51,15 @@ def check():
         )
         if not len(stats["tests"]) == 158 or not drawing("CCO"):
             raise ValueError("Unexpected demo result.")
-        return "158 features, 3 effects, 32 samples and an SVG structure"
+        from .dual import run
+
+        combined = run(study, {})
+        if (
+            not any(r["status"] == "Key" for r in combined["links"])
+            or "<svg" not in combined["report"]
+        ):
+            raise ValueError("Check the two-mode reference study and report.")
+        return "158 features, 3 effects, 32 samples, SVG structure and RPOS/RNEG report"
 
     def resources():
         from .server import STATIC, serve
@@ -66,8 +74,50 @@ def check():
             "library.js",
             "workflow.js",
             "sheet.js",
+            "grid_edit.js",
+            "reference.js",
+            "insights.js",
+            "discovery.css",
+            "tour.js",
+            "tour.css",
             "processing.js",
             "plots.js",
+            "plots.css",
+            "formats.js",
+            "blocks.js",
+            "pathways.js",
+            "pathways.css",
+            "dual.js",
+            "dual.css",
+            "motion.css",
+            "motion.js",
+            "pulse.svg",
+            "block_charts.js",
+            "blocks.css",
+            "manual.html",
+            "manual.css",
+            "manual.js",
+            *(
+                f"guide-{name}.gif"
+                for name in (
+                    "board",
+                    "blocks",
+                    "pathways",
+                    "dual",
+                    "insights",
+                    "mapping",
+                    "metadata",
+                    "model",
+                    "quality",
+                    "raw",
+                    "review",
+                    "spectra",
+                    "statistics",
+                    "style",
+                )
+            ),
+            "writers.js",
+            "DejaVuSans.ttf",
             "study_pca.js",
             "study_pca.css",
             "workflow.css",
@@ -90,6 +140,25 @@ def check():
             raise ValueError("Embedded centroid detection failed.")
         return "mzmine 4.11.15 adapted core · in-process JVM"
 
+    def reference():
+        from .reference import lookup
+
+        results = lookup("CHEBI:16828")
+        if not results["records"] or results["records"][0]["formula"] != "C11H12N2O2":
+            raise ValueError("Missing or invalid ChEBI index.")
+        return f"ChEBI {results['release']} · {results['size']:,} records"
+
+    def panels():
+        from .pathways import _catalog, _crosswalk
+
+        sets = _catalog("panels", "")
+        codes = set(_crosswalk().values())
+        if len(sets) != 24 or any(not set(s[2]) <= codes for s in sets):
+            raise ValueError("Check the pathway panels and ChEBI identifiers.")
+        return f"{len(sets)} offline panels"
+
+    step("Offline reference library", reference)
+    step("Pathway comparisons", panels)
     step("Embedded LC-MS detection", raw)
     step("Engine and molecule drawing", analysis)
     step("Interface, loopback and temporary folder", resources)

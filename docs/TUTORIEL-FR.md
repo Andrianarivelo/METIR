@@ -6,9 +6,82 @@
 
 ## Démarrer
 
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec quatorze GIF. Dans METIR, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
+
+Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, choisis **Amino acids**. Parmi les 13 signaux testés, 5 ont un q inférieur à 0,05. Examine les changements, l’ACP du bloc et les mesures individuelles. Les anneaux indiquent, de l’extérieur vers le centre, la détection, le sens de variation, la significativité et ton appréciation biologique.
+
+Avec **Edit blocks**, coche des familles ou colle les identifiants `1042, 1079, 1116`. Nomme le bloc, choisis **Of interest** ou **Background**, indique pourquoi puis clique sur **Apply**. Cette appréciation reste indépendante du q. Un même composé peut produire plusieurs signaux. Utilise **Review** pour filtrer et exporter les résultats, puis sauvegarde le projet. [Voir la démonstration](MANUAL.md#compare-molecular-blocks).
+
+Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les symboles et les légendes, puis choisis **Add to board**. Depuis **Export → Figure board**, organise les panneaux et utilise **All + CSV.zip** pour récupérer le PDF vectoriel, le SVG, le PNG et un CSV par panneau. Exporte la planche avant de changer de projet.
+
+Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
+
+[Télécharge METIR Studio v0.5.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+
+- **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
+- **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
+- **Ubuntu 24.04 x86-64** — ouvre le `.deb` avec le gestionnaire de logiciels. Pour la version portable Linux, décompresse tout le dossier et lance `./METIR/METIR`.
+
+L’installeur Windows n’est pas signé et les applications Mac ne sont pas notariées par Apple. Si ton système bloque l’application, utilise Conda. Si elle s’ouvre, passe directement à [Essayer les nouveaux outils](#essayer-les-nouveaux-outils).
+
+Pour travailler avec les sources, [télécharge la branche principale](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) et décompresse le dossier. Ouvre un terminal dans le dossier contenant `install.py` et `environment.yml`.
+
+### Avec Conda
+
+Depuis une invite Miniforge ou Anaconda, lance `python install.py --conda`. Cette commande crée ou met à jour l’environnement `metir` avec Python 3.12, vérifie les dépendances et ouvre METIR. Le moteur Java est fourni. Garde le dossier du projet en place.
+
+Pour les lancements suivants, utilise les deux commandes ci-dessous.
+
+```sh
+conda activate metir
+python run_metir.py
+```
+
+Après une mise à jour des sources, `python install.py --conda --no-launch` actualise les dépendances et lance le diagnostic. Dans VS Code, sélectionne l’interpréteur Conda `metir` avant d’ouvrir `run_metir.py`.
+
+### Avec Python et un environnement local
+
 Sous Windows, installe Python 3.12 en 64 bits, décompresse le dossier et lance **Install METIR.cmd**. Pour les sessions suivantes, ouvre **Start METIR.cmd**. En cas de problème, **Doctor.cmd** vérifie les dépendances. Dans VS Code, ouvre le dossier puis lance **run_metir.py** après l’installation.
 
-Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Le binaire Linux peut aussi se lancer directement avec `./METIR`.
+Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé. Pour les sessions suivantes, lance `.venv/bin/python run_metir.py` dans le même dossier.
+
+## Combiner RPOS et RNEG
+
+Dans METIR Studio v0.5.0, ouvre **Combine** depuis le menu de gauche. Pour essayer sans tes données, choisis **Try simulated ion families and shared pathways** dans la démo.
+
+1. Importe les deux tables alignées d’origine dans la même étude, chacune dans son mode. Ajoute les candidats SIRIUS et les classeurs ASCA+ correspondants. Si tu as déjà deux projets, ouvre le premier, puis **Combine** et sélectionne l’autre fichier `.metir`. METIR crée une copie.
+2. Choisis l’identifiant unique du prélèvement. Un identifiant animal répété à plusieurs phases ne suffit pas. Pour commencer sans les aires, garde **Coverage only**. Sinon, choisis le facteur commun et vérifie le sens du contraste. **Paired** nécessite un sujet unique dans chaque groupe.
+3. Vérifie la tolérance en ppm et en minutes. Si les standards sortent 9 secondes plus tard en RNEG, saisis 0,15 minute dans **RNEG − RPOS**. Clique sur **Combine modes**.
+4. Dans **Shared candidates**, distingue les clés complètes communes des hypothèses fondées sur la masse et le temps. Clique sur un ion pour retrouver la mesure. **Ion families** regroupe les adduits et les isotopes du carbone. **Grouping audit** indique les ambiguïtés et les conflits.
+5. Dans **Changes**, compare les variations du même contraste. Dans **Pathways**, les barres représentent la couverture. Pour tester une voie, il faut au moins deux composés communs quantifiables. Un résultat concordant sur les mêmes prélèvements ne remplace pas une validation indépendante.
+6. Clique sur **French report · HTML**. Ouvre le rapport hors ligne, puis imprime-le en PDF. Exporte chaque tableau avec **All rows · CSV**. Lorsque la figure porte un seul identifiant confirmé et sélectionné pour la MS², tu peux choisir un contraste pour inclure ces figures et tes notes de revue. Les deux notebooks seuls permettent surtout de comparer les effets globaux et la sensibilité à l’ordre d’injection.
+
+![Exemple simulé de combinaison des deux modes](../metir/static/guide-dual.gif)
+
+## Essayer les nouveaux outils
+
+Le bouton **Tour** propose 21 étapes. Dans **Guide**, tu peux commencer directement au chapitre qui t’intéresse. Échap te ramène à la page d’origine.
+
+![Démonstration avec des données simulées](discovery.gif)
+
+1. Dans **Metadata**, clique sur **Presets** pour ajouter les champs de l’étude. Sélectionne une cellule puis fais Maj + clic sur la dernière. Choisis une valeur au-dessus de la grille. Ctrl+D recopie vers le bas et Ctrl+R vers la droite. **Pattern** prévisualise une série de groupes. Vérifie le tri et les filtres avant de valider.
+2. Pour une étude réelle, importe les aires puis utilise **Paste table** pour coller un tableau avec ses en-têtes. Vérifie les identifiants appariés, les absents et les conflits. Tu peux aussi charger un fichier XLSX, ODS, CSV, TSV, JSON ou JSONL. Les modifications de la fiche invalident les calculs concernés.
+3. Dans la démo **POS**, ouvre **Search → Scan offline** et filtre sur 1042. Compare les formules, les erreurs en ppm et les InChIKey. **Pin hypothesis** conserve une piste sans modifier le classement SIRIUS. Plusieurs isomères ont la même masse. Vérifie la fragmentation et le temps de rétention avec un standard.
+4. Dans **Insights**, compare **Enriched** à **Control** pour **Diet** avec ajustement sur **Sex**. Choisis `score_test` et l’ion 1042 comme ancre, puis **Run insights**. Compare les intervalles d’effet, les points individuels et la fréquence de détection. **Co-variation** montre les ions qui varient ensemble après ajustement.
+5. Dans **Scores**, compare 1042 et 1079. Le nuage montre les observations avant ajustement. La corrélation tient compte des groupes et des ajustements. Dans la démo, le score est construit en partie à partir de 1042. Pour l’étude réelle, charge les scores mesurés et vérifie les valeurs manquantes.
+6. Dans **Families**, examine les ions de chaque famille. Dans **Neural map**, clique sur un animal pour examiner les signaux les moins bien reconstruits. Dans **Prediction**, compare les prédictions sur les animaux laissés de côté aux 39 essais avec étiquettes mélangées. Ces modèles restent exploratoires et sensibles aux effets de lot.
+
+**View CSV** exporte les résultats de l’onglet. **Export → HTML report** rassemble les comparaisons et les hypothèses épinglées. Consulte le [guide des méthodes et des limites](DISCOVERY.md).
+
+## Comparer des voies et des profils
+
+1. Dans la démo **POS**, ouvre **Pathways**. Choisis **Pathway panels**, **Welch**, **Diet**, puis **Control** et **Enriched**. Clique sur **Compare sets**.
+2. Sur les 24 groupes proposés, cinq ont au moins deux candidats mesurés. Deux scores passent le seuil q de 0,05. Les groupes sans score manquent de données.
+3. Sélectionne **Aromatic amino acids**. Dans cette simulation, le tryptophane et la tyrosine augmentent, tandis que la phénylalanine diminue. La moyenne peut masquer des réponses opposées. Vérifie chaque ion, les fragments et les contrôles qualité.
+4. Passe à **Group means** pour comparer les moyennes, puis à **Enrichment** pour vérifier si les candidats significatifs sont surreprésentés. Le bouton **Edit as block** ouvre la liste des ions à enregistrer ensemble.
+5. Pour des mesures répétées, utilise **Paired** avec un identifiant par sujet et une mesure par condition. Pour plusieurs groupes indépendants, utilise **Kruskal–Wallis**. Un résultat global ne précise pas quels groupes diffèrent.
+6. Sans noms de molécules, essaie **Spearman clusters** ou **Neural map**. Les groupes appris sur la cohorte restent exploratoires. Teste-les sur une cohorte indépendante. Pour tes propres listes, colle un tableau sans en-tête dans **Feature GMT** avec un nom, une description et un identifiant par colonne.
+7. Exporte **Mapping CSV**, **Sets CSV** et **Scores CSV**, puis sauvegarde le projet. Un signal d’abondance ne suffit pas à démontrer une activation biologique.
 
 ## Reprendre l'étude RPPOS dans la version de développement
 

@@ -1,0 +1,11 @@
+name: metir
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pip
+  # Use the same tested Python packages and bundled JVM as the desktop installer.
+  # The editable install links this environment to the current source folder.
+  - pip:
+      - -e .

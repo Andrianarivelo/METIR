@@ -59,7 +59,13 @@ def _scores(matrix, components, scaling):
         loadings = axes
     # PCA signs are arbitrary. Choose positive largest-magnitude loadings
     # to make signed order correlations reproducible across repeated fits.
-    scores *= np.sign(loadings[np.abs(loadings).argmax(axis=0), np.arange(k)])
+    # In a two-feature standardized block both absolute loadings tie.
+    # LAPACK implementations can disagree on the last bit, so orient by
+    # the first feature among numerical ties rather than a strict argmax.
+    magnitude = np.abs(loadings)
+    near_max = magnitude >= magnitude.max(axis=0) * (1 - 1e-12)
+    anchor = near_max.argmax(axis=0)
+    scores *= np.sign(loadings[anchor, np.arange(k)])
     return scores, (100 * variance / total).tolist(), x.shape[1]
 
 
@@ -453,3 +459,45 @@ def run(project, mode, settings=None, progress=None):
         notes=notes,
         tests=len(tests),
     )
+
+
+def block_scores(project, mode, keys, factor):
+    """Describe the entire chosen block, before any significance filtering.
+
+    Use the same biological sample and QC rules as Study PCA. The labels only
+    color the plot. A variance-free second component cannot support an ellipse.
+    """
+    from .io import analysis_inputs
+
+    rows, samples = analysis_inputs(project, mode)
+    chosen = set(keys)
+    rows = [f for f in rows if f["key"] in chosen]
+    if len(samples) < 3 or len(rows) < 2:
+        raise ValueError(
+            "Choose a block with two retained features and three biological samples or more."
+        )
+    if len(samples) > 2000 or len(samples) * len(rows) > 5_000_000:
+        raise ValueError("Use up to 2,000 samples and 5 million areas per block.")
+    if factor and not all(s.get(factor) for s in samples.values()):
+        raise ValueError("Complete the group column in Metadata.")
+    areas = np.array(
+        [[f["areas"].get(s) for s in samples] for f in rows], dtype=float
+    ).T
+    if np.isinf(areas).any() or np.any(areas < 0):
+        raise ValueError("Use non-negative, finite areas or missing values.")
+    keep = np.isfinite(areas).all(axis=0) & (np.ptp(areas, axis=0) > 0)
+    if keep.sum() < 2:
+        raise ValueError("This block needs two varying features with complete areas.")
+    scores, variance, used = _scores(np.log2(1 + areas[:, keep]), 2, "Unit variance")
+    if len(variance) < 2:
+        raise ValueError("Only one independent component. Try a broader block.")
+    return {
+        "ids": list(samples),
+        "groups": [
+            str(s[factor]) if factor else "All samples" for s in samples.values()
+        ],
+        "keys": [row["key"] for row, ok in zip(rows, keep) if ok],
+        "scores": scores.tolist(),
+        "variance": variance,
+        "used": used,
+    }

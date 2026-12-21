@@ -1,0 +1,234 @@
+@font-face {
+  font-family: "DejaVu Sans";
+  src: url(DejaVuSans.ttf);
+}
+#cloud svg {
+  height: calc(100% - 29px);
+}
+.plot-tools {
+  flex-wrap: wrap;
+}
+.plot-tools button:last-child {
+  color: var(--mint);
+  background: var(--elev);
+}
+#figure-editor {
+  width: min(1360px, 97vw);
+  height: min(910px, 96vh);
+  max-width: 97vw;
+  max-height: 96vh;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--hi);
+}
+#figure-editor[open] {
+  display: flex;
+  flex-direction: column;
+}
+#figure-editor header,
+#figure-editor footer {
+  position: static;
+  height: auto;
+  padding: 14px 20px;
+  flex-shrink: 0;
+  background: var(--panel);
+}
+#figure-editor footer {
+  border-top: 1px solid var(--line);
+}
+#figure-editor h2 {
+  margin: 2px 0 0;
+  font-size: 17px;
+}
+#figure-editor .fl-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 284px;
+  flex: 1;
+  min-height: 0;
+}
+.fl-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+#fl-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  padding: 22px;
+  background: radial-gradient(#253245 1px, transparent 1px) 0 0/15px 15px;
+}
+#fl-preview svg {
+  width: 100%;
+  margin: auto;
+  box-shadow: 0 6px 25px #0005;
+  height: auto;
+  flex-shrink: 0;
+}
+#fl-preview.board svg {
+  box-shadow: none;
+  background: #fff;
+}
+#fl-preview:not(.board) text[data-label] {
+  cursor: text;
+  pointer-events: all;
+}
+#fl-preview:not(.board) text[data-label]:hover {
+  fill: #e06438;
+  text-decoration: underline;
+}
+.fl-options {
+  padding: 18px;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+.fl-options label,
+.fl-params label {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+.fl-options input:not([type="checkbox"]),
+.fl-options select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.fl-options input[type="color"] {
+  padding: 2px;
+  cursor: pointer;
+}
+.fl-options input[type="checkbox"] {
+  vertical-align: middle;
+  min-height: 0;
+}
+.fl-options input[type="range"] {
+  accent-color: var(--mint);
+  min-height: 20px;
+  padding: 0;
+}
+.fl-options output {
+  float: right;
+  color: var(--mint);
+}
+.fl-hues {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 5px 0 12px;
+}
+.fl-options .fl-hues input[type="color"] {
+  width: 34px;
+}
+.fl-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#fl-labels,
+.fl-card {
+  border: 1px solid var(--line);
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--sub);
+}
+.fl-card b {
+  display: block;
+  color: var(--txt);
+  margin-bottom: 8px;
+}
+.fl-card button {
+  padding: 3px 8px;
+  min-height: 26px;
+}
+.fl-params {
+  padding: 10px 18px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.fl-params input,
+.fl-params select {
+  margin-left: 7px;
+  width: 78px;
+}
+.fl-params label {
+  margin: 0;
+}
+#fl-info {
+  font-size: 12px;
+  color: var(--mint);
+}
+@media (max-width: 900px) {
+  #figure-editor .fl-layout {
+    grid-template-columns: minmax(0, 1fr) 230px;
+  }
+  #figure-editor button {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+}
+
+#map-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  max-height: 30vh;
+  overflow: auto;
+  margin: 12px 0;
+}
+#map-list label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  background: var(--elev);
+  margin: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
+#map-list input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+#map-list strong,
+#map-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#map-list span {
+  margin-left: auto;
+}
+#map-list label:has(:checked) {
+  outline: 1px solid var(--mint);
+  outline-offset: -1px;
+  color: var(--mint);
+}
+#map-list label:has(:disabled) {
+  opacity: 0.6;
+}
+#sp-figure svg {
+  display: block;
+  max-height: 43vh;
+}
+
+#modal:has(.guide-frame) {
+  width: min(1360px, 96vw);
+  max-width: 96vw;
+  padding: 15px 20px;
+}
+.guide-frame {
+  width: 100%;
+  height: 78vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-top: 8px;
+}

@@ -353,6 +353,15 @@ function orderPlot(rows) {
     315,
     body,
     "Order sensitivity by feature. Click a point for its other contrasts.",
+    data.map((a) => ({
+      id: a.id,
+      status: a.status,
+      base_log2FC: a.fc,
+      adjusted_log2FC: a.adj,
+      stable: a.stable,
+      hit: a.hit,
+      contrast: a.contrast,
+    })),
   );
 }
 function contrastPage() {

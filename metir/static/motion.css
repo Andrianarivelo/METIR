@@ -1,0 +1,155 @@
+/* One motion vocabulary for the header, pipeline, analysis and export dialogs. */
+.logo img {
+  /* The permanent mark must not schedule idle paints behind a modal. */
+  width: 35px;
+  height: 35px;
+}
+#head:empty {
+  background: url(pulse.svg) 15px center / 43px 43px no-repeat;
+}
+body.awaiting #head::after,
+#head:empty::after,
+body.awaiting dialog[open]:not(:has(.job))::after {
+  content: "";
+  height: 3px;
+  position: absolute;
+  inset: auto 0 0;
+  background: linear-gradient(
+      100deg,
+      transparent 25%,
+      #61e4cf 42%,
+      #9fb5ff 54%,
+      transparent 73%
+    )
+    0 0 / 210% 100%;
+  animation: meter 1.45s linear infinite;
+  pointer-events: none;
+}
+#head {
+  position: relative;
+}
+@keyframes meter {
+  from {
+    background-position: 110% 0;
+  }
+  to {
+    background-position: -85% 0;
+  }
+}
+#modal progress,
+#figure-editor progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  appearance: none;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--line);
+  margin: 14px 0;
+}
+#modal progress[hidden],
+#figure-editor progress[hidden] {
+  display: none;
+}
+progress::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 20px;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #2cbaa8, #61e2ce 48%, #829cff);
+  border-radius: 20px;
+  transition: width 0.13s ease-out;
+}
+progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, #203247 35%, #55e2c6 50%, #203247 65%) 0
+    0 / 240% 100%;
+  animation: meter 1.6s linear infinite;
+}
+#raw-detail progress {
+  margin: 5px 0 9px;
+  height: 4px;
+}
+#job-history {
+  padding: 0;
+  list-style: none;
+  margin: 10px 0;
+  color: var(--sub);
+  font-size: 12px;
+}
+#job-history li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+#job-history li::before {
+  content: "✓";
+  color: var(--mint);
+}
+#job-history li:last-child {
+  display: none;
+}
+.job {
+  min-width: min(390px, 65vw);
+  padding: 19px 0 4px;
+}
+.job .row {
+  align-items: center;
+}
+.job img {
+  width: 34px;
+}
+#job-percent {
+  font-variant-numeric: tabular-nums;
+  color: var(--mint);
+  font-size: 16px;
+}
+.stages button,
+.roadmap button {
+  position: relative;
+  overflow: hidden;
+}
+.stages button::after,
+.roadmap button::after {
+  content: "";
+  position: absolute;
+  inset: auto 5% 0;
+  height: 2px;
+  background: var(--line);
+  border-radius: 2px;
+}
+.stages button.complete::after,
+.roadmap button.complete::after {
+  background: linear-gradient(90deg, #30978a, #7edccb);
+}
+.stages button.current::after {
+  background: linear-gradient(90deg, #589eee, #75ecd6);
+}
+.roadmap button::after {
+  inset: auto 3% 0 16px;
+}
+#pw-main .plot-export {
+  animation: appear 0.24s ease;
+}
+@keyframes appear {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.awaiting #head::after,
+  #head:empty::after,
+  body.awaiting dialog[open]::after,
+  #pw-main .plot-export,
+  progress:indeterminate::-webkit-progress-bar {
+    animation: none !important;
+  }
+  progress::-webkit-progress-value {
+    transition: none;
+  }
+}

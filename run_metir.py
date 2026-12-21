@@ -18,12 +18,20 @@ def conda_environments():
         yield home / distribution / "envs" / "metir"
 
 
+def local_python(root, prefix):
+    """Keep the editor's selected Conda interpreter, even without activation."""
+    local = root / ".venv"
+    if (prefix / "conda-meta").is_dir() or prefix.resolve() == local.resolve():
+        return None
+    python = local / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    return python if python.is_file() else None
+
+
 def source_python(root):
     """Prefer the installed checkout, then a working editor Python, then Conda."""
     active = Path(sys.prefix).resolve()
-    local = root / ".venv"
-    python = local / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    if local.resolve() != active and python.is_file():
+    python = local_python(root, active)
+    if python:
         return python
 
     # Check availability before importing native extensions into this process.
@@ -33,6 +41,11 @@ def source_python(root):
         required += ("PySide6",)
     if all(find_spec(name) for name in required):
         return None
+    # A Conda base interpreter may not have the packages installed.
+    local = root / ".venv"
+    fallback = local / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if fallback.is_file() and local.resolve() != active:
+        return fallback
     for env in conda_environments():
         python = env / ("python.exe" if os.name == "nt" else "bin/python")
         if python.is_file() and env.resolve() != active:

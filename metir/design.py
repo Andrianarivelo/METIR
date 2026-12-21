@@ -73,7 +73,7 @@ def _numeric(rows, field):
     """Z-score a continuous nuisance variable, preserving the original units in metadata."""
     values = _values(rows, field)
     try:
-        x = np.asarray(values, dtype=float)
+        x = np.asarray([v.replace(",", ".") for v in values], dtype=float)
     except ValueError as exc:
         raise ValueError(f"Use numeric values for covariate {field}.") from exc
     if not np.isfinite(x).all():

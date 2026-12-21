@@ -61,7 +61,7 @@ PANEL = [
     ),
     (
         "Cholic acid",
-        "C[C@H](CCC(=O)O)[C@H]1CC[C@H]2[C@@H]3[C@H](O)C[C@H]4C[C@@H](O)CC[C@]4(C)[C@H]3C[C@H](O)[C@]12C",
+        "[H][C@@]12C[C@H](O)CC[C@]1(C)[C@@]1([H])C[C@H](O)[C@@]3(C)[C@@]([H])(CC[C@]3([H])[C@H](C)CCC(=O)O)[C@]1([H])[C@H](O)C2",
         "Bile acids",
         "Primary bile acid. Confirm stereochemistry and check feeding state.",
     ),

@@ -1,13 +1,62 @@
 """Generate a deterministic test study. No measured research data are bundled."""
 
 import numpy as np
-from .io import project, feature, analyse
-from .chem import references, annotate
+
+from .chem import annotate, references
+from .io import analyse, feature, project
+from .metadata import finalize, initialize
+from .stats import explore
 
 
-def demo():
+def _extra_ions(p, mode):
+    """Simulate a second measurement of known specimens, plus three related ions."""
+    from .reference import ADDUCTS
+
+    rng = np.random.default_rng(182)
+
+    def measured(label, source, mass, rt, fraction):
+        dest = feature(p, mode, label)
+        dest.update(
+            aligned=True,
+            mz=round(mass, 6),
+            rt=rt,
+            areas={
+                s: round(v * fraction * rng.lognormal(0, 0.06), 2)
+                for s, v in source["areas"].items()
+            },
+        )
+        return dest
+
+    if mode == "POS":
+        parent = p["features"]["POS/1042"]
+        for i, step in enumerate(
+            [
+                1.003354835,
+                2.00670967,
+                ADDUCTS["POS"]["[M+Na]+"] - ADDUCTS["POS"]["[M+H]+"],
+            ]
+        ):
+            measured(
+                f"9{i + 1}01",
+                parent,
+                parent["mz"] + step,
+                parent["rt"] + 0.003,
+                [0.12, 0.01, 0.28][i],
+            )
+    else:
+        for i, key in enumerate(["1042", "1079", "1116", "1153", "1227", "1264"]):
+            original = p["features"]["POS/" + key]
+            mass = original["mz"] - 2 * ADDUCTS["POS"]["[M+H]+"]
+            dest = measured(str(8101 + i), original, mass, original["rt"] + 0.01, 0.6)
+            dest["candidates"] = [dict(original["candidates"][0], adduct="[M-H]-")]
+            dest["ranking"] = "Reported rank"
+
+
+def demo(dual=False):
     p = project("Rat plasma")
     p["demo"] = True
+    if dual:
+        p.update(dualExample=True, title="Paired plasma · simulation")
     rng = np.random.default_rng(42)
     library = list(references().values())
     for mode in ("POS", "NEG"):
@@ -91,5 +140,34 @@ def demo():
                         + rng.normal(0, 0.13 if not i else 0.29)
                     )
                 )
+        if dual:
+            _extra_ions(p, mode)
+        # Simulated continuous metadata for the rank association walkthrough.
+        # Keep a separate seed so the original area matrix stays reproducible.
+        score_rng = np.random.default_rng(954)
+        guide = p["features"][mode + "/1042"]["areas"]
+        for name, row in samples.items():
+            row["score_test"] = str(
+                round(10 * np.log2(guide[name]) - 120 + score_rng.normal(0, 1.5), 2)
+            )
+            row["score_rechute"] = str(round(score_rng.uniform(0, 20), 2))
+        # Exercise the same editable sheet as a real alignment.
+        state = initialize(list(samples), samples)
+        state["sheet"]["factors"] = ["Diet", "Sex"]
+        finalize(**state)
+        p.setdefault("sheets", {})[mode] = state["sheet"]
+        p["samples"][mode] = state["samples"]
         analyse(p, mode, ["Diet", "Sex"], 199, "Unit variance")
+        # Include a real two-group comparison so the simulated block overview
+        # can distinguish test results from detection at first launch.
+        features = [f for f in p["features"].values() if f["mode"] == mode]
+        p.setdefault("statistics", {})[mode] = explore(
+            features,
+            p["samples"][mode],
+            "Diet",
+            ["Control", "Enriched"],
+            "None",
+            "Complete only",
+            "Unit variance",
+        )
     return p

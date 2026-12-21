@@ -3,6 +3,7 @@
 import argparse
 import os
 import sys
+import tempfile
 import threading
 import webbrowser
 from pathlib import Path
@@ -183,7 +184,7 @@ def create_window(app, url):
     return win
 
 
-def desktop(url, compositing=DEFAULT_COMPOSITING):
+def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False):
     """Start the application after choosing the WebEngine compositor."""
     configure_compositing(compositing)
     # QtWebEngineWidgets must be imported before QApplication is initialized.
@@ -193,7 +194,63 @@ def desktop(url, compositing=DEFAULT_COMPOSITING):
     app = QApplication([])
     win = create_window(app, url)
     win.show()
-    app.exec()
+    if smoke_test:
+        from PySide6.QtCore import QTimer
+
+        view = win.findChild(QWebEngineView)
+        # Exercise the actual WebEngine renderer and loopback API together.
+        # Only click once per step. Wait for the asynchronously drawn result
+        # before navigating away, so a failed scan cannot pass unnoticed.
+        steps = iter(
+            [
+                """document.querySelector('nav [data-act="go-search"]')""",
+                'document.querySelector("#ref-run")',
+                """document.querySelector("#ref-detail")?.textContent.includes("L-tryptophan")
+               && document.querySelector('nav [data-act="go-insights"]')""",
+                'document.querySelector("#ins-run")',
+                """document.querySelector("#ins-plot svg") && p.insights.POS.rows.length === 158
+                && document.querySelector('nav [data-act="go-blocks"]')""",
+                """document.querySelector("#blk-wheel svg") && document.querySelector("#blk-summary svg")
+                && document.querySelector('[data-blktab="Inside a block"]')""",
+                'document.querySelector("#blk-pca svg") && document.querySelector("#blk-rank svg") && document.querySelector("#blk-boxes svg") && document.querySelector(\'nav [data-act="go-pathways"]\')',
+                'document.querySelector("#pw-run")',
+                """document.querySelector("#pw-main svg") && document.querySelector("#pw-strip svg") && p.pathways.POS.eligible === 5
+                && document.querySelector('nav [data-act="go-dual"]')""",
+                'document.querySelector("#du-run")',
+                """document.querySelector("#du-report") && document.querySelector("#du-table")?.textContent.includes("Cholic acid")
+                && document.querySelector('[data-du-tab="panels"]')""",
+                'document.querySelector("#du-out svg.plot-export") && document.querySelector("#du-table")?.textContent.includes("Bile acid pool")',
+            ]
+        )
+        current = next(steps)
+
+        def inspect():
+            action = "if (el.click) el.click();"
+            view.page().runJavaScript(
+                f"(() => {{ const el = {current}; if (!el) return false; {action} return true; }})()",
+                advance,
+            )
+
+        def advance(ok):
+            nonlocal current
+            if ok:
+                current = next(steps, None)
+                if current is None:
+                    print(
+                        "[OK] Desktop: offline lookup, 158-feature Insights, molecular blocks, PCA, area plots, pathways and RPOS/RNEG comparison",
+                        flush=True,
+                    )
+                    app.exit(0)
+                    return
+            QTimer.singleShot(150, inspect)
+
+        def timeout():
+            print("Desktop timed out at", current, flush=True)
+            app.exit(1)
+
+        QTimer.singleShot(60000, timeout)
+        QTimer.singleShot(250, inspect)
+    raise SystemExit(app.exec())
 
 
 def main():
@@ -222,7 +279,14 @@ def main():
         action="store_true",
         help="Check runtime dependencies and numerical processing.",
     )
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="Exercise the desktop on an isolated synthetic study and exit.",
+    )
     args = parser.parse_args()
+    if args.smoke_test and (args.browser or args.serve or args.doctor or args.archive):
+        parser.error("Use --smoke-test on its own.")
     if args.doctor:
         from .doctor import check
 
@@ -240,7 +304,12 @@ def main():
             "Select the metir environment or run python install.py --no-launch "
             "in the project folder. Then run python run_metir.py --doctor."
         ) from exc
-    service = serve(args.host, args.port, args.archive)
+    # The smoke test must never open the user's revision history.
+    scratch = (
+        tempfile.TemporaryDirectory(prefix="metir-ui-") if args.smoke_test else None
+    )
+    library = Path(scratch.name) / "studies.sqlite3" if scratch else None
+    service = serve(args.host, args.port, args.archive, library_path=library)
     url = f"http://127.0.0.1:{service.server_port}/"
     print("METIR Studio", url, flush=True)
     if args.serve or args.browser:
@@ -250,10 +319,12 @@ def main():
     else:
         threading.Thread(target=service.serve_forever, daemon=True).start()
         try:
-            desktop(url, args.compositing)
+            desktop(url, args.compositing, smoke_test=args.smoke_test)
         finally:
             service.shutdown()
             service.server_close()
+            if scratch:
+                scratch.cleanup()
 
 
 if __name__ == "__main__":

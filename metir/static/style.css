@@ -719,6 +719,13 @@ dialog::backdrop {
 dialog button {
   transition: none;
 }
+/* Avoid continuous background repaints while interacting with a modal. */
+dialog select, dialog input, dialog textarea {
+  transition: none;
+}
+body:has(#modal[open]) .sheet-scroll {
+  pointer-events: none;
+}
 dialog .row:first-child {
   margin-bottom: 17px;
 }

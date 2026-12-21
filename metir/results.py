@@ -298,16 +298,28 @@ ADDUCTS = {
 }
 
 
-def ion_links(p, mode, ppm=5, minutes=0.08):
-    """Find potential ion relationships and check independent intensity support.
+def correlations(pending):
+    """Batch complete pairs by length so every rank has the correct tie set."""
+    if not pending:
+        return
+    from scipy.stats import rankdata
 
-    Binary search the sorted m/z vector for each proposed step. Use ppm of
-    the target m/z, not the small mass difference. Correlation is descriptive.
-    """
-    from bisect import bisect_left, bisect_right
+    for group in pending.values():
+        ranks = rankdata([pairs for _, pairs in group], axis=1)
+        ranks -= ranks.mean(axis=1, keepdims=True)
+        for (edge, _), r in zip(group, ranks):
+            x, y = r.T
+            denom = math.sqrt((x @ x) * (y @ y))
+            if denom > 0:
+                edge["rho"] = max(-1.0, min(1.0, float(x @ y) / denom))
+    pending.clear()
+
+
+def ion_links(p, mode, ppm=5, minutes=0.08):
+    """Vectorized mass windows. Rank only positive paired areas, in bounded batches."""
+    from collections import defaultdict
 
     import numpy as np
-    from scipy.stats import rankdata
 
     fs = sorted(
         (
@@ -317,47 +329,48 @@ def ion_links(p, mode, ppm=5, minutes=0.08):
         ),
         key=lambda f: f["mz"],
     )
-    masses = [f["mz"] for f in fs]
+    masses = np.array([f["mz"] for f in fs])
+    names, steps = zip(*(COMMON + ADDUCTS[mode]))
     edges = []
-    for f in fs:
-        for name, step in COMMON + ADDUCTS[mode]:
-            target = f["mz"] + step
-            tol = target * ppm / 1e6
-            for i in range(
-                bisect_left(masses, target - tol), bisect_right(masses, target + tol)
-            ):
-                g = fs[i]
+    pending = defaultdict(list)
+    size = 0
+    for start in range(0, len(fs), 4096):
+        targets = masses[start : start + 4096, None] + steps
+        tol = targets * ppm / 1e6
+        left = masses.searchsorted(targets - tol)
+        right = masses.searchsorted(targets + tol, side="right")
+        for i, k in zip(*np.nonzero(left < right)):
+            f = fs[start + i]
+            target = float(targets[i, k])
+            for j in range(left[i, k], right[i, k]):
+                g = fs[j]
                 dt = abs(f["rt"] - g["rt"])
                 if dt > minutes or f is g:
                     continue
-                # Exclude missing and zero peaks. Never correlate shared imputed minima.
+                other = g["areas"]
                 pairs = [
-                    (x, g["areas"].get(s))
+                    (x, y)
                     for s, x in f["areas"].items()
-                    if (x or 0) > 0 and (g["areas"].get(s) or 0) > 0
+                    if (x or 0) > 0 and ((y := other.get(s)) or 0) > 0
                 ]
-                rho = None
-                if len(pairs) >= 6 and all(len(set(col)) > 1 for col in zip(*pairs)):
-                    # The review uses only Spearman's coefficient. Ranking both
-                    # vectors together avoids a separate hypothesis test per edge.
-                    ranks = rankdata(pairs, axis=0)
-                    ranks -= ranks.mean(axis=0)
-                    x, y = ranks.T
-                    rho = float(np.clip((x @ y) / math.sqrt((x @ x) * (y @ y)), -1, 1))
-                    if not math.isfinite(rho):
-                        rho = None
-                edges.append(
-                    {
-                        "left": f["id"],
-                        "right": g["id"],
-                        "step": name,
-                        "delta": g["mz"] - f["mz"],
-                        "ppm": (g["mz"] - target) / target * 1e6,
-                        "dt": dt,
-                        "n": len(pairs),
-                        "rho": rho,
-                    }
-                )
+                edge = {
+                    "left": f["id"],
+                    "right": g["id"],
+                    "step": names[k],
+                    "delta": g["mz"] - f["mz"],
+                    "ppm": (g["mz"] - target) / target * 1e6,
+                    "dt": dt,
+                    "n": len(pairs),
+                    "rho": None,
+                }
+                edges.append(edge)
+                if len(pairs) >= 6:
+                    pending[len(pairs)].append((edge, pairs))
+                    size += len(pairs)
+                    if size >= 32000:
+                        correlations(pending)
+                        size = 0
+    correlations(pending)
     p.setdefault("ions", {})[mode] = {
         "edges": edges,
         "measured": len(fs),

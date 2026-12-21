@@ -134,6 +134,23 @@ const paramHelp = {
     ],
     steps: [1, 7],
   },
+  correction: {
+    title: "RT alignment",
+    what: "Whether retention times are corrected before injections are matched. Correction estimates one constant time shift per injection from at least eight unambiguous mass landmarks, and applies it only if every check passes.",
+    opts: [
+      [
+        "Measured times",
+        "Peaks are matched on the times as recorded. The safe default when the chromatography is stable.",
+      ],
+      [
+        "Correct stable drift",
+        "Each injection is shifted by its median offset when the whole run moved by a constant amount, so fewer compounds split into two rows. Nonlinear drift is not corrected.",
+      ],
+    ],
+    start:
+      "Check the applied shift, landmark count and fallback status in the Injection QC CSV. Original scan times and spectra are unchanged.",
+    steps: [5],
+  },
   workers: {
     title: "Processing",
     what: "How many injections are processed at the same time.",
@@ -150,7 +167,7 @@ const paramHelp = {
   },
   profile: {
     title: "Thermo peak picking",
-    what: "How Thermo RAW spectra are converted. It has no effect on mzML files.",
+    what: "How Thermo RAW spectra are converted. It has no effect on open formats such as mzML.",
     opts: [
       [
         "Vendor centroids",
@@ -171,7 +188,7 @@ const paramHelp = {
 const lcmsSteps = [
   [
     "Read the injections",
-    "Thermo RAW files are converted locally to mzML. Each file is then read scan by scan.",
+    "Thermo RAW files are converted locally to mzML. Open formats (mzML, mzXML, mzData, NetCDF, MS¹ tables) are read directly, scan by scan.",
     ["profile", "scansMode", "workers"],
   ],
   [
@@ -192,7 +209,7 @@ const lcmsSteps = [
   [
     "Line up the injections",
     "Match peaks with the same m/z and retention time across files. Each match becomes one row with a new ID.",
-    ["rt", "ppm", "absolute"],
+    ["rt", "correction", "ppm", "absolute"],
   ],
   [
     "Keep consistent rows",
@@ -251,6 +268,16 @@ const paramTip = (() => {
     const steps = key ? paramHelp[key]?.steps || [] : [];
     for (const li of document.querySelectorAll(".guide-steps li"))
       li.classList.toggle("on", steps.includes(+li.dataset.step));
+    // Bring the first lit step into view inside the guide, without scrolling
+    // the dialog itself (that would detach the open bubble from its button).
+    const lit = document.querySelector(".guide-steps li.on");
+    const guide = lit?.closest(".raw-guide");
+    if (guide && !guide.contains(owner)) {
+      const top = lit.offsetTop,
+        bottom = top + lit.offsetHeight;
+      if (top < guide.scrollTop || bottom > guide.scrollTop + guide.clientHeight)
+        guide.scrollTop = Math.max(0, top - 48);
+    }
   }
 
   function open(button) {
@@ -317,7 +344,11 @@ const paramTip = (() => {
   document.addEventListener(
     "scroll",
     (e) => {
-      if (owner && !e.target.closest?.(".tip-pop")) close();
+      if (!owner || e.target.closest?.(".tip-pop")) return;
+      // Scrolling the guide only moves the bubble's button if it sits there.
+      const guide = e.target.closest?.(".raw-guide");
+      if (guide && !guide.contains(owner)) return;
+      close();
     },
     true,
   );

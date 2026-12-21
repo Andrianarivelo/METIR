@@ -1,0 +1,192 @@
+/* Keep the wheel and the counts aligned even on small laptop displays. */
+#blocks {
+  max-width: 1580px;
+  margin: auto;
+}
+.blk-controls {
+  align-items: flex-end;
+  gap: 14px;
+}
+.blk-controls label,
+.blk-form label:not(.row) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.blk-controls label:has(#blk-source) {
+  flex: 1;
+  min-width: 170px;
+}
+#blk-source {
+  max-width: 100%;
+  width: 100%;
+}
+.blk-controls input {
+  width: 93px;
+}
+.blk-controls .seg {
+  border: 1px solid var(--line);
+  padding: 3px;
+}
+.blk-controls .seg button {
+  padding: 5px 12px;
+}
+.blk-totals {
+  color: var(--sub);
+  padding: 14px 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.blk-totals b {
+  color: var(--mint);
+}
+.blk-totals i {
+  margin: 0 6px;
+}
+.blk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.blk-grid > div {
+  min-width: 0;
+}
+.blk-plot {
+  padding: 10px 12px 0;
+}
+.blk-plot svg {
+  display: block;
+  margin: auto;
+  max-width: 670px;
+}
+#blk-wheel svg {
+  max-height: 62vh;
+}
+.blk-plot [data-sector],
+.blk-plot [data-key] {
+  cursor: pointer;
+}
+.blk-plot [data-sector]:hover,
+.blk-plot [data-key]:hover {
+  filter: brightness(1.35);
+}
+.blk-plot .plot-tools {
+  padding-bottom: 10px;
+}
+.blk-guide {
+  padding: 0 12px;
+}
+.blk-guide p {
+  margin: 6px 0 10px;
+}
+.blk-help {
+  padding: 0 10px;
+}
+.blk-choose {
+  padding: 8px 0 18px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.blk-choose label.row,
+.blk-form label.row {
+  gap: 7px;
+  cursor: pointer;
+}
+.blk-choose input[type="checkbox"],
+.blk-form input[type="checkbox"] {
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mint);
+}
+.blk-form {
+  display: grid;
+  gap: 13px;
+  padding: 8px 0;
+}
+.blk-form p {
+  margin: 0;
+}
+.blk-form textarea {
+  height: 60px;
+}
+.blk-families {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: 170px;
+  overflow: auto;
+  gap: 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.blk-note {
+  padding: 0 14px 8px;
+}
+.blk-hit {
+  color: #fbc965;
+}
+#blocks td {
+  max-width: 240px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#blocks .evidence-table {
+  max-height: 54vh;
+}
+#blocks td button {
+  max-width: 100%;
+  overflow: hidden;
+  justify-content: start;
+}
+#blocks button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#blocks .bar select {
+  max-width: 48%;
+}
+@media (max-width: 1180px) {
+  .blk-controls {
+    gap: 8px;
+  }
+  .blk-controls .seg button {
+    padding: 4px 7px;
+  }
+  .blk-grid {
+    gap: 10px;
+  }
+  .blk-controls label:has(#blk-source) {
+    min-width: 138px;
+  }
+}
+@media (max-width: 970px) {
+  .blk-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+#blocks label,
+.blk-form label,
+.blk-form .row:first-child {
+  margin: 0;
+}
+#blocks label :is(input, select),
+.blk-form label :is(input, textarea, select) {
+  margin-top: 0;
+}
+dialog:has(.blk-form) {
+  width: 610px;
+}
+.blk-form {
+  gap: 10px;
+}
+.blk-form .blk-families {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-height: 136px;
+}
+#blk-boxes svg {
+  max-width: 1080px;
+}

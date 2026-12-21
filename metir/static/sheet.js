@@ -87,6 +87,7 @@ function afterEdit(message, redraw = true) {
     activeData() ||
     p.pca?.[mode] ||
     p.statistics?.[mode] ||
+    p.insights?.[mode] ||
     p.models[mode].length
   );
   recomputeGroups();
@@ -97,7 +98,8 @@ function afterEdit(message, redraw = true) {
     const steps = $(".stages");
     if (steps && page === "metadata") steps.outerHTML = stageBar();
     notify(
-      "Metadata changed. Rerun processing and statistics. Previous fits are in Revisions.",
+      "Metadata changed. Rerun processing and statistics." +
+        (localLibrary && !p.demo ? " Previous fits are in Revisions." : ""),
     );
   }
   if (redraw) drawSheet();
@@ -166,7 +168,7 @@ function metadataPage() {
     `<div class="sheet-work">
     <div class="row wrap sheet-tools">
      ${cmd("samples", icon("files") + "Metadata", "soft")}${cmd("injection", icon("plus") + "Injection order")}
-     ${cmd("factors", "Factors")}${cmd("new", "Columns")}${cmd("fill", "Fill visible")}
+     ${cmd("template", "Presets", "soft")}${cmd("paste-table", "Paste table")}${cmd("factors", "Factors")}${cmd("new", "Columns")}${cmd("fill", "Fill visible")}${cmd("pattern", "Pattern")}${cmd("duplicate", "Fill down ↓")}
      <b class="space"></b>${cmd("undo", "↶ Undo", "ghost")}${cmd("redo", "↷ Redo", "ghost")}${cmd("csv", icon("download") + "CSV")}
     </div>
     <div id="sheet-summary"></div>
@@ -177,7 +179,7 @@ function metadataPage() {
      <span class="small" id="sheet-hint">Paste a range from Excel · Enter moves down · Click a heading to sort</span>
     </div>
     <div class="sheet-scroll scroll"></div>
-    <datalist id="sample-types">${["Sample", "Plasma", "QC", "Blank", "Exclude"].map((t) => `<option value="${t}">`).join("")}</datalist>
+    <div hidden id="grid-options"></div>
     <div id="sheet-checks" class="row wrap small"></div>
   </div>`
   );
@@ -228,6 +230,12 @@ function updateSheetSummary(issues = sheetErrors()) {
           })
           .join(""),
         "Sequence by injection number",
+        seq.map((s) => ({
+          sample: s.sample_id,
+          order: s.injection_order,
+          type: s.sample_type,
+          dilution: s.dilution,
+        })),
       )
     : "";
   $("#sheet-summary").innerHTML = `<div class="row wrap">
@@ -238,6 +246,7 @@ function updateSheetSummary(issues = sheetErrors()) {
     ${seq.length ? '<button data-grid="order-map" class="soft">Sequence plot</button>' : ""}
     ${meta.imports.length ? `<button data-grid="audit" class="ghost">${meta.imports.length} imports · ${extras} unmatched ${icon("right")}</button>` : ""}
     </div>${strip}`;
+  if (strip) attachPlots();
   $("#sheet-checks").innerHTML =
     `<span class="${issues.size ? "warn" : "mint"}">${issues.size ? issues.size + " invalid rows. Filter by Errors." : "Unique sample IDs"}</span>
     <span>${n - count ? n - count + " without order. Required for QC drift correction." : "Injection order complete"}</span>
@@ -260,6 +269,7 @@ function drawSheet() {
     cols = sheetData().columns,
     keys = visibleKeys(issues);
   sheetState.visible = keys;
+  gridEdit.reset();
   const head = cols
     .map(
       (col, i) =>
@@ -272,7 +282,7 @@ function drawSheet() {
       return `<tr class="${isBiological(sample) ? "" : "technical"}"><td title="${esc(k)}">${r + 1}</td>${cols
         .map(
           (field, c) =>
-            `<td><input data-r="${r}" data-c="${c}" aria-label="${esc(k + " " + field)}" value="${esc(sample[field])}" ${field === "sample_type" ? 'list="sample-types"' : field === "sample_group" ? "readonly" : ""}></td>`,
+            `<td><input data-r="${r}" data-c="${c}" aria-label="${esc(k + " " + field)}" value="${esc(sample[field])}" ${gridEdit.attrs(field, c)}></td>`,
         )
         .join("")}</tr>`;
     })
@@ -308,9 +318,11 @@ function bindGrid() {
     if (command) gridCommand(command).catch(fail);
   };
   const scroll = $(".sheet-scroll");
+  gridEdit.bind(scroll);
   scroll.onfocusin = (e) => {
     const { r, c } = e.target.dataset;
     if (r === undefined) return;
+    gridEdit.select(+r, +c);
     sheetState.cell = [sheetState.visible[+r], sheetData().columns[+c]];
     $("#sheet-hint").textContent = sheetState.cell.join(" · ");
   };
@@ -329,6 +341,7 @@ function bindGrid() {
   scroll.onkeydown = (e) => {
     const { r, c } = e.target.dataset;
     if (r === undefined) return;
+    if (gridEdit.key(e)) return;
     const dir = e.shiftKey ? -1 : 1;
     if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) {
       e.preventDefault();
@@ -362,6 +375,7 @@ function bindGrid() {
       .getData("text/plain")
       .replace(/\r/g, "")
       .replace(/\n$/, "");
+    if (gridEdit.singlePaste(e, text)) return;
     if (!/[\n\t]/.test(text)) return;
     e.preventDefault();
     const { r, c } = e.target.dataset,
@@ -386,8 +400,12 @@ function bindGrid() {
 async function gridCommand(cmd) {
   const sheet = sheetData(),
     samples = p.samples[mode];
+  if (cmd === "template") return gridEdit.template();
+  if (cmd === "pattern") return gridEdit.pattern();
+  if (cmd === "duplicate") return gridEdit.duplicate();
+  if (cmd === "paste-table") return gridEdit.pasteTable();
   if (["samples", "injection"].includes(cmd))
-    return choose(".xlsx,.csv,.tsv,.txt", (f) => importMetadata(f, cmd));
+    return choose(tableFormats, (f) => importMetadata(f, cmd));
   if (["undo", "redo"].includes(cmd)) return undoSheet(cmd === "redo");
   if (cmd === "order-map") return injectionMap();
   if (cmd === "csv")
@@ -476,9 +494,20 @@ async function gridCommand(cmd) {
     overlay(
       "Fill visible rows",
       `<p>Apply a value to the ${sheetState.visible.length} visible samples only. Filter the table first to work on a subset.</p>
-    <label>Column${sel("fill-column", available, field)}</label><label>Value<input id="fill-value" value="${esc(available.includes(field) ? samples[key]?.[field] : "")}"></label>
-    <button class="accent" id="fill-confirm">Fill ${sheetState.visible.length} rows</button>`,
+    <label>Column${sel("fill-column", available, field)}</label><label>Value<input id="fill-value" list="suggest-fill" value="${esc(available.includes(field) ? samples[key]?.[field] : "")}"></label>
+    <datalist id="suggest-fill"></datalist><button class="accent" id="fill-confirm">Fill ${sheetState.visible.length} rows</button>`,
     );
+    const suggestions = () => {
+      $("#suggest-fill").innerHTML = gridEdit
+        .values($("#fill-column").value)
+        .map((v) => `<option value="${esc(v)}"></option>`)
+        .join("");
+    };
+    suggestions();
+    $("#fill-column").onchange = () => {
+      $("#fill-value").value = "";
+      suggestions();
+    };
     $("#fill-confirm").onclick = () => {
       const col = $("#fill-column").value;
       rememberSheet();
@@ -643,10 +672,23 @@ function injectionMap() {
     muted,
     13,
   );
-  const chart = svg(1000, y + 23, body, "Injection order by factor").replace(
-    "<svg ",
-    '<svg class="plot-export" ',
-  );
+  const chart = svg(
+    1000,
+    y + 23,
+    body,
+    "Injection order by factor",
+    seq.map((s) => ({
+      sample: s.sample_id,
+      order: s.injection_order,
+      type: s.sample_type,
+      dilution: s.dilution,
+      ...Object.fromEntries(
+        sheetData()
+          .factors.filter((k) => !skipped.includes(k))
+          .map((k) => [k, isBiological(s) ? s[k] : ""]),
+      ),
+    })),
+  ).replace("<svg ", '<svg class="plot-export" ');
   const info = skipped.length
     ? "<p>Omitted factors with no labels or over 12 levels · " +
       esc(skipped.join(", ")) +
@@ -667,12 +709,25 @@ function injectionMap() {
 
 // Resolve the selected worksheet and mapping on private copies. Preserve
 // unmatched sequence entries for audit without adding any fictitious areas.
+let sheetRead = 0;
 async function importMetadata(file, kind, quick = false, tab = "") {
   if (!sheetData())
     throw Error("Load an aligned matrix with sample areas first.");
+  if (p.demo)
+    throw Error(
+      "Use Pipeline to start a real project before linking personal metadata. You can edit demo cells manually.",
+    );
   if (rawInfo()?.simulated)
     throw Error("Start a real study before adding metadata.");
   const chooser = tab ? $("#worksheet") : null;
+  const request = ++sheetRead, study = p, polarity = mode, owner = page;
+  const modal = $("#modal"), previous = modal.firstElementChild, opened = modal.open;
+  // A new file selection, another study, or a dismissed/replaced dialog owns
+  // the screen now. A slow read or preview may never take it back.
+  const currentRead = () => request === sheetRead && study === p &&
+    polarity === mode && owner === page && modal.open === opened &&
+    previous === modal.firstElementChild &&
+    (!chooser || (chooser.isConnected && modal.open && chooser.value === tab));
   const table = await api("sheet", {
     action: "read",
     name: file.name,
@@ -681,11 +736,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
   });
   // A slow worksheet read must not reopen a dismissed dialog or paint over
   // a more recent selection.
-  if (
-    chooser &&
-    (!chooser.isConnected || !$("#modal").open || chooser.value !== tab)
-  )
-    return;
+  if (!currentRead()) return;
   const injection = kind === "injection";
   const submit = async (key, order, mapping = {}) => {
     if (injection && !order) throw Error("Select the injection order column.");
@@ -754,6 +805,14 @@ async function importMetadata(file, kind, quick = false, tab = "") {
         " unmatched source rows",
     );
   };
+  // Prepare the initial preview before painting. Showing an empty dialog
+  // first would shift the controls as the match counts arrive. Keep bad
+  // mappings editable even when an automatically chosen key fails.
+  const original = JSON.stringify(p.samples[mode]);
+  const first = await submit(table.key, table.order).catch((error) => ({ error }));
+  if (!currentRead()) return;
+  if (original !== JSON.stringify(p.samples[mode]))
+    throw Error("The sample sheet changed during import. Select the file again.");
   // Preserve the single-click legacy CSV import for exact, complete joins.
   if (
     quick &&
@@ -761,13 +820,9 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     !injection &&
     table.columns.includes("sample")
   ) {
-    const data = await submit(table.key, table.order);
-    if (
-      !data.conflicts.length &&
-      !data.info.extra.length &&
-      !data.info.missing.length
-    )
-      return apply(data);
+    if (!first.error && !first.conflicts.length &&
+        !first.info.extra.length && !first.info.missing.length)
+      return apply(first);
   }
   const shortTable = table.rows.slice(0, 4);
   overlay(
@@ -786,7 +841,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
   );
   let preview,
     revision = 0;
-  async function check() {
+  async function check(initial = null) {
     const current = ++revision,
       button = $("#join-sheet"),
       note = $("#match-count");
@@ -800,11 +855,12 @@ async function importMetadata(file, kind, quick = false, tab = "") {
         mapping[k] = input.value === "Skip" ? "" : input.value;
     });
     button.disabled = true;
-    note.innerHTML = "<p>Checking sample IDs…</p>";
+    if (!initial) note.innerHTML = "<p>Checking sample IDs…</p>";
     $("#err").textContent = "";
     try {
-      const result = await submit(key, order, mapping);
-      if (current !== revision || !button.isConnected) return;
+      if (initial?.error) throw initial.error;
+      const result = initial || await submit(key, order, mapping);
+      if (current !== revision || !button.isConnected || !modal.open) return;
       preview = result;
       const { info, conflicts } = result;
       note.innerHTML = `<p><b class="mint">${info.matched} matched</b> · ${info.extra.length} source rows without areas · ${info.missing.length} expected rows absent</p>
@@ -830,7 +886,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
         $("#replace-cells").onchange = (e) =>
           (button.disabled = !e.target.checked);
     } catch (e) {
-      if (current === revision && button.isConnected) {
+      if (current === revision && button.isConnected && modal.open) {
         note.innerHTML = "";
         fail(e);
       }
@@ -843,7 +899,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       importMetadata(file, kind, quick, e.target.value).catch(fail);
     };
   for (const field of $$("#join-key,#join-order,.mapping select"))
-    field.onchange = check;
+    field.onchange = () => check();
   $("#join-sheet").onclick = () => apply(preview).catch(fail);
-  await check();
+  await check(first);
 }

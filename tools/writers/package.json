@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "jspdf": "^4.2.1",
+    "svg2pdf.js": "^2.9.0"
+  }
+}

@@ -8,6 +8,7 @@ from pathlib import Path
 from .chem import annotate, normal
 from .notebook import notebooks
 from .stats import fit
+from . import tables, openmsio
 
 
 def project(title="Untitled study"):
@@ -58,7 +59,7 @@ def number(value):
 
 
 def rows(content):
-    text = content.decode("utf-8-sig")
+    text = tables.decode(content)
     header = text.splitlines()[0]
     delim = max("\t;,", key=header.count)
     reader = csv.reader(io.StringIO(text), delimiter=delim)
@@ -142,7 +143,7 @@ def rank(candidates):
     return reason
 
 
-def add(p, mode, kind, filename, content, progress=None):
+def add(p, mode, kind, filename, content, progress=None, mapping=None):
     # HTTP imports receive a private JSON copy. A rejected row aborts the
     # request, so the browser still holds the previous valid project.
     if mode not in ("POS", "NEG"):
@@ -174,11 +175,40 @@ def add(p, mode, kind, filename, content, progress=None):
         # A typical study has hundreds of area columns. Re-parsing their
         # names and normalizing the same keys per row dominates import time.
         total = max(1, content.count(b"\n") - 1) if progress else 1
-        for n, raw in enumerate(rows(content), 1):
+        if kind == "mzmine" and mapping:
+            source = openmsio.map_table(
+                openmsio.vendor_rows(filename, content)["rows"], mapping
+            )
+        elif kind == "mzmine" and Path(filename).suffix.lower() in {
+            ".featurexml",
+            ".consensusxml",
+            ".mztab",
+            ".mztabm",
+        }:
+            source = openmsio.features(content, filename, mode)
+        elif Path(filename).suffix.lower() in tables.FORMATS:
+            from .metadata import read_table
+
+            table = read_table(filename, content, first_sheet=True)
+            source = table["rows"]
+            total = len(source)
+        else:
+            source = rows(content)
+        for n, raw in enumerate(source, 1):
             if n == 1:
-                areas = area_columns(raw) if kind == "mzmine" else {}
+                areas = (
+                    (
+                        {s: s + " area" for s in mapping["samples"]}
+                        if mapping
+                        else area_columns(raw)
+                    )
+                    if kind == "mzmine"
+                    else {}
+                )
                 if areas:
-                    p.setdefault("areaColumns", {})[mode] = areas
+                    p.setdefault("areaColumns", {})[mode] = (
+                        {k: k for k in areas} if mapping else areas
+                    )
                 excluded = set(areas.values())
                 keys = [(normal(k), k) for k in raw if k not in excluded]
             row = {label: raw[key] for label, key in keys}
@@ -320,6 +350,8 @@ def add(p, mode, kind, filename, content, progress=None):
             for k in seen:
                 f = p["features"][k]
                 f["ranking"] = rank(f["candidates"])
+    if mapping and kind == "mzmine":
+        p.setdefault("areaMapping", {})[mode] = mapping
     if kind in ("results", "mzmine"):
         from .results import ion_links
 
@@ -336,7 +368,7 @@ def add(p, mode, kind, filename, content, progress=None):
     return p
 
 
-def biological_samples(samples, qc_label="QC"):
+def biological_samples(samples, qc_label="QC", *, paired=False):
     """Apply identical eligibility rules to design previews and matrix fits."""
     excluded = {"exclude", "blank", "qc", str(qc_label or "QC").strip().casefold()}
     included = {
@@ -345,7 +377,7 @@ def biological_samples(samples, qc_label="QC"):
         if str(row.get("sample_type", "")).strip().casefold() not in excluded
     }
     subjects = [str(s["rat_id"]).strip() for s in included.values() if s.get("rat_id")]
-    if len(set(subjects)) != len(subjects):
+    if not paired and len(set(subjects)) != len(subjects):
         raise ValueError(
             "Repeated rat IDs require a repeated-measures model. Permutation "
             "blocks alone cannot make observations from one animal independent."
@@ -353,14 +385,16 @@ def biological_samples(samples, qc_label="QC"):
     return included
 
 
-def analysis_inputs(p, mode):
+def analysis_inputs(p, mode, *, paired=False):
     """Keep unknown area keys so the fit can reject mismatches instead of hiding them."""
     from .preprocess import processed_features
 
     feats = processed_features(p, mode)
     original = p["samples"][mode]
     processed = p.get("processing", {}).get(mode) or {}
-    samples = biological_samples(original, processed.get("settings", {}).get("qcLabel"))
+    samples = biological_samples(
+        original, processed.get("settings", {}).get("qcLabel"), paired=paired
+    )
     removed = original.keys() - samples.keys()
     if removed:
         feats = [
@@ -371,24 +405,52 @@ def analysis_inputs(p, mode):
 
 
 def analyse(
-    p, mode, factors, permutations, scaling, progress=None, *,
-    covariates=None, blocks=None, depth=None, seed=82
+    p,
+    mode,
+    factors,
+    permutations,
+    scaling,
+    progress=None,
+    *,
+    covariates=None,
+    blocks=None,
+    depth=None,
+    seed=82,
 ):
     """Publish a complete ASCA+ fit without replacing imported evidence."""
     feats, samples = analysis_inputs(p, mode)
     fits = fit(
-        feats, samples, factors, permutations, seed=seed, scaling=scaling,
-        progress=progress, covariates=covariates, blocks=blocks, depth=depth,
+        feats,
+        samples,
+        factors,
+        permutations,
+        seed=seed,
+        scaling=scaling,
+        progress=progress,
+        covariates=covariates,
+        blocks=blocks,
+        depth=depth,
     )
     for f in p["features"].values():
         if f["mode"] != mode:
             continue
         f["effects"] = {k: v for k, v in f["effects"].items() if v["source"] != "fit"}
+    names = {
+        term
+        for feature in p["features"].values()
+        if feature["mode"] == mode
+        for term in feature["effects"]
+    }
     for result in fits:
-        name = result["term"]
-        if any(name in p["features"][f["key"]]["effects"] for f in feats):
-            name += " (fit)"
-            result["term"] = name
+        # A previous import can itself have a " (fit)" suffix. Never replace
+        # its annotations with a new local loading of the same name.
+        original = name = result["term"]
+        number = 1
+        while name in names:
+            name = original + (" (fit)" if number == 1 else f" (fit {number})")
+            number += 1
+        names.add(name)
+        result["term"] = name
         for f, loading, share in zip(
             feats, result.pop("loadings"), result.pop("contributions")
         ):
