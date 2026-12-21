@@ -77,6 +77,8 @@ def _preferred_name(rows):
 
 
 def _identity(f, allow_pins):
+    if (f.get("reference") or {}).get("kind") == "shared":
+        return None, "MS² shared name has no exact structure assignment"
     c = _candidate(f)
     if c.get("warning") or (
         f.get("ranking") in ("Tied leaders", "Unresolved order")

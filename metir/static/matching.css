@@ -304,6 +304,51 @@
   margin: 12px 0;
   gap: 10px 20px;
 }
+#am-opt-pinPolicy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 8px;
+}
+#am-config .am-pin-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  padding: 12px;
+  background: #101927;
+  border: 1px solid var(--hi);
+  border-radius: 9px;
+  cursor: pointer;
+}
+#am-config .am-pin-choice:has(:checked) {
+  background: #112f35;
+  border-color: var(--mint);
+}
+.am-pin-choice b {
+  color: var(--txt);
+}
+.am-pin-choice:has(:checked) b {
+  color: var(--mint);
+}
+.am-pin-choice small {
+  display: block;
+  margin-top: 5px;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#am-config .am-pin-choice input {
+  margin: 2px 0;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  accent-color: var(--mint);
+}
+#am-config .am-pin-choice:has(:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
 .am-fields [type="range"] {
   display: block;
   accent-color: var(--mint);

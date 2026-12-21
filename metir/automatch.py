@@ -19,12 +19,12 @@ from rdkit import Chem
 
 from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
-from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial
+from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial, pin_policy
 from .match_library import MatchLibrary, _identity
 from .model_evidence import Models
 from .match_policy import decision_path, methods, share_spectrum
 
-VERSION = "2.2"
+VERSION = "2.3"
 WEIGHTS = dict(
     mass=22,
     formula=6,
@@ -75,6 +75,8 @@ ELEMENTS = ("C", "H", "N", "O", "P", "S")
 def _options(settings):
     """Validate decision thresholds and keep only reproducible settings."""
     opts = dict(settings)
+    if opts.setdefault("pinPolicy", "strong") not in pin_policy.MODES:
+        raise ValueError("Choose Strong only, MS² supported or Ambiguous review.")
     if opts.setdefault("workflow", "combined") not in ("combined", "classic", "tiers"):
         raise ValueError(
             "Choose Combined evidence, Classic database workflow or Evidence tiers."
@@ -476,9 +478,11 @@ def _decide(feature, ranked, opts):
     ev = lead["evidence"]
     same_tier = len(ranked) > 1 and lead.get("priority") == ranked[1].get("priority")
     gap = round(lead["score"] - ranked[1]["score"], 1) if same_tier else None
-    blocked = []
+    ambiguity = []
     if opts["workflow"] == "tiers":
-        evidence_tiers.check_rivals(ranked, opts, blocked)
+        evidence_tiers.check_rivals(ranked, opts, ambiguity)
+    close_spectra = bool(ambiguity)
+    blocked = []
     if feature.get("status") in {"Exclude", "Hold"}:
         blocked.append("Feature held or excluded")
     if lead["isotopeChild"]:
@@ -486,14 +490,16 @@ def _decide(feature, ranked, opts):
     failed = [k for k, v in ev.items() if v["status"] == "conflict"]
     if failed:
         blocked.append("Conflict in " + ", ".join(failed))
-    if gap is not None and gap < opts["margin"]:
-        blocked.append(f"Lead {gap:g} below margin {opts['margin']:g}")
-    if any(
+    close_points = gap is not None and gap < opts["margin"]
+    if close_points:
+        ambiguity.append(f"Lead {gap:g} below margin {opts['margin']:g}")
+    stereo = any(
         other["ref"] != lead["ref"] and other["ref"][:14] == lead["ref"][:14]
         for other in ranked[1:]
-    ):
-        blocked.append("Unresolved structures share connectivity")
-    preview = not blocked and ev["formula"]["status"] == "support"
+    )
+    if stereo:
+        ambiguity.append("Unresolved structures share connectivity")
+    preview = not blocked and not ambiguity and ev["formula"]["status"] == "support"
     if opts["workflow"] == "tiers":
         preview = False
     if opts["workflow"] == "classic":
@@ -510,6 +516,17 @@ def _decide(feature, ranked, opts):
     lead["evidencePath"] = path
     if lead["score"] < opts["minScore"]:
         blocked.append(f"Score below {opts['minScore']:g}")
+    # Additional names are allowed only if ambiguity alone prevented a pin.
+    # The leader's eligibility, score, validation and evidence level stay frozen.
+    if opts.get("pinPolicy", "strong") != "strong" and ambiguity and not blocked:
+        pin_policy.label(
+            ranked,
+            opts,
+            stereo=stereo,
+            close_points=close_points,
+            close_spectra=close_spectra,
+        )
+    blocked = ambiguity + blocked
     for i, row in enumerate(ranked):
         row.update(
             rank=i + 1,
@@ -864,6 +881,7 @@ def match(project, mode, settings, progress=None, catalog=None):
     report["methods"] = methods(report, library, ions)
     if tiered:
         evidence_tiers.summarize(report, claims, ions)
+    pin_policy.describe(report)
     return report
 
 

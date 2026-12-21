@@ -30,6 +30,9 @@ def _ion(f):
     note = ""
     if f.get("status") == "Exclude":
         note = "Excluded in review"
+    elif (f.get("reference") or {}).get("kind") == "shared":
+        key = ""
+        note = "MS² shared name has no exact structure assignment"
     elif hit.get("warning") or (
         f.get("choice") is None
         and f.get("ranking") in ("Tied leaders", "Unresolved order")

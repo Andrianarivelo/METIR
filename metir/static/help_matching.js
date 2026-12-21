@@ -100,7 +100,7 @@ function matchGuide() {
             ? `Automatic pins need ${o.minScore}/100, a lead of at least ${o.margin} points when there is a runner-up, and supporting structure evidence. A ? marks a tentative name.`
             : "Review only keeps existing pins. Inspect the leading names and choose Pin manually to use a hypothesis in the live plots.",
           ".am-start",
-          "Good needs a verified library hit with supporting evidence or a corroborated authentic retention time. The library route requires MIST for measured positive spectra. Conflicts and unresolved stereoisomers block automatic pinning.",
+          "Good needs a verified library hit with supporting evidence or a corroborated authentic retention time. Conflicts block auto-pinning. Unresolved stereoisomers block an exact pin. MS² supported can assign a shared name, and Ambiguous review can display alternatives with a question mark.",
         ],
         ...lookups,
       ],
@@ -196,21 +196,25 @@ function matchGuide() {
   const cfg = r.settings;
   const pinned =
     f.reference?.inchikey === row.ref && f.reference?.adduct === row.adduct;
-  const state = f.reference
-    ? pinned
-      ? f.reference.method === "auto"
+  // Explain the current assignment independently of the rank being viewed.
+  function assignmentState() {
+    if (f.reference?.kind === "shared")
+      return "The shared name is pinned. Stereochemistry remains unresolved and the displayed candidate is only one possible structure.";
+    if (pinned)
+      return f.reference.method === "auto"
         ? "This candidate is auto-pinned."
-        : "You pinned this candidate manually."
-      : "Another candidate is pinned. Selecting a rank only changes the preview."
-    : f.matchLocked
-      ? "You removed the pin. Automatic assignment is locked."
-      : f.choice != null
-        ? "An imported choice is protected."
-        : f.matchPreview && row.rank === 1
-          ? "The ? label marks a provisional lead."
-          : !cfg.autoPin
-            ? "Review only was enabled."
-            : "This candidate is unpinned.";
+        : "You pinned this candidate manually.";
+    if (f.reference)
+      return "Another candidate is pinned. Selecting a rank only changes the preview.";
+    if (f.matchLocked) return "You removed the pin. Automatic assignment is locked.";
+    if (f.choice != null) return "An imported choice is protected.";
+    if (f.matchPreview?.kind === "review")
+      return "The question mark labels competing structures. No exact structure is pinned.";
+    if (f.matchPreview && row.rank === 1)
+      return "The ? label marks a provisional lead.";
+    return cfg.autoPin ? "This candidate is unpinned." : "Review only was enabled.";
+  }
+  const state = assignmentState();
   const gap =
     row.gap == null
       ? cfg.workflow==="tiers" ? "No runner-up in the same tier. Check other tiers for alternatives." : "There was no runner-up to compare."
@@ -394,9 +398,9 @@ function matchingDialog(root) {
         ],
         [
           "Choose how names appear",
-          "Auto-pin applies only to strong, distinct candidates. Turn it off for manual review. Provisional names carry a ?. Existing manual choices and explicit unpins stay protected.",
-          "#am-opt-autoPin",
-          tiered ? "Provisional names stay off. Experimental MS² needs corroboration from same-method RT, ion evidence, separated MIST or compatible MS2Query. A manual pin preserves the original evidence level." : "A strong candidate also needs corroborated library or authentic retention-time evidence. The library route requires MIST on measured positive spectra. Lowering the score alone cannot bypass these checks.",
+          "Strong only pins Good leaders. MS² supported adds shared names such as phenylalanine when stereochemistry alone is unclear. Ambiguous review adds ? A / B labels without selecting either structure.",
+          "#am-opt-pinPolicy",
+          "Only verified local spectra can support extra labels. Scores and evidence levels stay unchanged. Turn off automatic pins for manual review. Save settings and run Auto-match or Match significant to apply your choice.",
         ],
         [
           "Match your instrument",

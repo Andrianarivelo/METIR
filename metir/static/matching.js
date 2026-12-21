@@ -66,6 +66,7 @@ const matching = (() => {
     matrix: "",
     requireQC: false,
     autoPin: true,
+    pinPolicy: "strong",
     preview: true,
     chebi: true,
     gnps: true,
@@ -84,6 +85,19 @@ const matching = (() => {
     msp: "Reference library · MSP",
   };
   const humanFilter = "HMDB candidates";
+  const pinPolicies = {
+    strong: ["Strong only", "Pin only Good leaders that pass every check."],
+    shared: [
+      "MS² supported",
+      "Also pin a shared name, such as phenylalanine, when only stereochemistry is unresolved.",
+    ],
+    review: [
+      "Ambiguous review",
+      "Include shared names and show competing leads as ? A / B for review. No exact pin for a tie.",
+    ],
+  };
+  const policyName = (o) =>
+    (pinPolicies[o?.pinPolicy] || pinPolicies.strong)[0];
   const modelFilters = {
     "MS2Query support": "ms2query",
     "MIST support": "mist",
@@ -216,6 +230,25 @@ const matching = (() => {
     };
   }
 
+  // Never copy the top candidate's full key, accession or stereospecific
+  // structure into a less specific label. Manual pins still use assignment().
+  function groupLabel(r, row) {
+    const text = row.pinLabel;
+    return {
+      ...text,
+      method: text.kind === "shared" ? "auto" : "preview",
+      source: text.kind === "shared" ? "MS² shared name" : "MS² alternatives",
+      adduct: row.adduct,
+      ppm: row.ppm,
+      score: row.score,
+      confidence: row.confidence,
+      workflow: r.settings.workflow,
+      version: r.version,
+      effect: r.screen?.term,
+      at: r.at,
+    };
+  }
+
   // Send only the active study measurements and inputs, avoiding serialized
   // notebook images, graphics, older reports, saved matches and other modes.
   function payload(effect, scope) {
@@ -343,6 +376,8 @@ const matching = (() => {
       Object.entries(files).map(([k, v]) => [k, v.name]),
     );
     let count = 0,
+      shared = 0,
+      ambiguous = 0,
       shown = 0,
       protectedCount = 0;
     const hits = r.rows.filter((x) => x.rank === 1);
@@ -364,6 +399,16 @@ const matching = (() => {
         if (o.autoPin && row.eligible) {
           f.reference = assignment(r, row, "auto");
           count++;
+        } else if (o.autoPin && row.pinLabel?.kind === "shared") {
+          f.reference = groupLabel(r, row);
+          shared++;
+        } else if (
+          o.autoPin &&
+          row.pinLabel?.kind === "review" &&
+          !compound(f)
+        ) {
+          f.matchPreview = groupLabel(r, row);
+          ambiguous++;
         } else if (o.preview && row.preview && !f.reference && !compound(f)) {
           f.matchPreview = assignment(r, row, "preview");
           shown++;
@@ -372,12 +417,13 @@ const matching = (() => {
     }
     (p.matching ??= {})[mode] = r;
     focus();
-    const message = `${number(r.matched)} of ${number(r.scanned)} ions matched · ${count} auto-pinned · ${shown} provisional${protectedCount ? " · " + protectedCount + " protected" : ""}${r.warnings?.length ? " · Review search notes" : ""}`;
+    const message = `${number(r.matched)} of ${number(r.scanned)} ions matched · ${count} strong pins${shared ? " · " + shared + " shared pins" : ""}${ambiguous ? " · " + ambiguous + " ambiguous" : ""} · ${shown} provisional${protectedCount ? " · " + protectedCount + " protected" : ""}${r.warnings?.length ? " · Review search notes" : ""}`;
     journal(
       "Auto-match " +
         mode +
         " · " +
         workflowName(r.settings) +
+        (r.settings.autoPin ? " · " + policyName(r.settings) : "") +
         " · " +
         (reviewAll
           ? "Review all " + effect
@@ -478,7 +524,7 @@ const matching = (() => {
       o.scope === "Current ion"
         ? "Current ion · #" + (p.features[selected]?.id || "none")
         : o.scope;
-    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${workflowName(o)}</strong><span>${esc(where)}</span><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? "Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
+    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${workflowName(o)}</strong><span>${esc(where)}</span><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? policyName(o) + " · Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
     const attached =
       (fileNames.length
         ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
@@ -569,6 +615,7 @@ const matching = (() => {
       const text = [
         f.id,
         key,
+        rows[0]?.pinLabel?.name,
         r.claims?.[key]?.predictedClass,
         r.claims?.[key]?.supportedFormula,
         ...(r.lipids?.[key]?.hits || []).map((h) =>
@@ -627,7 +674,12 @@ const matching = (() => {
     }
     query = "";
     filter =
-      !current && !r.claims && !r.settings.reviewAll && r.ranking?.strong
+      !current &&
+      !r.claims &&
+      !r.settings.reviewAll &&
+      r.ranking?.strong &&
+      !r.ranking.shared &&
+      !r.ranking.ambiguous
         ? "Strong leaders"
         : filters[0];
     offset =
@@ -783,7 +835,12 @@ const matching = (() => {
       for (const g of groups) {
         g.row = g.rows[0];
         g.grade = g.leaderGrade;
-        if (g.f.reference && g.row && !matchReview.isPin(g.f, g.row))
+        if (
+          g.f.reference &&
+          !g.f.reference.kind &&
+          g.row &&
+          !matchReview.isPin(g.f, g.row)
+        )
           g.state = "Another candidate pinned";
       }
     }
@@ -817,11 +874,23 @@ const matching = (() => {
           const blocked = unavailable(g);
           const lead = rows[0] && r.refs[rows[0].ref].name;
           const selectLabel = blocked || `Select rank 1 · ${lead}`;
-          const name = row
-            ? r.refs[row.ref].name
-            : f.mz > 0
-              ? "No mass match"
-              : "Missing m/z";
+          const label =
+            f.reference?.kind === "shared"
+              ? f.reference.name
+              : f.matchPreview?.kind === "review"
+                ? "? " + f.matchPreview.name
+                : "";
+          const name =
+            label &&
+            row === rows[0] &&
+            !(filter in modelFilters) &&
+            ![humanFilter, "LIPID MAPS", "METLIN"].includes(filter)
+              ? label
+              : row
+                ? r.refs[row.ref].name
+                : f.mz > 0
+                  ? "No mass match"
+                  : "Missing m/z";
           const near = significanceFlag === "Near significance",
             q = activeTest?.tests[key]?.q;
           const qLabel = near
@@ -832,7 +901,7 @@ const matching = (() => {
           return `<div class="am-item"><label title="${esc(selectLabel)}"><input type="checkbox" data-am-select="${esc(key)}" aria-label="#${esc(f.id)} · ${esc(selectLabel)}" ${blocked ? "disabled" : ""}></label>
           <button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
           <span><strong>${esc(name)}</strong>
-          ${!blocked && row !== rows[0] ? `<small>Pin target · ${esc(lead)} (${esc(g.leaderGrade)})</small>` : ""}
+          ${!blocked && (row !== rows[0] || f.matchPreview?.kind === "review") ? `<small>Pin target · ${esc(lead)} (${esc(g.leaderGrade)})</small>` : ""}
           <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(row.count ?? rows.length) + " candidates" : ""}</small>
           <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span>${g.level ? `<small>Run · ${esc(g.level)}</small>` : ""}</span></button>
           <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
@@ -1032,13 +1101,14 @@ const matching = (() => {
     const controls = `<div class="row wrap am-actions">
       ${row ? `<button class="soft" id="am-pin">${pinned ? "Remove pin" : f.reference ? "Replace pin" : "Pin manually"}</button>` : ""}
       ${pinned && f.reference.method === "auto" ? '<button id="am-keep">Keep manually</button>' : ""}
-      ${f.reference && !row ? '<button id="am-clear">Remove existing pin</button>' : ""}
+      ${f.reference && (!row || f.reference.kind === "shared") ? '<button id="am-clear">Remove existing pin</button>' : ""}
       ${f.matchLocked ? '<button id="am-release">Allow auto-pin</button>' : ""}
       <button data-key="${esc(f.key)}">Explore #${esc(f.id)}</button>
       ${f.mz > 0 ? '<button id="am-formula">Predict formula</button>' : ""}</div>`;
     panel.innerHTML =
       `<div class="over">#${esc(f.id)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt, 2)} min</div>
-      <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : ""}${f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
+      <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : f.matchPreview?.kind === "review" ? " · ? " + esc(f.matchPreview.name) : ""}${f.reference?.kind === "shared" ? " · Stereochemistry unresolved" : f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
+      ${f.reference?.kind === "shared" || f.matchPreview?.kind === "review" ? '<p class="small">The structure below is one candidate. Pin it manually only when the evidence distinguishes it from the alternatives.</p>' : ""}
       ${tierNote(r, f.key, rows[0])}${testNote(f.key)}` +
       (row
         ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${x.rank}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
@@ -1181,6 +1251,10 @@ const matching = (() => {
         "leader_reason",
         "pin_status",
         "pinned_name",
+        "pin_policy",
+        "label_type",
+        "shared_connectivity",
+        "review_alternatives",
       ],
     ];
     for (const { key, f, rows: candidates } of groups) {
@@ -1214,6 +1288,10 @@ const matching = (() => {
         lead?.reason || "No candidate",
         matchReview.decision(f),
         f.reference?.name,
+        policyName(r.settings),
+        f.reference?.kind || f.matchPreview?.kind,
+        f.reference?.connectivity,
+        f.matchPreview?.kind === "review" ? f.matchPreview.name : "",
       ]);
     }
     csv("matching-features-" + r.mode, rows);
@@ -1238,6 +1316,10 @@ const matching = (() => {
       "experimental_path",
       "review_status",
       "is_pinned_candidate",
+      "pin_policy",
+      "proposed_label_type",
+      "proposed_label",
+      "shared_connectivity",
       "families",
       "reference_roles",
       "panel_note",
@@ -1320,6 +1402,10 @@ const matching = (() => {
         row?.evidencePath,
         f && matchReview.decision(f),
         row && matchReview.isPin(f, row),
+        policyName(r.settings),
+        row?.pinLabel?.kind,
+        row?.pinLabel?.name,
+        row?.pinLabel?.connectivity,
         ref?.families?.join("|"),
         ref?.roles?.join("|"),
         ref?.context,
@@ -1849,8 +1935,16 @@ const matching = (() => {
       ${slider("hmdbWeight", "HMDB bonus (max)", 0, 10)}
       ${slider("rodentWeight", "Rodent bonus (max)", 0, 10)}</div>
       <div class="small" id="am-weight-summary" aria-live="polite"></div>
-      <div class="row wrap am-options">${check("autoPin", "Auto-pin strong matches")}${check("preview", "Show ? provisional names")}${check("requireQC", "Require both blank and QC data")}</div>
-      <p class="small">Near q flags non-significant features up to the selected percentage above the cutoff. Use 0 to disable. Match significant uses the selected ASCA+ effect. Automatic pins must meet all workflow criteria. Ties, conflicts and manual decisions are protected.</p>
+      <h3>Pinning options</h3>
+      <div class="row wrap am-options">${check("autoPin", "Enable automatic pins")}${check("preview", "Show ? provisional single leads")}${check("requireQC", "Require both blank and QC data")}</div>
+      <div id="am-opt-pinPolicy" role="radiogroup" aria-label="Automatic pinning policy">
+      ${Object.entries(pinPolicies)
+        .map(
+          ([key, [name, note]]) =>
+            `<label class="am-pin-choice"><input type="radio" name="pinPolicy" data-opt="pinPolicy" id="am-policy-${key}" aria-label="${name}" value="${key}" ${o.pinPolicy === key ? "checked" : ""}><span><b>${name}</b><small>${note}</small></span></label>`,
+        )
+        .join("")}</div>
+      <p class="small">Save and rerun matching to apply the policy. Local MS², the score threshold and quality checks are required for shared names and ambiguous labels. Manual pins and locked features are protected. Review all leaves assignments unchanged.</p>
       <h3>Ion forms · ${mode}</h3>
       <div class="row wrap am-options">${forms[mode].map((form) => `<label class="am-tick"><input type="checkbox" name="am-form" value="${form}" ${o.adducts.includes(form) ? "checked" : ""}>${form}</label>`).join("")}</div>
       <h3>Reference libraries</h3>
@@ -1950,6 +2044,12 @@ const matching = (() => {
       syncSliders();
     }
     $("#am-opt-workflow").onchange = syncWorkflow;
+    function syncPinPolicy() {
+      const enabled = $("#am-opt-autoPin").checked;
+      for (const choice of $$('[name="pinPolicy"]')) choice.disabled = !enabled;
+    }
+    $("#am-opt-autoPin").onchange = syncPinPolicy;
+    syncPinPolicy();
     syncWorkflow();
     function syncSliders() {
       for (const field of $$("[data-slider]"))
@@ -2011,9 +2111,11 @@ const matching = (() => {
       syncWorkflow();
       for (const field of $$("[data-opt]")) {
         const value = defaults[field.dataset.opt];
-        if (field.type === "checkbox") field.checked = value;
+        if (field.type === "radio") field.checked = field.value === value;
+        else if (field.type === "checkbox") field.checked = value;
         else field.value = value;
       }
+      syncPinPolicy();
       for (const f of $$('[name="am-form"]')) f.checked = true;
       $("#am-scope").value = defaults.scope;
       $("#am-species").value = defaults.species;
@@ -2048,6 +2150,7 @@ const matching = (() => {
     };
     if (!o.adducts.length) throw Error("Select at least one ion form.");
     for (const el of $$("[data-opt]")) {
+      if (el.type === "radio" && !el.checked) continue;
       o[el.dataset.opt] =
         el.type === "checkbox"
           ? el.checked

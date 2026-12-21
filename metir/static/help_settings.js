@@ -42,9 +42,11 @@ const settingHelp = (() => {
     mistInstrument: "Choose the instrument that recorded the fragments. Leave Unknown when the acquisition type is uncertain.",
     minMistScore: "MIST compares predicted structural features with each candidate. The default cosine of 0.80 is an adjustable review rule. It has no probability interpretation.",
     autoPin:
-      "When enabled, a strong eligible winner can replace an earlier automatic pin in this scope. Review only preserves existing pins. Manual choices and locked unpins are protected.",
+      "Enable the selected policy on the next search. Rerunning replaces previous automatic assignments in scope. Review all preserves existing pins. Manual choices and locked unpins are protected.",
+    pinPolicy:
+      "Strong only accepts Good leaders. MS² supported adds a name shared by stereoisomers when a verified local match passes the other checks. Ambiguous review also displays competing candidates with a question mark. It never pins an exact structure for a tie.",
     preview:
-      "A ? on a plot shows a distinct but provisional lead. Turn this off to keep uncertain names out of newly computed labels. Original feature IDs always remain available.",
+      "Show a distinct provisional lead with a question mark. This checkbox controls single names. Choose Strong only or MS² supported to hide joint review labels on the next run. Original feature IDs remain available.",
     requireQC:
       "Enable only if both blanks and pooled controls were measured and labeled. Missing either will block automatic pinning. An observed quality failure blocks it even with this option off.",
     "am-form":

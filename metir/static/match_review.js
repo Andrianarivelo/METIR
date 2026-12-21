@@ -48,11 +48,13 @@ const matchReview = (() => {
   const badge = (value) =>
     `<span class="am-badge" data-grade="${value}">${value}</span>`;
   function decision(f) {
+    if (f.reference?.kind === "shared") return "Shared MS² pin";
     if (f.reference)
       return f.reference.method === "auto" ? "Auto-pinned" : "Manually pinned";
     if (f.matchLocked) return "Unpinned · locked";
     if (f.choice != null) return "Imported choice";
     if (["Hold", "Exclude"].includes(f.status)) return f.status;
+    if (f.matchPreview?.kind === "review") return "Ambiguous review";
     return f.matchPreview ? "Provisional" : "Unassigned";
   }
   // Imported q values belong to their own effect. Never use an ASCA+ profile
@@ -127,6 +129,9 @@ const matchReview = (() => {
     const grade = confidence(r, row);
     const state = decision(f),
       significanceFlag = significance(test, key);
+    const sharedInRun =
+      f.reference?.kind === "shared" &&
+      rows.some((x) => x.ref.slice(0, 14) === f.reference.connectivity);
     return {
       row,
       grade,
@@ -137,7 +142,7 @@ const matchReview = (() => {
         (grade !== "Good" ||
           significanceFlag === "Near significance" ||
           !r.settings.autoPin),
-      outside: Boolean(f.reference && !pin),
+      outside: Boolean(f.reference && !pin && !sharedInRun),
     };
   }
   const filters = [
@@ -154,6 +159,8 @@ const matchReview = (() => {
     "Above window",
     "Pinned",
     "Auto-pinned",
+    "Shared MS² pin",
+    "Ambiguous review",
     "Manually pinned",
     "Unpinned · locked",
     "Provisional",
@@ -383,7 +390,7 @@ const matchReview = (() => {
       <p class="small">${count(r.ranking?.evaluated ?? r.rows.length)} candidate ion forms · ${count(r.ranking?.distinct ?? distinct.size)} distinct full keys · Percentages use all ${count(n)} scanned features. Select a count to review those ions.</p>
       <div class="am-breakdown">
       ${card("Identity confidence", stats(["Good", "Average", "Poor"]), "Pinned candidate when present in the run, otherwise the leader. Poor includes unmatched ions.")}
-      ${card("Current decisions", stats(["Auto-pinned", "Manually pinned", "Unpinned · locked", "Provisional"]), "A manual pin changes the assignment and keeps its measured confidence.")}
+      ${card("Current decisions", stats(["Auto-pinned", "Shared MS² pin", "Ambiguous review", "Manually pinned", "Unpinned · locked", "Provisional"]), "Shared names leave the stereochemistry unresolved. Ambiguous review labels are unpinned. Grades stay unchanged.")}
       ${card("Feature tests", test ? stats(["Significant", "Near significance", "Above window", "No feature q"]) : "", test ? [test.label, test.method, threshold(test)].join(" · ") : threshold(null))}
       ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(r.ranking?.sourceCounts ? new Map(Object.entries(r.ranking.sourceCounts)) : sources), "An ion can match more than one database. Coverage includes alternatives.")}
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
