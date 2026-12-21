@@ -43,7 +43,7 @@ def walk(page, label, shots, width):
     page.locator('#head [data-act="tour"]').click()
     page.wait_for_selector(".tour-card h2")
     for i in range(count):
-        page.wait_for_function(f"tour.index === {i}")
+        page.wait_for_function(f"() => tour.index === {i}")
         page.wait_for_timeout(260)  # let the spotlight transition settle
         box = page.locator(".tour-card").bounding_box()
         vw, vh = page.viewport_size["width"], page.viewport_size["height"]

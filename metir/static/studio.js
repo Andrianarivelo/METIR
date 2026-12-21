@@ -1045,6 +1045,8 @@ async function act(a) {
       return tryRaw();
     case "raw-open":
       return rawDialog();
+    case "raw-defaults":
+      return rawDefaults();
     case "raw-run":
       return runRaw(false);
     case "raw-clean": {

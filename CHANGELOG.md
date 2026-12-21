@@ -4,6 +4,8 @@ The new study pipeline starts from Thermo RAW, mzML or an aligned table. It incl
 
 A guided tour explains each analysis step on its own page: area table, metadata, the three parts of preprocessing (standard and detection, drift correction, quality filters), Study PCA, statistics, review and saving. Each card says what happens, why it matters and what to check, and shows the counts of the open study. Start it from **Tour** in the header, **Explain the steps** in Pipeline or a chapter in **Guide**. The tour only changes the visible page and returns to it on Esc. `tools/check_tour.py` walks every card in a browser and verifies that the project is unchanged.
 
+The LC-MS processing dialog explains itself. Each setting has a **?** button that says in plain words what it does, what raising or lowering it changes in the result and how to choose a starting value. A side panel describes the processing in seven steps and lights up the steps a setting affects. **Reset to defaults** restores every setting and keeps the chosen files. `tools/check_params.py` checks every explanation, the reset and a full simulated run in a browser.
+
 Embedded Java mass detection and local minimum resolution from mzmine 4.11.15, adapted ADAP building, multi-injection alignment, DDA spectra, exports and synthetic mzML walkthrough. Added saved ASCA+ evidence, workbook parsing, order sensitivity and ion links. Notebook import accepts percent-style headings and long dividers.
 
 # METIR 0.1.0

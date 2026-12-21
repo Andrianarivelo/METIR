@@ -1,0 +1,242 @@
+/* LC-MS processing dialog: settings on the left, plain-language guide on the
+   right, and "?" bubbles that explain each setting. */
+dialog:has(#injections) {
+  width: min(1240px, 96vw);
+}
+.raw-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 24px;
+  align-items: start;
+}
+.raw-main > p:first-child {
+  margin-top: 0;
+}
+.raw-params-head {
+  gap: 10px;
+  margin: 14px 0 2px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.raw-params-head .small {
+  color: var(--muted);
+}
+.raw-params-head button {
+  min-height: 28px;
+  padding: 3px 9px;
+  color: var(--sub);
+}
+.raw-field {
+  margin: 7px 0;
+  min-width: 0;
+}
+.raw-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+.raw-label label {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.raw-field input,
+.raw-field select {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin-top: 5px;
+}
+.raw-run-row {
+  margin-top: 14px;
+}
+/* The small round "?" button. */
+button.tip {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--sub);
+  background: var(--elev);
+  border: 1px solid var(--hi);
+}
+button.tip:hover,
+button.tip[aria-expanded="true"] {
+  color: #08241f;
+  background: var(--mint);
+  border-color: var(--mint);
+}
+/* Bubble. Fixed inside the dialog, positioned by paramhelp.js. */
+.tip-pop {
+  position: fixed;
+  z-index: 5;
+  width: 340px;
+  max-width: calc(100vw - 20px);
+  padding: 12px 14px;
+  background: #1a2638;
+  border: 1px solid #3d5876;
+  border-radius: 11px;
+  box-shadow: 0 14px 44px #000c;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sub);
+}
+.tip-pop .row {
+  margin: 0 0 4px !important;
+}
+.tip-pop strong {
+  color: var(--txt);
+  font-size: 13px;
+}
+.tip-pop p {
+  margin: 0 0 8px;
+}
+.tip-close {
+  min-height: 0;
+  padding: 2px;
+}
+.tip-effects {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.tip-effects div {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 8px;
+}
+.tip-effects b {
+  color: var(--txt);
+  font-weight: 600;
+}
+.tip-effects b.up {
+  color: var(--mint);
+}
+.tip-effects b.down {
+  color: var(--purple);
+}
+.tip-pop .tip-start {
+  margin: 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+/* Guide panel. Sticks to the top while the settings scroll. */
+.raw-guide {
+  position: sticky;
+  top: 0;
+  /* Scroll on its own when the steps are taller than the dialog. */
+  max-height: calc(92vh - 120px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hi) transparent;
+  padding: 14px 16px;
+  background: var(--panel-shade, #101925);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.raw-guide h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.raw-guide > .small {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guide-steps li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 9px;
+  padding: 7px 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.guide-steps li.on {
+  background: #133032;
+  border-color: #245052;
+}
+.guide-steps li > b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--elev);
+  color: var(--sub);
+  font-size: 11px;
+}
+.guide-steps li.on > b {
+  background: var(--mint);
+  color: #08241f;
+}
+.guide-steps strong {
+  color: var(--txt);
+  font-size: 12.5px;
+}
+.guide-steps p {
+  margin: 1px 0 4px;
+  color: var(--sub);
+}
+.guide-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.guide-params button {
+  min-height: 0;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 999px;
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.guide-params button:hover,
+.guide-params button[aria-expanded="true"] {
+  color: var(--mint);
+  border-color: #245052;
+}
+.guide-out,
+.guide-tune {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--elev);
+}
+.guide-out strong,
+.guide-tune strong {
+  color: var(--txt);
+}
+.guide-out p,
+.guide-tune p {
+  margin: 2px 0 0;
+  color: var(--sub);
+}
+.guide-out {
+  background: #102a2b;
+  border: 1px solid #1e4a49;
+}
+@media (max-width: 1050px) {
+  .raw-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .raw-guide {
+    position: static;
+  }
+}

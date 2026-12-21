@@ -108,28 +108,63 @@ function rawDialog() {
         btn("raw-clean", "plus", "Start a new study", "accent") +
         "</div>",
     );
+  // Each setting has a "?" bubble (paramhelp.js). The guide on the right
+  // explains the whole processing. Labels stay separate from the "?" buttons,
+  // because a button inside a <label> would capture the label's clicks.
+  const field = (key, label, control) =>
+    `<div class="raw-field" data-param="${key}"><div class="raw-label"><label for="${control.match(/id="([^"]+)"/)[1]}">${label}</label>${tipButton(key)}</div>${control}</div>`;
+  const choice = (id, options) =>
+    `<select id="${id}">${options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
   overlay(
     "LC-MS processing · " + mode,
-    '<p>Set thresholds from blanks and pooled QC. These starting values produce new IDs. To reproduce an existing analysis, import its original aligned area table.</p><label>Injections · Thermo RAW, mzML or mzML.gz<input id="injections" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz"></label>' +
-      '<div class="small" id="raw-parser"></div><div class="raw-form">' +
+    '<div class="raw-layout"><div class="raw-main"><p>Set thresholds from blanks and pooled QC. These starting values produce new IDs. To reproduce an existing analysis, import its original aligned area table.</p><label>Injections · Thermo RAW, mzML or mzML.gz<input id="injections" type="file" multiple accept=".raw,.RAW,.mzml,.mzML,.gz"></label>' +
+      '<div class="small" id="raw-parser"></div>' +
+      '<div class="row raw-params-head"><strong>Parameters</strong><span class="small">Select ? for a plain explanation</span><b class="space"></b>' +
+      action(
+        "raw-defaults",
+        icon("undo", 15) + "Reset to defaults",
+        "ghost",
+        "Restore every parameter to its starting value. The chosen files are kept.",
+      ) +
+      '</div><div class="raw-form">' +
       rawFields
-        .map(
-          ([name, t, v]) =>
-            "<label>" +
-            t +
-            '<input type="number" step="any" min="0" id="raw-' +
-            name +
-            '" value="' +
-            v +
-            '"></label>',
+        .map(([name, t, v]) =>
+          field(
+            name,
+            t,
+            `<input type="number" step="any" min="0" id="raw-${name}" value="${v}">`,
+          ),
         )
         .join("") +
-      '<label>Scans<select id="raw-scans-mode"><option value="all">MS¹ + DDA MS²</option><option value="ms1">MS¹ areas only</option></select></label>' +
-      '<label>Processing<select id="raw-workers"><option value="2">Two at a time</option><option value="1">One at a time</option></select></label>' +
-      '<label>Thermo peak picking<select id="raw-profile"><option value="native">Vendor centroids</option><option value="original">As recorded</option></select></label>' +
-      '</div><p class="small">Presence is the minimum percentage of injections with a peak. Set it to 0 to keep rare features. The larger of the Da and ppm limits applies. Use MS¹ only for faster area extraction or for data outside narrow-window DDA. Select one injection at a time for lower memory use.</p><div class="row wrap">' +
+      field(
+        "scansMode",
+        "Scans",
+        choice("raw-scans-mode", [
+          ["all", "MS¹ + DDA MS²"],
+          ["ms1", "MS¹ areas only"],
+        ]),
+      ) +
+      field(
+        "workers",
+        "Processing",
+        choice("raw-workers", [
+          ["2", "Two at a time"],
+          ["1", "One at a time"],
+        ]),
+      ) +
+      field(
+        "profile",
+        "Thermo peak picking",
+        choice("raw-profile", [
+          ["native", "Vendor centroids"],
+          ["original", "As recorded"],
+        ]),
+      ) +
+      '</div><div class="row wrap raw-run-row">' +
       btn("raw-run", "fit", "Process " + mode, "accent") +
-      '<span id="raw-status" role="status"></span></div><progress id="raw-progress" aria-label="LC-MS progress" hidden></progress><div id="raw-detail" class="small" style="overflow-wrap:anywhere"></div>',
+      '<span id="raw-status" role="status"></span></div><progress id="raw-progress" aria-label="LC-MS progress" hidden></progress><div id="raw-detail" class="small" style="overflow-wrap:anywhere"></div></div>' +
+      lcmsGuide() +
+      "</div>",
     true,
   );
   const chooser = $("#injections");
@@ -137,6 +172,17 @@ function rawDialog() {
   $("#raw-scans-mode").onchange = () => {
     $("#raw-ms2ppm").disabled = $("#raw-scans-mode").value === "ms1";
   };
+}
+
+// Restore every LC-MS parameter to its starting value. Files stay selected.
+function rawDefaults() {
+  for (const [name, , initial] of rawFields) $("#raw-" + name).value = initial;
+  $("#raw-scans-mode").value = "all";
+  $("#raw-workers").value = "2";
+  $("#raw-profile").value = "native";
+  $("#raw-ms2ppm").disabled = false;
+  $("#err").textContent = "";
+  $("#raw-status").textContent = "Parameters reset to their defaults.";
 }
 
 // Show the optional converter only for actual vendor inputs. Downloading it
@@ -192,7 +238,7 @@ async function showRawParser(chooser) {
     )
       return;
     const controls = $$(
-      "#modal button:enabled,#modal input:enabled,#modal select:enabled",
+      "#modal button:enabled:not([data-tip]),#modal input:enabled,#modal select:enabled",
     );
     const bar = $("#raw-progress");
     const status = $("#raw-status");
@@ -340,7 +386,7 @@ async function runRaw(simulated = false) {
   cancelBatch = false;
   let timer;
   const controls = $$(
-    "#modal button:enabled,#modal input:enabled,#modal select:enabled",
+    "#modal button:enabled:not([data-tip]),#modal input:enabled,#modal select:enabled",
   );
   try {
     $("#err").textContent = "";
