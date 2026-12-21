@@ -258,8 +258,35 @@ def suggest(samples, table):
     )
 
 
-def merge(samples, sheet, table, name, key, order_field="", mapping=None):
-    """Join by explicit sample ID or original filename, without positional matches."""
+def linked(samples, sheet):
+    """Project sample keys already described by an earlier metadata file.
+
+    Imports record the keys they matched. Older imports only stored counts,
+    so for those a sample counts as linked when it holds a value in one of
+    the columns that import mapped (sample ID and type always have one).
+    """
+    keys = set()
+    for item in sheet.get("imports") or []:
+        if "linked" in item:
+            keys.update(k for k in item["linked"] if k in samples)
+            continue
+        fields = [
+            f
+            for f in (item.get("fields") or {}).values()
+            if f not in ("sample_id", "sample_type")
+        ]
+        keys.update(k for k, s in samples.items() if any(s.get(f) for f in fields))
+    return keys
+
+
+def merge(samples, sheet, table, name, key, order_field="", mapping=None, keep=False):
+    """Join by explicit sample ID or original filename, without positional matches.
+
+    With keep=True, injections linked by an earlier file are left exactly as
+    they are: their rows in this file are counted as kept, never applied, so
+    a second file can complete the remaining injections only.
+    """
+    protected = linked(samples, sheet) if keep else set()
     if key not in table["columns"] or (
         order_field and order_field not in table["columns"]
     ):
@@ -287,6 +314,7 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
     if not fields:
         raise ValueError("Include at least one metadata column in the mapping.")
     seen, matched, extra, conflicts, orders = set(), set(), [], [], []
+    kept = []
     for row in table["rows"]:
         sid = row[key]
         if not sid or sid in seen:
@@ -301,6 +329,9 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
             extra.append(row)
             continue
         raw = next(iter(hits))
+        if len(hits) == 1 and raw in protected:
+            kept.append(sid)
+            continue
         if len(hits) > 1 or raw in matched:
             raise ValueError(f"Ambiguous match for {sid}. Check filenames and IDs.")
         matched.add(raw)
@@ -316,6 +347,11 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
         (s["injection_order"] for s in samples.values() if s.get("injection_order")),
         "injection order in project",
     )
+    if not matched and kept:
+        raise ValueError(
+            f"Every matching row of {name} describes an injection already linked "
+            "by an earlier file. Untick Keep linked injections to replace them."
+        )
     if not matched:
         given = ", ".join(row[key] for row in table["rows"][:3])
         names = ", ".join(list(ids)[:3])
@@ -328,6 +364,7 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
         s["sample_id"]
         for k, s in samples.items()
         if k not in matched
+        and k not in protected
         and (orders or s["sample_type"].casefold() not in ("qc", "blank", "exclude"))
     ]
     info = dict(
@@ -339,6 +376,8 @@ def merge(samples, sheet, table, name, key, order_field="", mapping=None):
         total=len(seen),
         extra=extra,
         missing=missing,
+        kept=kept,
+        linked=sorted(matched),
     )
     sheet["imports"].append(info)
     sheet["columns"].extend(fields.values())
@@ -376,4 +415,5 @@ def prepare(data):
         data["key"],
         data.get("order"),
         data.get("mapping"),
+        bool(data.get("keep")),
     )

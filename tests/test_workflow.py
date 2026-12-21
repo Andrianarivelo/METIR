@@ -46,6 +46,57 @@ def test_keyed_merge_preserves_order_gaps_and_unmatched_injections():
     assert preview["samples"]["f02.raw"]["Treatment"] == "B"
 
 
+def test_second_metadata_file_completes_only_unlinked_injections():
+    """A later file fills the remaining injections and keeps earlier links."""
+    names = [f"S{i}.raw" for i in range(1, 6)]
+    state = metadata.initialize(names)
+    first = metadata.read_table(
+        "first.csv", b"sample,group,position\nS1,A,1\nS2,B,2\nS3,A,3"
+    )
+    one = metadata.merge(
+        state["samples"], state["sheet"], first, "first.csv", "sample", "position"
+    )
+    assert one["info"]["linked"] == ["S1.raw", "S2.raw", "S3.raw"]
+    before = deepcopy(one["samples"])
+    # The second file also repeats S1 with different values: with keep, that
+    # row is ignored and only S4 is filled. S1-S3 stay byte-identical.
+    second = metadata.read_table(
+        "second.csv", b"sample,group,position,diet\nS4,B,4,fat\nS1,C,9,lean"
+    )
+    two = metadata.merge(
+        deepcopy(one["samples"]), deepcopy(one["sheet"]), second, "second.csv",
+        "sample", "position", keep=True,
+    )
+    for k in ("S1.raw", "S2.raw", "S3.raw"):
+        assert {c: v for c, v in two["samples"][k].items() if c != "diet"} == {
+            c: v for c, v in before[k].items()
+        }
+        assert two["samples"][k]["diet"] == ""
+    assert two["samples"]["S4.raw"]["group"] == "B"
+    assert two["samples"]["S4.raw"]["injection_order"] == "4"
+    assert two["samples"]["S4.raw"]["diet"] == "fat"
+    assert two["conflicts"] == []
+    assert two["info"]["kept"] == ["S1"]
+    assert two["info"]["missing"] == ["S5"]
+    # A third file only for injections already linked does nothing.
+    again = metadata.read_table("third.csv", b"sample,group\nS2,Z")
+    with pytest.raises(ValueError, match="already linked"):
+        metadata.merge(
+            deepcopy(two["samples"]), deepcopy(two["sheet"]), again, "third.csv",
+            "sample", keep=True,
+        )
+    # Without keep, the earlier behaviour (conflicts to confirm) is unchanged.
+    plain = metadata.merge(
+        deepcopy(one["samples"]), deepcopy(one["sheet"]), second, "second.csv",
+        "sample", "position",
+    )
+    assert ["S1", "group", "A", "C"] in plain["conflicts"]
+    # Imports saved before links were recorded fall back to filled values.
+    legacy = deepcopy(one["sheet"])
+    del legacy["imports"][0]["linked"]
+    assert metadata.linked(one["samples"], legacy) == {"S1.raw", "S2.raw", "S3.raw"}
+
+
 @pytest.mark.parametrize(
     "data",
     [

@@ -738,6 +738,10 @@ async function importMetadata(file, kind, quick = false, tab = "") {
   // a more recent selection.
   if (!currentRead()) return;
   const injection = kind === "injection";
+  // After a first file, a later one completes the injections still without
+  // metadata. Injections linked earlier stay untouched unless unticked.
+  const earlier = (sheetData().imports || []).some((item) => item.matched);
+  let keepLinked = earlier;
   const submit = async (key, order, mapping = {}) => {
     if (injection && !order) throw Error("Select the injection order column.");
     return api("sheet", {
@@ -749,6 +753,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       key,
       order,
       mapping,
+      keep: keepLinked,
     });
   };
   const apply = async (data) => {
@@ -881,6 +886,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     <div class="scroll compact">${rtable(table.columns.map(esc), shortTable.map((r) => rrow(table.columns.map((k) => esc(r[k])))).join(""))}</div>
     <details class="mapping"><summary>Map technical fields or skip columns</summary><div class="field-checks">
     ${table.columns.map((k, i) => `<label>${esc(k)}${sel("map-" + i, ["Automatic", "Skip", "sample_type", "dilution", "dilution_factor", "replicate", "sex", "group", "phase", "rat_id"], "Automatic")}</label>`).join("")}</div></details>
+    ${earlier ? `<label class="inline keep-linked"><input id="keep-linked" type="checkbox" checked>Keep linked injections · only complete injections without metadata. Rows for injections linked by an earlier file are ignored.</label>` : ""}
     <div id="match-count"></div><button id="join-sheet" class="accent" disabled>Apply metadata</button>`,
     true,
   );
@@ -910,7 +916,7 @@ async function importMetadata(file, kind, quick = false, tab = "") {
       if (current !== revision || !button.isConnected || !modal.open) return;
       preview = result;
       const { info, conflicts } = result;
-      note.innerHTML = `<p><b class="mint">${info.matched} matched</b> · ${info.extra.length} source rows without areas · ${info.missing.length} expected rows absent</p>
+      note.innerHTML = `<p><b class="mint">${info.matched} matched</b>${info.kept?.length ? ` · ${info.kept.length} already linked, kept unchanged` : ""} · ${info.extra.length} source rows without areas · ${info.missing.length} expected rows absent</p>
         ${
           info.extra.length
             ? `<p>Kept separately · ${esc(
@@ -977,6 +983,11 @@ async function importMetadata(file, kind, quick = false, tab = "") {
     };
   for (const field of $$("#join-key,#join-order,.mapping select"))
     field.onchange = () => check();
+  if ($("#keep-linked"))
+    $("#keep-linked").onchange = (e) => {
+      keepLinked = e.target.checked;
+      check();
+    };
   $("#join-sheet").onclick = () => apply(preview).catch(fail);
   await check(first);
 }
