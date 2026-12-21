@@ -7,6 +7,7 @@ whether to apply eligible pins and always retains the original feature key.
 
 from bisect import bisect_left, bisect_right
 from contextlib import nullcontext
+from decimal import Decimal
 from functools import lru_cache
 from hashlib import sha256
 import math
@@ -14,11 +15,11 @@ import math
 import numpy as np
 from rdkit import Chem
 
-from . import bundled, gnps, hmdb, match_screen, reference, rodent
+from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
 from .match_library import MatchLibrary, _identity
 
-VERSION = "1.0"
+VERSION = "1.1"
 MAX_PAIRS = 120000
 WEIGHTS = dict(
     mass=22,
@@ -40,6 +41,7 @@ LIMITS = dict(
     minScore=(75, 50, 100),
     margin=(10, 1, 50),
     alpha=(0.05, 1e-10, 1),
+    nearPercent=(20, 0, 100),
     hmdbWeight=(4, 0, 10),
     rodentWeight=(6, 0, 10),
 )
@@ -69,6 +71,10 @@ def _options(settings):
         value = opts.setdefault(name, name != "requireQC")
         if type(value) is not bool:
             raise ValueError(f"Check the {name} switch.")
+    if type(opts.setdefault("reviewAll", False)) is not bool:
+        raise ValueError("Check the review scope.")
+    if opts["reviewAll"]:
+        opts.update(autoPin=False, preview=False)
     if not opts["ms2"]:
         opts.pop("mgf", None)
         opts.pop("msp", None)
@@ -180,6 +186,13 @@ def _records(feature, forms, ppm, library, index, dbs, opts):
             source = rec.get("source", "ChEBI")
             row = merged.setdefault(key, dict(rec, source=source, sources={}))
             row["sources"].setdefault(source, rec["id"])
+            # A direct HMDB hit can precede a GNPS record with the same full
+            # key. Keep its class too, without mutating cached library rows
+            # or counting the class as additional identification evidence.
+            if rec.get("parents") and row.get("parents") != rec["parents"]:
+                row["parents"] = list(
+                    dict.fromkeys([*row.get("parents", []), *rec["parents"]])
+                )
             if source == "ChEBI" and opts["hmdb"]:
                 # The same neutral full key can have multiple ChEBI IDs. Union
                 # their links, then apply at most one human evidence bonus.
@@ -311,6 +324,26 @@ def _score(feature, record, form, theory, ppm, ions, library, opts, compositions
     )
 
 
+@lru_cache(maxsize=1)
+def _descriptions():
+    """Only attach study guidance for exact full keys in the curated panel."""
+    return {entry["inchikey"]: entry for entry in chem.references().values()}
+
+
+def _describe(record):
+    # Store descriptions once per structure, even for thousands of repeated ions.
+    entry = _descriptions().get(record["key"], {})
+    families = list(record.get("parents", []))
+    if entry.get("family") and entry["family"] not in families:
+        families.append(entry["family"])
+    return {
+        "families": families,
+        "aliases": record.get("aliases", [])[:5],
+        "roles": record.get("roles", [])[:5],
+        "context": entry.get("context", ""),
+    }
+
+
 def _decide(feature, ranked, opts):
     """A distinct, supported winner is required even if several scores are high."""
     lead = ranked[0]
@@ -366,6 +399,24 @@ def _decide(feature, ranked, opts):
                 else "Strong, separated hypothesis. Review before reporting."
             ),
         )
+        # A weak or conflicting hypothesis stays poor even when a reviewer
+        # chooses it manually. Biological occurrence alone cannot raise it.
+        evidence = row["evidence"]
+        corroborated = any(
+            evidence[k]["status"] == "support"
+            for k in ("ms2", "retention", "sirius", "isotope", "adduct")
+        )
+        conflict = any(check["status"] == "conflict" for check in evidence.values())
+        row["confidence"] = (
+            "Good"
+            if row["eligible"]
+            else "Average"
+            if row["score"] >= 45
+            and corroborated
+            and not conflict
+            and not row["isotopeChild"]
+            else "Poor"
+        )
         row["band"] = (
             "Strong"
             if row["eligible"]
@@ -385,14 +436,33 @@ def match(project, mode, settings, progress=None, catalog=None):
         screen = match_screen.screen(
             project, mode, opts["term"], opts["alpha"], progress
         )
+        # Keep the original multiplicity correction and passing set intact.
+        # Decimal prevents rounding 0.05 * 1.2 just below an imported 0.06.
+        upper = float(
+            min(
+                1,
+                Decimal(str(opts["alpha"]))
+                * (1 + Decimal(str(opts["nearPercent"])) / 100),
+            )
+        )
+        screen["nearLimit"] = upper
+        screen["nearKeys"] = [
+            k
+            for k, t in screen["tests"].items()
+            if t["q"] is not None and opts["alpha"] < t["q"] <= upper
+        ]
     start = 35 if screen else 3
     if progress:
         progress(start, "Preparing structure, ion and spectrum indexes")
     ions = IonEvidence(project, mode, opts)
     targets = (
         set(screen["keys"])
-        if screen
-        else set(project.get("targets", project["features"]))
+        if screen and not opts["reviewAll"]
+        else set(
+            project["features"]
+            if opts["reviewAll"]
+            else project.get("targets", project["features"])
+        )
     )
     selected = [
         f for k, f in project["features"].items() if f["mode"] == mode and k in targets
@@ -477,6 +547,16 @@ def match(project, mode, settings, progress=None, catalog=None):
                                 "occurrence",
                             )
                         }
+                        refs[key].update(_describe(rec))
+                    else:
+                        # Some structure metadata is available for just one
+                        # adduct. A later exact-key hit can fill in those gaps.
+                        ref = refs[key]
+                        if not ref.get("smiles") and rec.get("smiles"):
+                            ref["smiles"] = rec["smiles"]
+                        for family in rec.get("parents", []):
+                            if family not in ref["families"]:
+                                ref["families"].append(family)
                     token = None
                     if shareable and not rec.get("rodent"):
                         token = (

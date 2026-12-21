@@ -116,6 +116,15 @@ Dans le logiciel SIRIUS, vérifie le profil Orbitrap, la tolérance MS² de 15 p
 
 Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif de −8 est supérieur à −130. Vérifie le spectre, les alternatives et la stéréochimie avant de retenir un nom. L’InChIKey complet permet de chercher le nom IUPAC dans PubChem. NPClassifier propose des classes à partir du SMILES. Chaque interrogation externe nécessite un choix explicite.
 
+## Examiner toutes les molécules
+
+1. Dans **ASCA+**, choisissez un effet puis **Review all**. METIR examine toutes les lignes de la polarité active et conserve les choix précédents. **Match significant** limite la recherche aux lignes qui passent le seuil.
+2. Dans **Search → Overview**, cliquez sur **Good**, **Average** ou **Poor** pour ouvrir la liste correspondante. Ces niveaux décrivent les preuves en faveur de la structure. **Near significance** signale séparément les valeurs q proches du seuil. Par défaut, pour ASCA+, 0,05 < q ≤ 0,06 reste non significatif.
+3. Cliquez sur **Review** à droite de la ligne. Comparez les familles, les identifiants, les structures et les spectres. **Next check** suggère une vérification adaptée aux données disponibles.
+4. **Pin manually** ou **Replace pin** permet de choisir une autre hypothèse. Son niveau de confiance et la valeur q restent inchangés. **Evidence CSV** conserve les autres candidats et le choix retenu.
+
+![Examen de molécules sur des données simulées](../metir/static/guide-matching.gif)
+
 ## Conserver une décision vérifiable
 
 Dans **Review**, note la présence éventuelle dans les blancs, l’alimentation, le traitement, l’anticoagulant, les molécules proches et les références bibliographiques. Une entrée dans une base humaine ne démontre pas la présence dans le plasma de rat.

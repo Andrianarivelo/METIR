@@ -24,6 +24,7 @@ const matching = (() => {
     scope: "All measured ions",
     ppm: 5,
     alpha: 0.05,
+    nearPercent: 20,
     minScore: 75,
     margin: 10,
     hmdbWeight: 4,
@@ -60,14 +61,10 @@ const matching = (() => {
     msp: "Reference library · MSP",
   };
   const humanFilter = "HMDB candidates";
-  const filters = [
-    "All ions",
-    "Strong",
-    "Needs review",
-    "Pinned",
-    "Unmatched",
-    humanFilter,
-  ];
+  const { filters, checks: sections } = matchReview;
+  let overviewOpen = false,
+    tests = [],
+    activeTest = null;
   const chunk = 40;
   let current = "",
     alternative = 0,
@@ -80,14 +77,12 @@ const matching = (() => {
   const result = () => p.matching?.[mode];
   // Release references to the previous study, including large library results.
   function reset() {
-    prior = driverRun = null;
+    prior = driverRun = activeTest = null;
+    tests = [];
     groups = [];
     index.clear();
     focus();
   }
-  // Large isomer lists share identical evidence by index within this run.
-  const sections = (r, row) =>
-    row?.evidence || r.rows[row?.evidenceOf]?.evidence;
   const options = () => ({
     ...defaults,
     adducts: forms[mode],
@@ -103,6 +98,8 @@ const matching = (() => {
       r,
       row,
       names,
+      overviewOpen,
+      advice: rows && matchReview.advice(r, rows, row, p.features[current]),
       options: options(),
       feature: rows && p.features[current],
       evidence: row && sections(r, row),
@@ -141,6 +138,7 @@ const matching = (() => {
     }
   }
   function focus(f) {
+    overviewOpen = false;
     current = f?.key || "";
     alternative = offset = 0;
     if (current) prior = null;
@@ -163,6 +161,7 @@ const matching = (() => {
       sources: row.sources,
       score: row.score,
       version: r.version,
+      confidence: matchReview.confidence(r, row),
       effect: r.screen?.term,
       accession: sections(r, row).ms2.accession,
       at: r.at,
@@ -245,25 +244,33 @@ const matching = (() => {
     };
   }
   // Do not touch the live study until a complete, uncancelled job returns.
-  async function run(effect = "") {
+  async function run(effect = "", reviewAll = false) {
     const before = p,
       pol = mode,
       o = options(),
       project = payload(effect, o.scope);
-    if (!effect && !project.targets.length)
+    if (!effect && !reviewAll && !project.targets.length)
       throw Error(
         "No measured ions in this scope. Choose another scope in Settings.",
       );
     const files = p.matchFiles?.[mode] || {};
-    const settings = { ...o, term: effect };
+    const settings = { ...o, term: effect, reviewAll };
+    if (reviewAll)
+      Object.assign(settings, {
+        scope: "All features · review only",
+        autoPin: false,
+        preview: false,
+      });
     settings.autoDownload = Boolean(!p.demo && !hosted && o.autoDownload);
     for (const [k, v] of Object.entries(files)) settings[k] = v.text;
     const r = await background(
       "match",
       { project, mode, settings },
-      effect
-        ? "ASCA+ · " + effect + " · feature tests and matching"
-        : "Auto-match · " + o.scope,
+      reviewAll
+        ? "Review all features · " + (effect || mode)
+        : effect
+          ? "ASCA+ · " + effect + " · feature tests and matching"
+          : "Auto-match · " + o.scope,
     );
     if (p !== before || mode !== pol) return;
     r.at = new Date().toISOString();
@@ -276,24 +283,26 @@ const matching = (() => {
     const hits = r.rows.filter((x) => x.rank === 1);
     // Refresh only the requested scope. Manual pins and explicit unpins
     // survive reruns and saved versions. Review-only never replaces pins.
-    for (const key of [...r.unmatched, ...hits.map((x) => x.key)]) {
-      const f = p.features[key];
-      if (protectedIon(f)) {
-        protectedCount++;
-        continue;
+    if (!reviewAll) {
+      for (const key of [...r.unmatched, ...hits.map((x) => x.key)]) {
+        const f = p.features[key];
+        if (protectedIon(f)) {
+          protectedCount++;
+          continue;
+        }
+        if (o.autoPin) clearAuto(f);
+        else delete f.matchPreview;
       }
-      if (o.autoPin) clearAuto(f);
-      else delete f.matchPreview;
-    }
-    for (const row of hits) {
-      const f = p.features[row.key];
-      if (protectedIon(f)) continue;
-      if (o.autoPin && row.eligible) {
-        f.reference = assignment(r, row, "auto");
-        count++;
-      } else if (o.preview && row.preview && !f.reference && !compound(f)) {
-        f.matchPreview = assignment(r, row, "preview");
-        shown++;
+      for (const row of hits) {
+        const f = p.features[row.key];
+        if (protectedIon(f)) continue;
+        if (o.autoPin && row.eligible) {
+          f.reference = assignment(r, row, "auto");
+          count++;
+        } else if (o.preview && row.preview && !f.reference && !compound(f)) {
+          f.matchPreview = assignment(r, row, "preview");
+          shown++;
+        }
       }
     }
     (p.matching ??= {})[mode] = r;
@@ -303,12 +312,24 @@ const matching = (() => {
       "Auto-match " +
         mode +
         " · " +
-        (effect ? effect + " · feature q ≤ " + o.alpha : o.scope) +
+        (reviewAll
+          ? "Review all " + effect
+          : effect
+            ? effect + " · feature q ≤ " + o.alpha
+            : o.scope) +
         " · " +
         message,
     );
+    if (reviewAll) page = "search";
     await render();
-    notify(message);
+    notify(
+      reviewAll
+        ? number(r.matched) +
+            " of " +
+            number(r.scanned) +
+            " matched · Current assignments preserved"
+        : message,
+    );
   }
 
   function asca(m, data) {
@@ -323,12 +344,13 @@ const matching = (() => {
         ? ` · ${number(r.hmdbMatched)} with HMDB candidates`
         : "";
     const summary = s
-      ? `${number(s.keys.length)} of ${number(Object.keys(s.tests).length)} features at q ≤ ${s.alpha} · ${number(r.matched)} matched${human} · ${s.keys.filter((k) => p.features[k]?.reference).length} pinned · ${s.keys.filter((k) => p.features[k]?.matchPreview).length} provisional (?)`
+      ? `${number(s.keys.length)} of ${number(Object.keys(s.tests).length)} features at q ≤ ${s.alpha} · ${number(s.nearKeys?.length || 0)} near · ${number(r.matched)} matched in run${human} · ${s.keys.filter((k) => p.features[k]?.reference).length} pinned · ${s.keys.filter((k) => p.features[k]?.matchPreview).length} provisional (?)`
       : ready
         ? `Test individual features for ${term} and search only those with BH q ≤ ${o.alpha}.`
         : "Fit a testable model or import feature_q to enable this search.";
     return `<div class="am-asca row wrap"><div class="space"><strong>Significant features</strong><div class="small">${esc(summary)}</div>${s && !s.keys.length && s.permutations && !s.exact ? '<div class="small">No discoveries. More permutations can improve p-value resolution.</div>' : ""}${s && r.warnings?.length ? '<div class="warn">' + esc(r.warnings.join(" ")) + "</div>" : ""}</div>
       ${s ? btn("go-search", "search", "Review matches") : ""}${buttonSettings()}
+      <button data-act="match-review-all" ${ready ? "" : "disabled"} title="Search every feature for this effect and preserve all current assignments">Review all</button>
       <button class="accent" data-act="match-asca" ${ready ? "" : "disabled"}>${icon("search")}Match significant</button></div>`;
   }
   // Filter the contributor list without recalculating the model or the
@@ -371,7 +393,7 @@ const matching = (() => {
     const s = result()?.screen,
       q = s?.tests[f.key]?.q;
     return s?.term === term && q != null
-      ? `<small class="am-q ${q <= s.alpha ? "mint" : ""}">feature q ${esc(numberQ(q))}</small>`
+      ? `<small class="am-q ${q <= s.alpha ? "mint" : q <= s.nearLimit ? "am-near" : ""}">feature q ${esc(numberQ(q))}${q > s.alpha && q <= s.nearLimit ? " · Near significance" : ""}</small>`
       : "";
   }
   function layout() {
@@ -395,11 +417,11 @@ const matching = (() => {
       <div class="am-steps"><div><strong>01 &nbsp; Find structures</strong><p>Search ChEBI, GNPS and human HMDB records by mass. Rat and mouse studies include human candidates by default.</p></div>
       <div><strong>02 &nbsp; Weigh the evidence</strong><p>Compare fragments, isotope patterns, ion partners and retention times. Check blanks and QC variation.</p></div>
       <div><strong>03 &nbsp; Review decisions</strong><p>Inspect every score and structure. Manual pins take priority across figures and tables.</p></div></div>
-      <div class="row wrap">${btn("import", "plus", "Import evidence")}<span class="small">SIRIUS, CANOPUS or spectral hits · Add standards and libraries in Settings</span></div></section>`
+      <div class="row wrap"><button id="am-all" title="Search all features without changing pins or provisional labels">Review all</button>${btn("import", "plus", "Import evidence")}<span class="small">SIRIUS, CANOPUS or spectral hits · Add standards and libraries in Settings</span></div></section>`
       );
     const s = r.screen;
     const scope = s
-      ? `${s.term} · ${s.keys.length} of ${Object.keys(s.tests).length} at feature q ≤ ${s.alpha}`
+      ? `${s.term} · ${r.settings.reviewAll ? "Review all · " : ""}${s.keys.length} of ${Object.keys(s.tests).length} at feature q ≤ ${s.alpha}`
       : r.settings.scope;
     return (
       status +
@@ -411,9 +433,17 @@ const matching = (() => {
       <div class="bar row wrap"><h3>${esc(scope)}</h3><span class="small">${number(r.matched)} / ${number(r.scanned)} matched</span><b class="space"></b>
       ${r.sources?.hmdb ? '<button id="am-human" aria-pressed="false" title="Show features with at least one candidate from the HMDB index"></button>' : ""}
       <button id="am-info">Run details</button><button id="am-csv">${icon("download")}Evidence CSV</button></div>
-      <div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, formula, database ID or InChIKey">${sel("am-filter", filters, filter)}<span id="am-page" class="small"></span>
+      <div class="am-switch row wrap">
+      <button id="am-ions" aria-pressed="true" aria-controls="am-review">Molecules</button>
+      <button id="am-stats" aria-pressed="false" aria-controls="am-overview">Overview</button>
+      <b class="space"></b>
+      ${r.settings.reviewAll ? "<span class='small'>Review only · pins preserved</span>" : `<button id="am-all" title="Search every feature and preserve all current assignments">Review all${s?.nearKeys?.length ? " · " + number(s.nearKeys.length) + " near" : ""}</button>`}
+      </div>
+      <div id="am-test" class="row wrap"></div>
+      <div id="am-overview" hidden></div>
+      <div id="am-review"><div class="am-filter row wrap"><input id="am-find" class="space" type="search" aria-label="Filter matches" placeholder="Feature, name, family, formula or ID">${sel("am-filter", filters, filter, `aria-label="Filter by confidence, review status or feature q"`)}<span id="am-page" class="small"></span>
       <button id="am-prev" aria-label="Previous results">${icon("left")}</button><button id="am-next" aria-label="Next results">${icon("right")}</button></div>
-      <div class="am-split"><div id="am-list"></div><div id="am-detail"></div></div>
+      <div class="am-split"><div id="am-list"></div><div id="am-detail" tabindex="-1" role="region" aria-label="Molecule review"></div></div></div>
       <div class="small am-foot">? means a provisional lead. Scores measure support under your settings. No score confirms an identity.</div></section>`
     );
   }
@@ -422,6 +452,7 @@ const matching = (() => {
   function prepare(r) {
     if (prior === r) return;
     prior = r;
+    overviewOpen = false;
     index = new Map();
     groups = [];
     for (const row of r.rows) {
@@ -429,6 +460,7 @@ const matching = (() => {
       index.get(row.key).push(row);
     }
     for (const key of r.unmatched) index.set(key, []);
+    activeTest = null;
     for (const [key, rows] of index) {
       const f = p.features[key];
       if (!f) continue;
@@ -441,6 +473,9 @@ const matching = (() => {
             ref.name,
             ref.formula,
             ref.key,
+            ref.kegg,
+            ...(ref.families || []),
+            ...(ref.aliases || []),
             ...Object.values(row.sources),
             ...(ref.hmdb || []),
           ].join(" ");
@@ -453,6 +488,13 @@ const matching = (() => {
       const human = rows.findIndex((row) => row.sources.HMDB);
       groups.push({ key, f, rows, text, human });
     }
+    if (current && index.has(current)) {
+      const rows = index.get(current);
+      alternative = Math.max(
+        0,
+        rows.findIndex((x) => matchReview.isPin(p.features[current], x)),
+      );
+    }
     query = "";
     filter = filters[0];
     offset =
@@ -463,30 +505,100 @@ const matching = (() => {
         ) / chunk,
       ) * chunk;
   }
+  function exploreButton(f) {
+    const r = result();
+    if (!r) return "";
+    prepare(r);
+    const rows = index.get(f.key);
+    if (!rows) return "";
+    const pin = rows.find((x) => matchReview.isPin(f, x));
+    const grade = matchReview.confidence(r, pin || rows[0]);
+    return `<button class="am-explore" data-act="review-feature" data-feature="${esc(f.key)}" aria-label="Review #${esc(f.id)} · ${grade} confidence">${matchReview.badge(grade)} Review</button>`;
+  }
+  function reveal() {
+    const panel = $("#am-detail");
+    if (!panel) return;
+    $("#am-list [aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({
+      block:
+        panel.clientHeight > window.innerHeight * 0.7 ? "start" : "nearest",
+    });
+  }
+  function testPicker() {
+    const node = $("#am-test");
+    const selector =
+      tests.length > 1
+        ? `<select id="am-comparison" aria-label="Feature q comparison">${tests.map((t, i) => `<option value="${i}" ${t.tests === activeTest?.tests ? "selected" : ""}>${esc(t.label)}</option>`).join("")}</select>`
+        : `<strong>${esc(activeTest?.label || "Feature q")}</strong>`;
+    node.innerHTML =
+      selector +
+      `<span class="small">${esc(matchReview.threshold(activeTest))}</span>`;
+    if ($("#am-comparison"))
+      $("#am-comparison").onchange = (e) => {
+        activeTest = matchReview.windowFor(
+          tests[+e.target.value],
+          result().settings,
+        );
+        offset = 0;
+        testPicker();
+        refresh();
+      };
+  }
+  function showOverview(show, selectedFilter) {
+    overviewOpen = show;
+    if (selectedFilter) {
+      query = $("#am-find").value = "";
+      filter = $("#am-filter").value = selectedFilter;
+      current = "";
+      offset = 0;
+      $("#am-list").scrollTop = 0;
+    }
+    refresh();
+  }
   function refresh() {
     if (!$("#am-list")) return;
     const r = result();
     prepare(r);
-    const visible = groups.filter(
-      ({ f, rows, text, human }) =>
-        (query.startsWith("#")
-          ? String(f.id).toLowerCase() === query.slice(1)
-          : text.includes(query)) &&
-        (filter === filters[0] ||
-          (filter === humanFilter && human >= 0) ||
-          (filter === "Pinned" && f.reference) ||
-          (filter === "Unmatched" && !rows.length) ||
-          (filter === "Strong" && rows[0]?.eligible) ||
-          (filter === "Needs review" && rows.length && !f.reference)),
+    $("#am-overview").hidden = !overviewOpen;
+    $("#am-review").hidden = overviewOpen;
+    $("#am-stats").setAttribute("aria-pressed", String(overviewOpen));
+    $("#am-human")?.setAttribute(
+      "aria-pressed",
+      String(!overviewOpen && filter === humanFilter),
     );
-    if (offset >= visible.length) offset = 0;
+    $("#am-ions").setAttribute("aria-pressed", String(!overviewOpen));
+    for (const g of groups)
+      Object.assign(g, matchReview.summary(r, g, activeTest));
+    if (overviewOpen) {
+      $("#am-detail").replaceChildren();
+      $("#am-overview").innerHTML = matchReview.overview(r, groups, activeTest);
+      for (const button of $$("[data-am-filter]"))
+        button.onclick = () => showOverview(false, button.dataset.amFilter);
+      return;
+    }
+    // Display the actual HMDB candidate, even when it is below the pin.
+    // Overview always recomputes grades from assignments and leaders.
+    if (filter === humanFilter) {
+      for (const g of groups) {
+        if (g.human < 0) continue;
+        g.row = g.rows[g.human];
+        g.grade = matchReview.confidence(r, g.row);
+        g.state = `HMDB rank ${g.row.rank} of ${g.rows.length} · ${g.state}`;
+      }
+    }
+    const visible = groups.filter(
+      (g) =>
+        (query.startsWith("#")
+          ? String(g.f.id).toLowerCase() === query.slice(1)
+          : g.text.includes(query)) && matchReview.accepts(g, filter),
+    );
+    if (offset >= visible.length)
+      offset = Math.max(0, Math.floor((visible.length - 1) / chunk) * chunk);
     const slice = visible.slice(offset, offset + chunk);
-    const human = $("#am-human");
-    if (human)
-      human.setAttribute("aria-pressed", String(filter === humanFilter));
     if (!slice.some((x) => x.key === current)) {
       current = slice[0]?.key;
-      alternative = filter === humanFilter && slice.length ? slice[0].human : 0;
+      alternative = Math.max(0, slice[0]?.rows.indexOf(slice[0]?.row) ?? 0);
     }
     $("#am-page").textContent = visible.length
       ? `${offset + 1}–${offset + slice.length} of ${number(visible.length)}`
@@ -495,46 +607,49 @@ const matching = (() => {
     $("#am-next").disabled = offset + chunk >= visible.length;
     $("#am-list").innerHTML =
       slice
-        .map(({ key, f, rows, human }) => {
-          // Show the actual HMDB preview and its original rank. Filtering
-          // cannot change the winner, its score, or an earlier manual pin.
-          const preview = filter === humanFilter;
-          const top = rows[preview ? human : 0];
-          const pin = preview ? null : f.reference;
-          const name =
-            pin?.name || (top ? r.refs[top.ref].name : "No mass match");
-          const state = preview
-            ? `HMDB rank ${top.rank} of ${rows.length}`
-            : pin
-              ? pin.method === "auto"
-                ? "Auto-pin"
-                : "Manual"
-              : f.matchLocked
-                ? "Unpinned"
-                : top?.band || "Unmatched";
-          return `<button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
-        <span><strong>${esc(name)}</strong><small>#${esc(f.id)} · ${esc(state)}${!preview && rows.length > 1 ? " · " + rows.length + " candidates" : ""}</small></span>
-        <b class="${top?.eligible && !f.reference ? "mint" : ""}">${pin ? fmt(pin.score, 1) : top ? fmt(top.score, 1) : " "}</b></button>`;
-        })
+        .map(
+          ({ key, f, rows, row, state, grade, significanceFlag, outside }) => {
+            const name = row
+              ? r.refs[row.ref].name
+              : f.mz > 0
+                ? "No mass match"
+                : "Missing m/z";
+            const near = significanceFlag === "Near significance",
+              q = activeTest?.tests[key]?.q;
+            const qLabel = near
+              ? `<em class="am-near" title="Near significance · q ${esc(q)}">Near q ${esc(numberQ(q))}</em>`
+              : significanceFlag === "Significant"
+                ? `<em class="mint">q ${esc(numberQ(q))}</em>`
+                : "";
+            return `<div class="am-item"><button data-am-key="${esc(key)}" aria-pressed="${current === key}" title="${esc(name)}">
+          <span><strong>${esc(name)}</strong>
+          <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(rows.length) + " candidates" : ""}</small>
+          <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span></span></button>
+          <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
+          },
+        )
         .join("") ||
-      `<div class="pad">${r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}</div>`;
-    for (const node of $$("[data-am-key]"))
+      `<div class="pad">${r.scanned ? "No ions in this filter." : "No features passed this threshold. No assignments were changed."}${r.screen && !r.settings.reviewAll ? " Choose Review all to include features outside the cutoff." : ""}</div>`;
+    for (const node of $$("[data-am-key], [data-am-review]"))
       node.onclick = () => {
-        current = node.dataset.amKey;
-        alternative =
-          filter === humanFilter
-            ? slice.find((g) => g.key === current).human
-            : 0;
+        current = node.dataset.amKey || node.dataset.amReview;
+        const g = slice.find((x) => x.key === current);
+        alternative = Math.max(0, g.rows.indexOf(g.row));
         for (const item of $$("[data-am-key]"))
-          item.setAttribute("aria-pressed", String(item === node));
+          item.setAttribute(
+            "aria-pressed",
+            String(item.dataset.amKey === current),
+          );
         detail();
+        if (node.dataset.amReview) reveal();
       };
     detail();
   }
+
   function links(row, ref) {
     const link = (name, url, id) =>
       id
-        ? `<a target="_blank" rel="noopener noreferrer" href="${url}${encodeURIComponent(id)}">${esc(name)} ↗</a>`
+        ? `<a target="_blank" rel="noopener noreferrer" href="${url}${encodeURIComponent(id)}">${esc(name)}</a>`
         : "";
     const ids = [
       ...new Set([row.sources.HMDB, ...(ref.hmdb || [])].filter(Boolean)),
@@ -551,7 +666,7 @@ const matching = (() => {
         .filter((hit) => /^https:\/\//i.test(hit.url))
         .map(
           (hit) =>
-            `<a target="_blank" rel="noopener noreferrer" href="${esc(hit.url)}">${esc(hit.accession)} ↗</a>`,
+            `<a target="_blank" rel="noopener noreferrer" href="${esc(hit.url)}">${esc(hit.accession)}</a>`,
         ),
       link(
         "GNPS",
@@ -562,6 +677,74 @@ const matching = (() => {
       link("PubChem", "https://pubchem.ncbi.nlm.nih.gov/#query=", ref.key),
     ].join(" ");
   }
+  function decisionNote(r, f, rows, row) {
+    const grade = matchReview.confidence(r, row);
+    const advice = matchReview.advice(r, rows, row, f);
+    const ev = sections(r, row);
+    const failed =
+      ev && Object.keys(ev).filter((k) => ev[k].status === "conflict");
+    const reasons = [];
+    if (!row)
+      reasons.push(
+        f.mz > 0
+          ? "No candidate inside the mass window"
+          : "Missing precursor m/z",
+      );
+    else if (row.rank === 1) reasons.push(row.reason);
+    else {
+      const delta = rows[0].score - row.score;
+      reasons.push(
+        delta > 0
+          ? `Rank ${row.rank} trails the leader by ${fmt(delta, 1)} points.`
+          : "Tied score. Only a distinct leader can qualify.",
+      );
+      if (failed.length)
+        reasons.push(
+          "Conflict in " + failed.map((k) => names[k]).join(", ") + ".",
+        );
+      if (row.score < r.settings.minScore)
+        reasons.push("Below the " + r.settings.minScore + " point threshold.");
+      if (
+        !ev.ms2.verified &&
+        !(ev.retention.authentic && ev.retention.status === "support")
+      )
+        reasons.push("No verified MS² or matching authentic standard.");
+    }
+    const label = row
+      ? `${fmt(row.score, 1)} / 100${row.gap != null && row.rank === 1 ? " · lead " + fmt(row.gap, 1) : ""}`
+      : "Unmatched";
+    return `<div class="am-verdict">
+      <div class="am-grade">${matchReview.badge(grade)} ${label}</div>
+      <b>${row?.eligible ? "Why it qualifies" : "Why it falls short"}</b>
+      <div>${esc(reasons.join(" "))}</div>
+      <div class="am-advice"><b>Next check</b> ${esc(advice)}</div></div>`;
+  }
+  function testNote(key) {
+    if (!activeTest) return "";
+    const flag = matchReview.significance(activeTest, key);
+    const near = flag === "Near significance",
+      q = activeTest.tests[key]?.q;
+    return `<div class="am-test-result ${near ? "am-near" : ""}">${esc(activeTest.label)} · ${Number.isFinite(q) ? "feature q " + esc(q) + " · " : ""}${esc(flag)}${near ? " · Review sample spread and outliers. This feature did not pass the cutoff." : ""}</div>`;
+  }
+  function compare(r, rows, row, f) {
+    if (rows.length < 2) return "";
+    // Keep an arbitrary selected rank in context without drawing thousands of
+    // structures. The selector still reaches every candidate in the run.
+    const short = rows.slice(0, 4);
+    if (!short.includes(row)) short.push(row);
+    return `<div class="am-compare"><div class="over">Compare candidates · ${number(rows.length)}</div>
+      ${short
+        .map((x) => {
+          const ref = r.refs[x.ref];
+          return `<button data-am-rank="${x.rank}" aria-pressed="${x === row}">
+        <span>${x.rank}</span><span><b>${esc(ref.name)}${matchReview.isPin(f, x) ? " · Pinned" : ""}</b>
+        <small>${esc(ref.families?.join(" · ") || "Family unassigned")} · ${esc(x.adduct)}</small></span>
+        ${matchReview.badge(matchReview.confidence(r, x))}${fmt(x.score, 1)}</button>`;
+        })
+        .join("")}
+      ${rows.length > short.length ? '<div class="small">Choose any rank above to compare it with these four.</div>' : ""}</div>`;
+  }
+
   function detail() {
     const panel = $("#am-detail"),
       r = result(),
@@ -573,46 +756,81 @@ const matching = (() => {
       return;
     }
     const row = rows[alternative] || rows[0],
-      ref = row && r.refs[row.ref],
-      q = r.screen?.tests[current]?.q;
-    const pinned =
-      row &&
-      f.reference?.inchikey === row.ref &&
-      f.reference.adduct === row.adduct;
+      ref = row && r.refs[row.ref];
+    const pinned = matchReview.isPin(f, row);
+    const status = matchReview.decision(f);
     const controls = `<div class="row wrap am-actions">
       ${row ? `<button class="soft" id="am-pin">${pinned ? "Remove pin" : f.reference ? "Replace pin" : "Pin manually"}</button>` : ""}
+      ${pinned && f.reference.method === "auto" ? '<button id="am-keep">Keep manually</button>' : ""}
+      ${f.reference && !row ? '<button id="am-clear">Remove existing pin</button>' : ""}
       ${f.matchLocked ? '<button id="am-release">Allow auto-pin</button>' : ""}
       <button data-key="${esc(f.key)}">Explore #${esc(f.id)}</button>
       ${f.mz > 0 ? '<button id="am-formula">Predict formula</button>' : ""}</div>`;
     panel.innerHTML =
-      `<div class="over">#${esc(f.id)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt, 2)} min${q != null ? " · feature q " + esc(numberQ(q)) : ""}</div>` +
+      `<div class="over">#${esc(f.id)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt, 2)} min</div>
+      <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : ""}${f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
+      ${testNote(f.key)}` +
       (row
-        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${i + 1}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)}</option>`).join("")}</select></label>
+        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${i + 1}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
        <div class="am-molecule"><div><h2>${esc(ref.name)}</h2><strong>${esc(ref.formula)} · ${esc(row.adduct)}</strong>
-       <div class="small">${esc(Object.keys(row.sources).join(" · "))}</div>
+       ${matchReview.description(ref, row, f)}
        <div class="row wrap links">${links(row, ref)}</div></div>
-       ${ref.smiles ? '<img id="am-draw" alt="Molecular structure" style="visibility:hidden">' : '<span class="small">No drawing available</span>'}</div>
+       ${ref.smiles ? '<button id="am-zoom" type="button" disabled><img id="am-draw" alt="Molecular structure" style="visibility:hidden"><span>Enlarge structure</span></button>' : '<span class="small">No drawing available</span>'}</div>
        <div class="small mono">${esc(row.ref)}</div>${controls}
-       <div class="am-verdict"><strong>${fmt(row.score, 1)} / 100 · ${esc(row.band)}${row.gap != null && row.rank === 1 ? " · lead " + fmt(row.gap, 1) : ""}</strong>
-       <div>${esc(row.reason)}</div>${protectedIon(f) ? "<div>Manual selection, hold or exclusion protected.</div>" : ""}</div>
+       ${decisionNote(r, f, rows, row)}
+       ${compare(r, rows, row, f)}
+       <h3>Evidence by source</h3>
        ${Object.entries(sections(r, row))
          .map(
            ([k, e]) =>
              `<div class="am-check" data-check="${esc(k)}" data-state="${esc(e.status)}"><div class="row"><strong>${esc(names[k])}</strong><button type="button" class="help-criterion" data-explain="${esc(k)}" aria-label="Explain ${esc(names[k])}" title="Explain this evidence">?</button><span class="space">${esc(e.status)}</span><b>${e.points > 0 ? "+" : ""}${fmt(e.points, 1)}</b></div>${esc(e.detail)}</div>`,
          )
          .join("")}`
-        : `<h3>${f.mz > 0 ? "No candidate inside the mass window" : "Missing precursor m/z"}</h3><p>Check ion form, polarity and available libraries. A formula search cannot assign a structure.</p>${controls}`);
+        : `${decisionNote(r, f, rows, row)}${controls}`);
+    for (const node of $$("[data-am-rank]"))
+      node.onclick = () => {
+        alternative = Number(node.dataset.amRank) - 1;
+        detail();
+        panel.focus({ preventScroll: true });
+        panel.scrollIntoView({ block: "start" });
+      };
+    if ($("#am-clear"))
+      $("#am-clear").onclick = () => {
+        unpin(f);
+        journal("Removed hypothesis · " + f.key);
+        refresh();
+      };
+    if ($("#am-keep"))
+      $("#am-keep").onclick = () => {
+        f.reference = assignment(r, row, "manual");
+        journal("Kept manually · " + f.key + " · " + ref.name);
+        refresh();
+      };
     const img = $("#am-draw");
     if (img)
       img.onload = () => {
+        if (!img.isConnected) return;
         img.style.visibility = "visible";
+        $("#am-zoom").disabled = false;
+        $("#am-zoom").onclick = () => {
+          overlay(
+            ref.name,
+            `<img id="am-large" alt="Molecular structure"><p class="mono">${esc(ref.key)}</p><p class="am-smiles">SMILES · ${esc(ref.smiles)}</p>`,
+            true,
+          );
+          $("#am-large").src = img.src;
+        };
       };
     if (img)
       api("draw", { smiles: ref.smiles })
         .then((out) => {
-          if (img.isConnected && out.svg)
-            img.src =
-              "data:image/svg+xml;charset=utf-8," + encodeURIComponent(out.svg);
+          if (!img.isConnected) return;
+          if (!out.svg) {
+            $("#am-zoom").textContent = "No drawing available";
+            return;
+          }
+          img.src =
+            "data:image/svg+xml;charset=utf-8," + encodeURIComponent(out.svg);
         })
         .catch(fail);
     if ($("#am-alt"))
@@ -668,6 +886,18 @@ const matching = (() => {
       "effect",
       "feature_p",
       "feature_bh_q",
+      "test_method",
+      "q_cutoff",
+      "q_rule",
+      "near_q_limit",
+      "significance_flag",
+      "candidate_confidence",
+      "review_status",
+      "is_pinned_candidate",
+      "families",
+      "reference_roles",
+      "panel_note",
+      "review_advice",
       "rank",
       "score",
       "band",
@@ -697,21 +927,34 @@ const matching = (() => {
     const rows = [header];
     function append(key, row) {
       const ref = row && r.refs[row.ref],
-        test = s?.tests[key],
+        test = activeTest?.tests[key],
+        f = p.features[key],
+        scanned = index.has(key),
         ms = sections(r, row)?.ms2;
       rows.push([
         key,
         p.features[key]?.id,
-        s?.term,
+        activeTest?.term,
         test?.p,
         test?.q,
+        activeTest?.method,
+        activeTest?.alpha,
+        activeTest ? (activeTest.strict ? "<" : "<=") : "",
+        activeTest?.upper,
+        matchReview.significance(activeTest, key),
+        scanned ? matchReview.confidence(r, row) : "",
+        f && matchReview.decision(f),
+        row && matchReview.isPin(f, row),
+        ref?.families?.join("|"),
+        ref?.roles?.join("|"),
+        ref?.context,
+        scanned && f ? matchReview.advice(r, index.get(key), row, f) : "",
         row?.rank,
         row?.score,
         row?.band,
         row?.gap,
         row?.eligible,
-        row?.reason ||
-          (s && !s.keys.includes(key) ? "Outside screen" : "Unmatched"),
+        row?.reason || (scanned ? "Unmatched" : "Outside screen"),
         ref?.name,
         ref?.formula,
         row?.ref,
@@ -735,8 +978,7 @@ const matching = (() => {
     for (const row of r.rows) append(row.key, row);
     for (const key of r.unmatched) append(key);
     if (s) {
-      const keys = new Set(s.keys);
-      for (const key of Object.keys(s.tests)) if (!keys.has(key)) append(key);
+      for (const key of Object.keys(s.tests)) if (!index.has(key)) append(key);
     }
     csv("matching", rows);
   }
@@ -744,7 +986,7 @@ const matching = (() => {
     const { rows, refs, unmatched, screen, ...rest } = r;
     overlay(
       "Run details",
-      `<p>${rows.length} hypotheses · ${r.matched} matched · ${unmatched.length} unmatched. CSV includes all feature tests, including nonselected ions. Scores are heuristic and capped at 100.</p><pre class="am-info">${esc(JSON.stringify({ ...rest, screen: screen ? { ...screen, keys: undefined, tests: undefined } : null }, null, 2))}</pre>`,
+      `<p>${rows.length} hypotheses · ${r.matched} matched · ${unmatched.length} unmatched. CSV includes all feature tests, including nonselected ions. Scores are heuristic and capped at 100.</p><pre class="am-info">${esc(JSON.stringify({ ...rest, screen: screen ? { ...screen, keys: undefined, nearKeys: undefined, tests: undefined } : null }, null, 2))}</pre>`,
       true,
     );
   }
@@ -774,7 +1016,10 @@ const matching = (() => {
               : "");
       })
       .catch(fail);
-    if (!result()) return;
+    if (!result()) {
+      $("#am-all").onclick = () => run("", true).catch(fail);
+      return;
+    }
     prepare(result());
     const human = $("#am-human");
     if (human) {
@@ -782,11 +1027,25 @@ const matching = (() => {
         result().hmdbMatched ?? groups.filter((g) => g.human >= 0).length;
       human.textContent = `HMDB · ${number(count)} ${count === 1 ? "feature" : "features"}`;
       human.onclick = () => {
+        if (overviewOpen) return showOverview(false, humanFilter);
         const control = $("#am-filter");
         control.value = filter === humanFilter ? filters[0] : humanFilter;
         control.dispatchEvent(new Event("change"));
       };
     }
+    // On return from Statistics a new contrast may have replaced the old one.
+    const last = activeTest?.label;
+    tests = matchReview.comparisons(result(), all(), p.statistics?.[mode]);
+    activeTest = matchReview.windowFor(
+      tests.find((x) => x.label === last) || tests[0],
+      result().settings,
+    );
+    testPicker();
+    $("#am-ions").onclick = () => showOverview(false);
+    $("#am-stats").onclick = () => showOverview(true);
+    if ($("#am-all"))
+      $("#am-all").onclick = () =>
+        run(result().screen?.term || "", true).catch(fail);
     $("#am-filter").value = filter;
     $("#am-find").value = query;
     $("#am-find").oninput = (e) => {
@@ -796,13 +1055,15 @@ const matching = (() => {
     };
     $("#am-filter").onchange = (e) => {
       filter = e.target.value;
-      alternative =
-        filter === humanFilter
-          ? Math.max(
-              0,
-              index.get(current)?.findIndex((row) => row.sources.HMDB) ?? 0,
-            )
-          : 0;
+      const rows = index.get(current);
+      alternative = Math.max(
+        0,
+        rows?.findIndex((x) =>
+          filter === humanFilter
+            ? x.sources.HMDB
+            : matchReview.isPin(p.features[current], x),
+        ) ?? 0,
+      );
       offset = 0;
       refresh();
     };
@@ -904,6 +1165,7 @@ const matching = (() => {
       <div class="am-fields">
       <label>Search scope${sel("am-scope", scopes, o.scope)}</label>
       ${input("alpha", "ASCA+ feature BH q", 1e-10, 1)}
+      ${input("nearPercent", "Near q · % above cutoff", 0, 100)}
       ${input("ppm", "Mass tolerance (ppm)", 0.1, 50)}
       <label>Study species${sel("am-species", ["Unspecified", "Rat", "Mouse", "Human", "Other"], o.species)}</label>
       <label>Specimen<input data-opt="matrix" value="${esc(o.matrix)}" placeholder="e.g. plasma" maxlength="160"></label></div>
@@ -915,7 +1177,7 @@ const matching = (() => {
       ${slider("rodentWeight", "Rodent bonus (max)", 0, 10)}</div>
       <div class="small" id="am-weight-summary" aria-live="polite"></div>
       <div class="row wrap am-options">${check("autoPin", "Auto-pin strong matches")}${check("preview", "Show ? provisional names")}${check("requireQC", "Require both blank and QC data")}</div>
-      <p class="small">Match significant always uses the selected ASCA+ effect. A pin also requires verified MS² or a matching authentic standard with corroboration. Ties, conflicts and manual decisions are protected.</p>
+      <p class="small">Near q flags non-significant features up to the selected percentage above the cutoff. Use 0 to disable. Match significant always uses the selected ASCA+ effect. A pin also requires verified MS² or a matching authentic standard with corroboration. Ties, conflicts and manual decisions are protected.</p>
       <h3>Ion forms · ${mode}</h3>
       <div class="row wrap am-options">${forms[mode].map((form) => `<label class="am-tick"><input type="checkbox" name="am-form" value="${form}" ${o.adducts.includes(form) ? "checked" : ""}>${form}</label>`).join("")}</div>
       <h3>Reference libraries</h3>
@@ -1078,6 +1340,8 @@ const matching = (() => {
   }
   return {
     reviewContext,
+    exploreButton,
+    reveal,
     reset,
     contributors,
     setDriverFilter,

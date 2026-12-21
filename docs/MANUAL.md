@@ -163,6 +163,16 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 4. A score of 75 and a lead of 10 are required by default, together with eligible MS² or an authentic retention time corroborated by other evidence. The score is a heuristic. **?** flags a provisional name. A tie or unresolved stereochemistry stays in review. Manual pins and explicit unpins are protected on reruns. Check an authentic standard before claiming an identification.
 5. In **ASCA+**, switch between **All**, **Significant** and **Named**. These filters preserve the fitted model and effect percentages. Live plots and tables follow your pins. Raw IDs remain in the project and exported tables.
 
+### Review every feature
+
+![Reviewing synthetic matches, comparing candidate families and pinning an alternative](../metir/static/guide-matching.gif)
+
+1. Select **ASCA+ → Review all** for one effect or **Search → Review all** to include all features of this polarity. This preserves current assignments. **Overview** counts each scanned ion once. Select a grade, status or q flag to open its rows.
+2. **Good** meets all the automatic identity checks. **Average** has at least 45 points and supporting spectral, retention, SIRIUS or ion evidence without conflicts or an isotope warning. **Poor** covers the remaining hypotheses and unmatched ions. A grade describes the evidence for a name.
+3. **Near significance** flags feature q values just outside the cutoff. With **Near q** at 20%, ASCA+ flags 0.05 < q ≤ 0.06 at the default cutoff. Statistics uses q < 0.05, so its window includes 0.05. Near misses remain non-significant. Choose a comparison when several are available.
+4. Use **Review** at the right of any scanned row. Search by family or name, choose a rank and enlarge the structure. Read the database roles, score breakdown and suggested next check. A family or role can be missing from the reference.
+5. **Pin manually** or **Replace pin** changes the assignment. **Keep manually** protects an automatic choice. A lower-ranked alternative keeps its own confidence. Check the original ID, full key, grade, pin and q flag together in **Evidence CSV**.
+
 ## Compare two groups
 
 ![PCA, volcano and heatmap with adjustable heatmap limits](../metir/static/guide-statistics.gif)

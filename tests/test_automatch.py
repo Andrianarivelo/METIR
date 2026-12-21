@@ -4,6 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import json
+from unittest.mock import Mock
 
 import pytest
 
@@ -278,3 +279,85 @@ def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_
         and failed["matched"] == 1
         and "hmdb" not in failed["sources"]
     )
+
+
+def test_review_all_keeps_selection_and_exposes_near_misses():
+    project = study()
+    cases = {"A": 0.05, "B": 0.050001, "C": 0.06, "D": 0.060001, "E": None}
+    for key, q in cases.items():
+        f = io.feature(project, "POS", key)
+        if key != "E":
+            f["mz"] = MZ
+        f["effects"] = {"diet": {"source": "table", "q": q}}
+    project["targets"] = ["POS/A"]
+    strict = scan(project, term="diet")
+    assert strict["scanned"] == 1
+    assert strict["screen"]["nearKeys"] == ["POS/B", "POS/C"]
+    full = scan(project, term="diet", reviewAll=True)
+    assert full["screen"] == strict["screen"]
+    assert full["screen"]["keys"] == ["POS/A"]
+    assert full["scanned"] == 5 and full["unmatched"] == ["POS/E"]
+    assert not full["settings"]["autoPin"] and not full["settings"]["preview"]
+    assert scan(project, term="diet", nearPercent=0)["screen"]["nearKeys"] == []
+    with pytest.raises(ValueError, match="nearPercent"):
+        scan(project, nearPercent=-1)
+    with pytest.raises(ValueError, match="review scope"):
+        scan(project, reviewAll="true")
+
+
+def test_review_confidence_is_independent_of_choice_and_feature_q():
+    project = study()
+    f = project["features"]["POS/A"]
+    f.update(
+        reference={"method": "manual", "inchikey": CAFFEINE},
+        effects={"Treatment": {"source": "table", "q": 0.00001}},
+    )
+    result = scan(project)
+    assert leader(result)["confidence"] == "Poor"
+    ref = result["refs"][CAFFEINE]
+    assert "purine alkaloid" in ref["families"] and "Xanthines" in ref["families"]
+    assert ref["aliases"] and ref["roles"] and "exposure" in ref["context"]
+    f.update(spectra=[{"key": CAFFEINE, "cosine": 1, "matchedPeaks": 8}])
+    high = scan(project, standards=STANDARD)
+    assert leader(high)["confidence"] == "Good"
+    assert (
+        leader(scan(project, standards=STANDARD, requireQC=True))["confidence"]
+        == "Average"
+    )
+    conflict = leader(scan(project, standards=STANDARD.replace("4.2", "6.2")))
+    assert conflict["evidence"]["retention"]["status"] == "conflict"
+    assert conflict["confidence"] == "Poor"
+
+
+def test_family_from_same_structure_is_kept_without_mutating_mass_records(monkeypatch):
+    feature = study()["features"]["POS/A"]
+    record = {
+        "mass": MASS,
+        "id": "human",
+        "source": "HMDB",
+        "key": CAFFEINE,
+        "name": "caffeine",
+        "formula": "C8H10N4O2",
+        "parents": [],
+    }
+    spectral = dict(
+        record, source="GNPS", id="spectrum", parents=["Xanthine derivative"]
+    )
+    monkeypatch.setattr(automatch.hmdb, "matches", lambda *args: [record])
+    monkeypatch.setattr(automatch.gnps, "matches", lambda *args: [spectral])
+    library = Mock()
+    library.suggest.return_value = []
+    hits = list(
+        automatch._records(
+            feature,
+            {"[M+H]+": 1.007276467},
+            5,
+            library,
+            ([], []),
+            {"hmdb": (None,), "gnps": (None,)},
+            automatch._options({}),
+        )
+    )
+    assert len(hits) == 1
+    assert hits[0][0]["parents"] == ["Xanthine derivative"]
+    assert record["parents"] == []

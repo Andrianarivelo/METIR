@@ -11,7 +11,9 @@ const settingHelp = (() => {
     matrix:
       "Enter the actual sample type, such as plasma or serum. This helps METIR compare your sample with study records and rodent references. Leave it empty if unknown.",
     alpha:
-      "The ASCA+ screen keeps features at or below this adjusted q value. At 0.05, a feature with q = 0.03 passes and one with q = 0.08 stays out. This threshold has no effect on a full Auto-match run.",
+      "The ASCA+ screen keeps features at or below this adjusted q value. At 0.05, a feature with q = 0.03 passes and one with q = 0.08 stays out. Full Auto-match uses this cutoff for imported feature labels only.",
+    nearPercent:
+      "An extra review window above the feature q cutoff. At 20% and a 0.05 cutoff, values through 0.06 are flagged for inspection. Use 0 to turn it off. This cannot make a result significant or improve an identity score.",
     ppm: "A smaller mass window rejects more candidates. If it is too narrow, calibration error can exclude the correct structure. Check a measured standard at a comparable m/z.",
     minScore:
       "Raising the threshold leaves more names for manual review. A qualifying score still needs enough separation, a plausible formula and independent structure evidence.",

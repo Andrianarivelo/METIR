@@ -1,5 +1,7 @@
 # Unreleased
 
+- Review every ion with confidence grades, feature q flags, chemical families, enlarged structures and evidence-specific advice. Compare the full run in Overview and export manual choices and alternatives.
+
 - Add one-click [Auto-match](docs/AUTO_MATCH.md) and ASCA+ feature screening, local GNPS and HMDB indexes, rodent study references, editable confidence thresholds, structure review and traceable names across plots and exports.
 - Allow injection order to fill missing positions after a biological metadata import. Keep earlier assignments protected during incremental metadata joins.
 

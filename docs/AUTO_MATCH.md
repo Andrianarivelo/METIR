@@ -2,6 +2,31 @@
 
 Use **Search → Auto-match** for the measured ions in the active polarity. For a fitted study use **ASCA+ → Match significant** to search only the discoveries for the selected effect. The app preserves row IDs, measurements, imported rankings and fitted models. Each run replaces the current review table for that polarity. Desktop project history keeps earlier revisions. A portable project holds the latest review table and the per-feature assignments.
 
+## Review a molecule
+
+1. Choose **ASCA+ → Review all** for a fitted or imported effect. To start without a model, use **Search → Review all**. Either action searches the active polarity, including held features and rows with missing m/z, while keeping existing pins, provisional labels and explicit unpins. A missing m/z has no mass candidates. **Match significant** still searches only the passing set. Its **Review all** button shows how many additional features are near the cutoff.
+2. Open **Overview**. The denominator is all features scanned in this run. A feature with 20 isomers counts once in the grade chart. Each database that supplied a candidate gets one count for that feature, so source percentages can overlap. A distinct full key describes a candidate structure. The number of keys cannot tell you how many molecules are present.
+3. Click a grade or decision to open that list. You can also search by family, alias, formula, database ID, full key or an exact row such as `#42`. **Review** opens the selected feature from **Molecules** or a scanned row in **Explore**. **Unmatched** includes missing precursors and empty mass windows.
+4. Choose **Ranked candidates** to inspect any rank. The comparison list also shows the leading four. Select **Enlarge structure** to inspect the drawing, SMILES and full key. Families and roles come from available library records. A curated METIR note requires an exact full key. A CANOPUS prediction describes the ion. If there is no family record, the panel says so. For saved runs from older versions, rerun **Review all** to populate these descriptions.
+5. Check **Why it falls short** and **Next check**. Advice follows the recorded evidence. For instance, investigate a possible isotope parent before naming a second compound. Compare standards if two candidates share connectivity. Use **?** beside any check to see its scoring rule.
+6. **Pin manually** or **Replace pin** records your chosen hypothesis even at low confidence. **Keep manually** protects an auto-pin. **Remove pin** locks the feature against automatic assignment until **Allow auto-pin**. The list and overview use the pinned candidate’s grade if it occurs in this run, otherwise the leader’s grade. A pin outside this result is labelled separately. The underlying score, ranking and q values stay unchanged.
+7. Save **Evidence CSV** for all candidates, including the selected comparison, threshold, q flag, confidence, family, roles, review advice, decision and `is_pinned_candidate`. Unmatched ions get one row. An ion outside the selected ASCA+ screen has no candidate grade. Filtering the display leaves this export complete.
+
+![Reviewing a synthetic caffeine match and an unresolved tryptophan candidate](../metir/static/guide-matching.gif)
+
+### How to read the flags
+
+| Flag | Interpretation |
+| --- | --- |
+| **Good** | The leader passes the existing automatic identity checks under the recorded settings. This can happen in review-only mode. Validate before reporting. |
+| **Average** | At least 45 points and support from MS², retention, SIRIUS, isotope or adduct evidence. No conflicting check or isotope-child warning. At least one condition for Good is missing. |
+| **Poor** | Remaining candidates and unmatched features. Mass and biological context alone cannot qualify a candidate for Average. |
+| **Near significance** | A valid feature q just outside the significance cutoff. This separate flag can accompany any grade. It never increases the score or qualifies an ion for the significant-only search. |
+
+In **Settings**, **Near q · % above cutoff** defaults to 20. At the ASCA+ cutoff of 0.05, q = 0.05 passes, q = 0.055 and q = 0.06 are near, and q = 0.061 is outside the window. Set 0 to disable the window and rerun. Missing or invalid tests stay unflagged. Use these prompts to check sample spread, outliers, replication and the study design. Do not count near misses as discoveries.
+
+Outside ASCA+, the comparison selector uses available imported feature tests or the current **Statistics** contrast. The latter follows that page’s strict q < 0.05 rule, so q = 0.05 is near when the window is enabled. Switching the comparison changes the displayed flags and export only. The grades are review heuristics. They do not estimate the probability of a correct identification.
+
 ## First use
 
 On the first run in a real desktop project, METIR downloads missing enabled libraries. Open **Settings** to turn this off before running, or select only the sources you want. The demo and hosted preview skip automatic downloads. Matching and indexing in the desktop app send no study data to database providers. Online lookups and external links are separate, explicit actions.
@@ -71,6 +96,7 @@ For imported results, use explicitly feature-wise `feature_q`, `feature_bh_q`, `
 ```powershell
 python -m pytest tests -q
 python tools/check_automatch.py
+python tools/check_match_review.py
 python tools/check_feature_labels.py
 python tools/benchmark_matching.py --project path/to/your.metir --factors group sex --term group
 python tools/benchmark_matching.py --plot-only

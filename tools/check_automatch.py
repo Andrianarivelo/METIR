@@ -107,16 +107,20 @@ def check(page):
     assert "caffeine" in page.locator(".driver").inner_text().lower()
     act("go-search")
     page.wait_for_selector("#am-draw:visible")
-    assert "Blood" in page.inner_text("#am-detail")
+    assert "Blood" in page.inner_text("#am-detail .am-bio")
     assert "GNPS" in page.inner_text("#am-detail")
     assert "HMDB · 1 feature" in page.inner_text("#am-human")
+    before_preview = page.evaluate("JSON.stringify(p.features)")
+    page.click("#am-stats")
     page.click("#am-human")
+    assert page.is_visible("#am-review")
     assert page.input_value("#am-filter") == "HMDB candidates"
     assert "HMDB rank 1 of" in page.inner_text("#am-list")
     assert "HMDB0001847" in page.inner_text("#am-detail")
     assert "HMDB contributed 10 points" in page.inner_text("#help-reading")
     page.click("#am-human")
     assert page.input_value("#am-filter") == "All ions"
+    assert page.evaluate("JSON.stringify(p.features)") == before_preview
     assert "auto-pinned" in page.inner_text("#help-reading")
     # Review a score using the recorded settings even after the next run's
     # thresholds change. Asking for an explanation cannot pin or edit a row.

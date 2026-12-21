@@ -11,7 +11,7 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 
 ## Start here
 
-> **New in v0.5.0** · [Combine RPOS and RNEG](docs/MANUAL.md#combine-rpos-and-rneg), review adducts and isotopes, compare shared pathways and generate an illustrated French report. The offline manual includes 14 animated tutorials.
+> **New in v0.5.0** · [Combine RPOS and RNEG](docs/MANUAL.md#combine-rpos-and-rneg), review adducts and isotopes, compare shared pathways and generate an illustrated French report.
 
 **[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
 
@@ -182,7 +182,15 @@ The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [
 
 ## Identify features
 
-Run **Search → Auto-match** or **ASCA+ → Match significant**. Review ranked structures and evidence, adjust thresholds and pin a hypothesis. Confirmed review choices follow the feature across live plots and exports. A question mark flags an unconfirmed lead. [Read the scoring and installation guide](docs/AUTO_MATCH.md).
+On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match significant** to search only features that pass the selected effect’s cutoff. Choose **Review all** to inspect every feature in the polarity while preserving current pins.
+
+1. Open **Overview** and select **Good**, **Average**, **Poor** or **Near significance** to see the corresponding ions.
+2. Select **Review** at the right of a row. Compare structures, families, database records and evidence. **Next check** suggests how to resolve uncertainty.
+3. Choose **Pin manually** or **Replace pin**. Live labels and the overview follow your choice. The original evidence scores and feature q values stay intact.
+
+![Review a synthetic run, inspect structures and see how a manual pin affects the list](metir/static/guide-matching.gif)
+
+The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 15 animated tutorials.
 
 The first real desktop run downloads missing enabled HMDB and GNPS indexes (about 39 MB combined). METIR checks their integrity, caches them locally and falls back to original reference files if needed. Disable automatic downloads in **Settings** to work offline.
 

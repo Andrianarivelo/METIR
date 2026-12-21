@@ -32,7 +32,8 @@ function matchGuide() {
     feature: f,
     row,
     evidence,
-    names,
+    overviewOpen,
+    advice,
   } = matching.reviewContext();
   const settings = '[data-act="match-settings"]';
   const review = [
@@ -102,6 +103,25 @@ function matchGuide() {
       ],
       takeaway:
         "The score helps rank candidates. It gives no probability of a correct identification. Check an authentic standard before reporting an identity.",
+    };
+  if (overviewOpen)
+    return {
+      goal: "Count features across this run. Each ion contributes once to the confidence chart, even when it has several adducts or candidate structures.",
+      steps: [
+        [
+          "Open a review list",
+          "Select a confidence level, status or feature test to see those ions. The dashboard always uses the complete run.",
+          "#am-overview",
+        ],
+        [
+          "Compare evidence with significance",
+          "Good meets all automatic evidence checks. Near significance describes a feature that missed its statistical cutoff. Selecting a structure cannot change that q value.",
+          "#am-test",
+        ],
+        review,
+      ],
+      takeaway:
+        "A pin records a choice. Validate the assignment independently before reporting an identity.",
     };
   if (!r.scanned || !f)
     return {
@@ -188,38 +208,12 @@ function matchGuide() {
       ? "There was no runner-up to compare."
       : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
   const points = (key) => evidence[key].points;
-  // Keep the scorer authoritative. Give a practical next step for a visible
-  // problem, leaving its complete list of reasons in the verdict on the left.
-  const conflict = Object.keys(evidence).find(
-    (key) => evidence[key].status === "conflict",
-  );
-  const noFragments = ["missing", "disabled"].includes(evidence.ms2.status);
-  const noStandard = !evidence.retention.authentic;
-  let action =
-    "Check all reasons in the verdict before changing a cutoff or assigning this name.";
-  if (row.rank !== 1)
-    action =
-      "Only rank 1 can qualify for an automatic pin. Compare this structure with the leader before choosing it manually.";
-  else if (row.eligible)
-    action =
-      "This result passed the automatic evidence checks. Verify the proposed structure against a known standard before reporting it.";
-  else if (conflict)
-    action = `Review the conflict under ${names[conflict]}. A conflicting measurement blocks automatic pinning even with a high score.`;
-  else if (row.isotopeChild)
-    action =
-      "This may be the heavier isotope of another ion. Compare the parent peak before assigning a separate name.";
-  else if (noFragments && noStandard)
-    action =
-      "No verifying spectrum or authentic standard is available. Link measured MS² by feature ID or add same-method standards in Settings.";
-  else if (row.gap != null && row.gap < cfg.margin)
-    action =
-      "The candidates are too close to separate automatically. Compare the fragments and the retention times of the top two.";
   return {
     goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
     steps: [
       [
         "Understand this decision",
-        `${fmt(row.score, 1)}/100 with a pin threshold of ${cfg.minScore}. ${action}`,
+        `${fmt(row.score, 1)}/100 with a pin threshold of ${cfg.minScore}. ${advice}`,
         ".am-verdict",
         "Support adds points and conflicts can subtract them. Missing or disabled checks earn zero. The total is limited to 0 through 100. Even a high score can leave several structures unresolved.",
       ],
@@ -273,7 +267,7 @@ function explainScreen(data) {
     const n = screen.keys.length;
     extra.push([
       "Read the feature screen",
-      `For ${term}, ${n} of ${Object.keys(screen.tests).length.toLocaleString("en-US")} features passed q ≤ ${screen.alpha}. ${n ? `${r.matched} had at least one candidate. ${r.sources?.hmdb && r.hmdbMatched != null ? `${r.hmdbMatched} had a direct HMDB hit. ` : ""}A match can remain unpinned when evidence is weak or alternatives tie.` : "No search ran. Review sample size, design and permutation resolution before interpreting this result."}`,
+      `For ${term}, ${n} of ${Object.keys(screen.tests).length.toLocaleString("en-US")} features passed q ≤ ${screen.alpha}. ${r.scanned ? `${r.matched} scanned features had at least one candidate. ${r.sources?.hmdb && r.hmdbMatched != null ? `${r.hmdbMatched} had a direct HMDB hit. ` : ""}A match can remain unpinned when evidence is weak or alternatives tie.` : "No search ran. Review sample size, design and permutation resolution before interpreting this result."}`,
       ".am-asca",
       screen.permutations
         ? `METIR used ${screen.permutations} ${screen.exact ? "exhaustive" : "sampled"} permutations. The feature test keeps the fitted covariates and allowed shuffles. Adjusting within one effect leaves additional comparisons across effects to consider.`
@@ -288,7 +282,7 @@ function explainScreen(data) {
       ]);
     extra.push([
       "Review the assignments",
-      "Select Review matches to inspect each structure and see why it was pinned or left for review. A pin updates live labels while preserving the original ID.",
+      "Select Review matches for the last run. Review all also searches features outside the cutoff and preserves existing assignments. A pin updates live labels while preserving the original ID.",
       '.am-asca [data-act="go-search"]',
     ]);
   } else
@@ -298,7 +292,7 @@ function explainScreen(data) {
         ? fitted
           ? "This effect needs a testable model with saved design information. Review the design warnings. Check that the selected factor varies within the allowed shuffles."
           : "Only feature-level q values enable this search. Import feature_q for the chosen effect or fit a model to the area table. A contribution rank or profile q cannot select individual features."
-        : `Match significant searches only features with BH q ≤ ${o.alpha} for ${term}. ${fitted ? "This q adjusts across individual features within the effect. The profile q above concerns the combined signals." : "This uses imported feature q values. Check the original test and correction."}`,
+        : `Use Review all to inspect near misses without changing pins. Match significant searches only features with BH q ≤ ${o.alpha} for ${term}. ${fitted ? "This q adjusts across individual features within the effect. The profile q above concerns the combined signals." : "This uses imported feature q values. Check the original test and correction."}`,
       ".am-asca",
       "A long bar indicates a large contribution to the chosen effect. A small feature q indicates statistical evidence. A molecular match score describes the evidence for a name. Each answers a separate question.",
     ]);

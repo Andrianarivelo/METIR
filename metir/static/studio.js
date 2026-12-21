@@ -276,7 +276,7 @@ function table(data) {
             : e?.rank
               ? "Rank " + esc(e.rank)
               : fmt(e?.loading, 3);
-      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot((f.reference || compound(f)) ? colors[0] : family(f) ? colors[1] : "#7290b7", display(f) !== "Unassigned" ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%), inverse rank bar, or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}</td></tr>`;
+      return `<tr data-key="${esc(f.key)}" class="${selected === f.key ? "chosen" : ""}"><td class="mono">${esc(f.id)}</td><td title="${esc(family(f))}">${dot((f.reference || compound(f)) ? colors[0] : family(f) ? colors[1] : "#7290b7", display(f) !== "Unassigned" ? display(f) : family(f) || "Unassigned")}</td><td>${fmt(f.mz, 4)}</td><td>${fmt(f.rt)}</td><td title="Contribution (%), inverse rank bar, or signed PC1 loading"><div class="row"><div class="track"><div style="width:${(100 * importance(f)) / mx}%"></div></div>${v}</div></td><td>${f.target ? '<span class="mint">● </span>' : ""}${esc(f.status)}${matching.exploreButton(f)}</td></tr>`;
     })
     .join("")}</tbody></table></div>`;
 }
@@ -1328,6 +1328,8 @@ async function act(a) {
       return matching.run();
     case "match-asca":
       return matching.run(term);
+    case "match-review-all":
+      return matching.run(term, true);
     case "match-settings":
       return matching.settings();
     case "fit":
@@ -1556,6 +1558,12 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-act],[data-key],[data-family],[data-q]");
   if (!el) return;
   const d = el.dataset;
+  if (d.act === "review-feature") {
+    selected = d.feature;
+    matching.focus(p.features[selected]);
+    page = "search";
+    return render().then(matching.reveal).catch(fail);
+  }
   if (d.act) return act(d.act).catch(fail);
   if (d.key) {
     if (page !== "explore") {

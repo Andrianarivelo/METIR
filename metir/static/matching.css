@@ -179,11 +179,6 @@
   gap: 6px 12px;
   padding: 0;
 }
-#am-draw {
-  width: clamp(140px, 34%, 230px);
-  height: 142px;
-  object-fit: contain;
-}
 .am-actions {
   margin-top: 14px;
 }
@@ -328,4 +323,318 @@
     max-height: none;
     padding: 14px;
   }
+}
+
+/* Match review. The visible grade is independent of the pin state and q tag. */
+.am-results .bar h3 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.am-switch,
+#am-test {
+  padding: 12px 16px 0;
+  gap: 8px;
+}
+#am-test {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#am-comparison {
+  max-width: 100%;
+  font-size: 12px;
+}
+.am-switch [aria-pressed="true"],
+.am-compare [aria-pressed="true"] {
+  background: #163539;
+  color: var(--mint);
+  border-color: #316163;
+}
+.am-switch button {
+  font-size: 13px;
+}
+.am-results [hidden] {
+  display: none !important;
+}
+.am-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+  padding-right: 11px;
+}
+.am-item:has([aria-pressed="true"]) {
+  background: #18333d;
+}
+#am-list button {
+  min-width: 0;
+  border-bottom: 0;
+}
+#am-list [data-am-key] {
+  padding: 12px 4px 12px 13px;
+}
+#am-list [data-am-review] {
+  width: auto;
+  flex: none;
+  font-size: 12px;
+  border: 1px solid var(--hi);
+  color: #bcd8ff;
+  background: #192537;
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+#am-list [data-am-review]:hover {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+#am-detail:focus {
+  outline: 2px solid #337675;
+  outline-offset: -2px;
+}
+.am-flags,
+.am-grade {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.am-flags em {
+  font-style: normal;
+}
+.am-grade {
+  font-weight: 600;
+  font-size: 14px;
+  margin: 0 0 9px;
+}
+.am-badge,
+#am-list .am-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: #ffb4ad;
+  background: #482d38;
+}
+.am-badge[data-grade="Good"],
+#am-list .am-badge[data-grade="Good"] {
+  color: #81f3d9;
+  background: #174642;
+}
+.am-badge[data-grade="Average"],
+#am-list .am-badge[data-grade="Average"] {
+  color: #ffda8b;
+  background: #463a2a;
+}
+.am-near {
+  color: #d5b6ff;
+}
+.am-state {
+  margin-top: 5px;
+  font-weight: 600;
+  color: var(--mint);
+}
+.am-test-result {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.am-bio,
+.am-identifiers {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--sub);
+}
+.am-bio b {
+  color: #b6cdf3;
+}
+.am-advice {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hi);
+}
+.am-advice b {
+  color: var(--mint);
+  margin-right: 5px;
+}
+.am-compare {
+  margin: 19px 0;
+}
+.am-compare button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 34px;
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 5px;
+  gap: 8px;
+  padding: 9px;
+  white-space: normal;
+}
+.am-compare small {
+  display: block;
+  color: var(--sub);
+  font-size: 11px;
+}
+#am-overview {
+  padding: 16px;
+}
+.am-metrics,
+.am-breakdown {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.am-metrics button,
+.am-breakdown article {
+  text-align: left;
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 12px;
+  background: #101c2b;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.am-metrics button {
+  display: grid;
+  background: linear-gradient(125deg, #18333d, #121d2f 80%);
+  font-size: 13px;
+  gap: 3px;
+}
+.am-metrics button:last-child {
+  background: linear-gradient(125deg, #30294d, #121d2f 80%);
+}
+.am-metrics button:hover {
+  border-color: var(--mint);
+}
+.am-metrics strong {
+  color: var(--mint);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+.am-metrics button:last-child strong {
+  color: #d5b6ff;
+}
+.am-metrics small,
+.am-stat small {
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+.am-breakdown {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 13px;
+}
+.am-breakdown h3 {
+  margin: 0 0 10px;
+}
+.am-breakdown p:last-child {
+  margin: 10px 0 0;
+}
+.am-stat {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(90px, 1.3fr) minmax(16px, 1fr) auto 47px;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  font-size: 12px;
+  border: 0;
+  padding: 7px 5px;
+  white-space: normal;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+button.am-stat:hover {
+  background: #20314a;
+}
+.am-stat small {
+  text-align: right;
+}
+.am-stat i {
+  height: 7px;
+  display: block;
+  background: var(--line);
+  border-radius: 8px;
+}
+.am-stat i i {
+  background: #78acef;
+}
+.am-stat:is(
+    [data-am-filter="Good"],
+    [data-am-filter="Significant"],
+    [data-am-filter="Auto-pinned"]
+  )
+  i
+  i {
+  background: var(--mint);
+}
+.am-stat[data-am-filter="Average"] i i {
+  background: #efbb6c;
+}
+.am-stat[data-am-filter="Poor"] i i {
+  background: #ee9187;
+}
+.am-stat[data-am-filter="Near significance"] i i {
+  background: #c79bfa;
+}
+@container (max-width:770px) {
+  .am-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .am-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:380px) {
+  .am-stat {
+    grid-template-columns: minmax(65px, 1fr) 25px auto 43px;
+    gap: 6px;
+  }
+  .am-breakdown article,
+  .am-metrics button {
+    padding: 9px;
+  }
+  #am-overview {
+    padding: 9px;
+  }
+}
+
+.am-explore {
+  margin-left: 6px;
+  padding: 4px 6px;
+  gap: 5px;
+  color: #bcd8ff;
+  font-size: 11px;
+}
+#am-zoom {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 10px;
+  max-width: 100%;
+  color: #a0caff;
+  font-size: 11px;
+  background: #101a28;
+}
+#am-draw {
+  object-fit: contain;
+  width: clamp(150px, 19vw, 194px);
+  max-width: 100%;
+  height: 100px;
+}
+#am-large {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+}
+.am-smiles {
+  overflow-wrap: anywhere;
+  user-select: text;
+  color: var(--sub);
 }
