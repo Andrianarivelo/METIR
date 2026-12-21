@@ -204,13 +204,14 @@ def _agreement(feature, record, form):
     )
 
 
-def _records(feature, forms, ppm, library, index, dbs, opts, models):
+def _records(feature, forms, ppm, library, index, dbs, opts, models=None):
     """Merge a structure per ion form, retaining every database attribution."""
     mz = feature["mz"]
     extra = library.suggest(feature)
     if opts["sirius"]:
         extra.extend(_sirius(feature))
     records, masses = index
+    predicted = models.records.get(feature["key"], {}) if models else {}
     for form, shift in forms.items():
         multiplier = 2 if form.startswith("[2M") else 1
         lo = (mz / (1 + ppm / 1e6) - shift) / multiplier
@@ -225,7 +226,7 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models):
         window.extend(x for x in extra if lo <= x["mass"] <= hi)
         window.extend(
             x
-            for (_, f), x in models.records.get(feature["key"], {}).items()
+            for (_, f), x in predicted.items()
             if f == form and lo <= x["mass"] <= hi
         )
         merged = {}

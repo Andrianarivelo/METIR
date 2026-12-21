@@ -19,7 +19,7 @@ Use **Search → Auto-match** for the measured ions in the active polarity. For 
 | Flag | Interpretation |
 | --- | --- |
 | **Good** | The leader passes the existing automatic identity checks under the recorded settings. This can happen in review-only mode. Validate before reporting. |
-| **Average** | At least 45 points and support from MS², retention, SIRIUS, isotope or adduct evidence. No conflicting check or isotope-child warning. At least one condition for Good is missing. |
+| **Average** | At least 45 points and support from MS², MS2Query, MIST, retention, SIRIUS, isotope or adduct evidence. No conflicting check or isotope-child warning. At least one condition for Good is missing. |
 | **Poor** | Remaining candidates and unmatched features. Mass and biological context alone cannot qualify a candidate for Average. |
 | **Near significance** | A valid feature q just outside the significance cutoff. This separate flag can accompany any grade. It never increases the score or qualifies an ion for the significant-only search. |
 

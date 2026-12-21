@@ -106,7 +106,7 @@ def check(page, shots=None):
     assert page.locator('#am-list [data-grade="Average"]').count() == 1
     assert page.locator('#am-list [data-grade="Poor"]').count() == 4
     page.click('[data-am-review="POS/1"]')
-    page.wait_for_function("document.querySelector('#am-draw')?.naturalWidth>0")
+    page.wait_for_function("() => document.querySelector('#am-draw')?.naturalWidth>0")
     assert "purine alkaloid" in page.inner_text("#am-detail")
     assert "ChEBI 27732" in page.inner_text("#am-detail")
     page.locator(".am-switch").evaluate("el=>el.scrollIntoView({block:'start'})")
@@ -114,7 +114,7 @@ def check(page, shots=None):
         page.wait_for_selector(".toast", state="hidden")
     capture("molecules")
     page.click("#am-zoom")
-    page.wait_for_function("document.querySelector('#am-large')?.naturalWidth>0")
+    page.wait_for_function("() => document.querySelector('#am-large')?.naturalWidth>0")
     assert CAFFEINE in page.inner_text("#modal")
     capture("structure")
     page.keyboard.press("Escape")
@@ -136,7 +136,7 @@ def check(page, shots=None):
         ".am-verdict"
     )
     assert page.evaluate("JSON.stringify(p.features)") == initial
-    page.wait_for_function("document.querySelector('#am-draw')?.naturalWidth>0")
+    page.wait_for_function("() => document.querySelector('#am-draw')?.naturalWidth>0")
     capture("alternative")
     grade = page.inner_text(".am-grade")
     page.click("#am-pin")
