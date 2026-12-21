@@ -1,0 +1,149 @@
+/* File and View menus in the studio header (menus.js). */
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+.menu {
+  position: relative;
+}
+.menu-button {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 13px;
+}
+.menu-button[aria-expanded="true"] {
+  background: #1d2b3e;
+  color: var(--txt);
+}
+.menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 264px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  background: #142031;
+  border: 1px solid var(--hi);
+  border-radius: 9px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  animation: menu-in 0.11s ease-out;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.menu-pop hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.menu-pop [data-menu-item],
+.menu-pop [data-recent-file],
+.menu-pop [data-recent-book] {
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-height: 29px;
+  padding: 4px 9px 4px 4px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+  color: var(--txt);
+  font-weight: 450;
+  text-align: left;
+}
+.menu-pop [data-menu-item]:hover:not([disabled]),
+.menu-pop [data-menu-item]:focus-visible,
+.menu-pop [data-recent-file]:hover,
+.menu-pop [data-recent-book]:hover {
+  background: #21344a;
+  border-color: transparent;
+  outline: none;
+}
+.menu-pop [disabled] {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.mi-check {
+  width: 15px;
+  flex-shrink: 0;
+  color: var(--mint);
+  text-align: center;
+}
+.mi-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mi-label small {
+  color: var(--sub);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+.menu-pop kbd {
+  font: 11px/1 inherit;
+  color: var(--sub);
+  background: none;
+  white-space: nowrap;
+}
+.mi-host {
+  position: relative;
+}
+.menu-sub {
+  top: -6px;
+  left: calc(100% + 4px);
+  max-height: 70vh;
+  overflow: auto;
+}
+.mi-note {
+  margin: 4px 9px 2px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* View > Compact navigation: icons only in the left rail. */
+body.nav-compact #body nav {
+  width: 58px;
+  padding-left: 7px;
+  padding-right: 7px;
+}
+body.nav-compact #body nav button {
+  justify-content: center;
+  font-size: 0;
+  gap: 0;
+  min-height: 38px;
+  padding: 8px 0;
+}
+
+/* Browser zoom (desktop zoom is native). Zoomed viewport units would
+   otherwise grow the page beyond the window. */
+html[data-zoom] #body {
+  height: calc(100dvh / var(--ui-zoom) - 61px);
+}
+@media (max-height: 780px) {
+  html[data-zoom] #body {
+    height: calc(100dvh / var(--ui-zoom) - 52px);
+  }
+}
+@media (max-width: 1210px) {
+  .menubar {
+    margin-left: 0;
+  }
+  .menu-button {
+    padding: 4px 8px;
+  }
+}

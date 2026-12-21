@@ -14,6 +14,7 @@ from .batches import Batches
 from .fragment_link import FragmentBatch
 from .workflow import Jobs, perform, preview
 from .workspace import Library
+from .desktop_files import StudyFiles
 from .catalogs import Catalog
 
 STATIC = Path(__file__).parent / "static"
@@ -250,6 +251,21 @@ class Handler(BaseHTTPRequestHandler):
                     result = jobs.capabilities()
                 elif self.path == "/api/lcms-install" and self.local():
                     result = jobs.install(req)
+                elif self.path.startswith("/api/file/") and self.local():
+                    # Paths come only from native dialogs, never from the page.
+                    files, action = self.server.files, self.path.split("/")[-1]
+                    if action == "info":
+                        result = files.info()
+                    elif action == "recent":
+                        result = files.recent()
+                    elif action == "open":
+                        result = files.open(req)
+                    elif action == "save":
+                        result = files.save(req)
+                    elif action == "view":
+                        result = files.set_preferences(req)
+                    else:
+                        raise ValueError("Unknown file action.")
                 elif self.path.startswith("/api/library/") and self.local():
                     result = self.server.library.request(self.path.split("/")[-1], req)
                 elif self.path == "/api/match-sources":
@@ -284,9 +300,12 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.server.jobs.cancel(req["token"])
                 else:
                     result = dispatch(self.path, req)
-            payload = json.dumps(
-                result, allow_nan=False, separators=(",", ":")
-            ).encode()
+            # A study file is already JSON. Send it as read instead of re-encoding.
+            payload = (
+                result
+                if isinstance(result, bytes)
+                else json.dumps(result, allow_nan=False, separators=(",", ":")).encode()
+            )
         except Exception as exc:
             self.send(
                 json.dumps(
@@ -309,5 +328,6 @@ def serve(host="127.0.0.1", port=0, archive=None, library_path=None):
     service.jobs = Jobs()
     service.library = Library(library_path)
     service.catalog = Catalog(Path(service.library.path).parent)
+    service.files = StudyFiles(Path(service.library.path).parent)
     service.archive = archive
     return service

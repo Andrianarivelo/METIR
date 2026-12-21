@@ -1,0 +1,452 @@
+"use strict";
+// File and View menus for the studio header, plus study file handling.
+//
+// Save model
+// ----------
+// 1. Every committed edit is already autosaved as a local revision (library.js).
+// 2. File > Save also writes a portable .metir file containing the whole study
+//    object `p`: features with their pins (f.reference), Auto-match results
+//    (p.matching), search settings and reference files (p.matchSettings,
+//    p.matchFiles), statistics and every other analysis.
+// 3. On the desktop, Open and Save as use native dialogs through the local
+//    server. The chosen file is remembered, so the next Save overwrites it
+//    silently and Open recent can reopen it. A plain browser downloads a copy
+//    and opens files with the browser's file chooser instead.
+const studyFiles = (() => {
+  // ---- Configuration --------------------------------------------------------
+  const RECENT_STUDIES = 8; // local library studies listed in Open recent
+  const ZOOM_STEPS = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  const MAX_REQUEST = 128 * 1024 ** 2; // server request limit for one study
+
+  const number = (n) => Number(n).toLocaleString("en-US");
+
+  let native = false, // desktop dialogs available
+    linked = null, // {book, path, name}: the file behind the active study
+    view = { zoom: 1, compactNav: false },
+    openMenu = "";
+
+  // ---- Start-up -------------------------------------------------------------
+  /** Ask the local server whether native dialogs and stored view settings exist. */
+  async function init() {
+    if (localLibrary) {
+      try {
+        const info = await api("file/info");
+        native = info.native;
+        view = { ...view, ...info.view };
+      } catch {
+        native = false;
+      }
+    } else {
+      try {
+        view = { ...view, ...JSON.parse(localStorage.getItem("metir.view")) };
+      } catch {}
+    }
+    applyView();
+  }
+
+  // ---- Helpers --------------------------------------------------------------
+  /** File linked to the study currently open, if any. */
+  const current = () => (linked?.book === activeBook ? linked : null);
+
+  /** Default file name from the study title, safe on every platform. */
+  function fileName() {
+    const base = String(p?.title || "study")
+      .replace(/[^\w .()-]+/g, "_")
+      .trim()
+      .slice(0, 80);
+    return (base || "study") + ".metir";
+  }
+
+  /** One-line summary proving what the saved file contains. */
+  function summary(project = p) {
+    const runs = ["POS", "NEG"]
+      .filter((m) => project.matching?.[m])
+      .map((m) => `${m} ${number(project.matching[m].rows?.length || 0)} rows`);
+    const pins = Object.values(project.features || {}).filter(
+      (f) => f.reference,
+    ).length;
+    return (
+      (runs.length ? "Auto-match " + runs.join(", ") : "No Auto-match results") +
+      ` · ${number(pins)} pinned`
+    );
+  }
+
+  /** Commit a focused cell or pending note, then wait for queued revisions. */
+  async function settle() {
+    document.activeElement?.blur?.();
+    flushNote();
+    try {
+      await activeBook?.queue;
+    } catch {}
+  }
+
+  /** Close the Projects or Export dialog that offered Save, keep any other form. */
+  function leaveDialog() {
+    if ($("#modal").open && $('#modal [data-act="save"]')) close();
+  }
+
+  function busy() {
+    if (pendingJob || rawBusy) {
+      notify("Wait for the running analysis to finish.");
+      return true;
+    }
+    return false;
+  }
+
+  // ---- File actions ---------------------------------------------------------
+  /**
+   * Save the whole study. `as` forces a new file choice. On the desktop the
+   * file is written in place. In a browser a .metir copy is downloaded.
+   */
+  async function save(as = false) {
+    if (busy()) return;
+    await settle();
+    const text = JSON.stringify(p);
+    const link = current();
+    if (native && text.length < MAX_REQUEST - 1024) {
+      const r = await api("file/save", {
+        project: p,
+        path: link?.path || "",
+        saveAs: as || !link,
+        name: fileName(),
+      });
+      if (r.cancelled) return;
+      linked = { book: activeBook, path: r.path, name: r.name };
+      leaveDialog();
+      header();
+      notify(`Saved ${r.name} · ${summary()}`);
+      return;
+    }
+    // Browser download. Large studies on the desktop also take this route.
+    window.save(link?.name || fileName(), text, "application/json");
+    if (!localLibrary) dirty = false;
+    leaveDialog();
+    notify(`Saved a copy · ${summary()}`);
+  }
+
+  /** Load a study object returned from a file and link it to that file. */
+  async function load(project, name, path = "") {
+    await resetStudy(project, null, "pipeline");
+    journal("Opened " + name);
+    linked = path ? { book: activeBook, path, name } : null;
+    header();
+    notify(`Opened ${name} · ${summary()}`);
+  }
+
+  /** Open a .metir file with the native dialog or the browser chooser. */
+  async function open(path = "") {
+    if (busy()) return;
+    await settle();
+    if (native || path) {
+      const r = await api("file/open", path ? { path } : {});
+      if (r.cancelled) return;
+      return load(r.project, r.name, r.path);
+    }
+    choose(".metir,.json", async (file) =>
+      load(JSON.parse(await file.text()), file.name),
+    );
+  }
+
+  /** Reopen the latest revision of a study from the local library. */
+  async function openBook(row) {
+    if (busy()) return;
+    await finishWrites();
+    const study = await api("library/open", {
+      id: row.id,
+      revision: row.revision,
+    });
+    await resetStudy(study, row);
+    activeBook.last = snapshot(study);
+    notify(`Opened ${row.title} · ${summary()}`);
+  }
+
+  /** Small dialog with a title field for New, Rename and Save a copy. */
+  function titleDialog(heading, actionName, label, value) {
+    overlay(
+      heading,
+      `<label>Study name<input id="newtitle" maxlength="100" value="${esc(value)}"></label>
+       <div class="row">${b("space")}${action(actionName, label, "accent")}</div>`,
+    );
+    const input = $("#newtitle");
+    input.select();
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") act(actionName).catch(fail);
+    };
+  }
+  const b = (cls) => `<b class="${cls}"></b>`;
+
+  // ---- View actions ---------------------------------------------------------
+  /** Apply zoom and navigation width. Desktop zoom is native and exact. */
+  function applyView() {
+    const z = view.zoom || 1;
+    document.documentElement.style.setProperty("--ui-zoom", z);
+    // In a browser, CSS zoom scales the page. The body height compensates
+    // for zoomed viewport units (see menus.css).
+    document.documentElement.style.zoom = native || z === 1 ? "" : z;
+    document.documentElement.toggleAttribute("data-zoom", !native && z !== 1);
+    document.body.classList.toggle("nav-compact", !!view.compactNav);
+  }
+
+  async function setView(changes) {
+    view = { ...view, ...changes };
+    applyView();
+    if (native) await api("file/view", changes).catch(fail);
+    else
+      try {
+        localStorage.setItem("metir.view", JSON.stringify(view));
+      } catch {}
+  }
+
+  function zoom(step) {
+    const z = view.zoom || 1;
+    let i = ZOOM_STEPS.findIndex((s) => s >= z - 1e-6);
+    if (i < 0) i = ZOOM_STEPS.length - 1;
+    const next =
+      step === 0
+        ? 1
+        : ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + step))];
+    setView({ zoom: next });
+    notify(`Zoom ${Math.round(next * 100)}%`);
+  }
+
+  function fullScreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(fail);
+  }
+
+  // ---- Menu definitions -----------------------------------------------------
+  // Each entry: [id, label, shortcut, enabled?, checked?] or "-" for a divider.
+  function entries(name) {
+    const local = localLibrary && !p.demo;
+    if (name === "file")
+      return [
+        ["new", "New study…", "Ctrl+N"],
+        ["open", "Open…", "Ctrl+O"],
+        ["recent", "Open recent", "▸", localLibrary || native],
+        ["library", "Projects library…", ""],
+        ["history", "Revision history…", "", local && !!activeBook?.id],
+        "-",
+        ["save", "Save", "Ctrl+S"],
+        ["saveas", "Save as…", "Ctrl+Shift+S"],
+        ["copy", "Save a copy in library…", "", local],
+        ["rename", "Rename…", "", !p.demo],
+        "-",
+        ["import", "Import data…", ""],
+        ["export", "Export…", ""],
+        "-",
+        ["demo", "Example study", ""],
+      ];
+    return [
+      ["mode-POS", "Positive mode (+ POS)", "", true, mode === "POS"],
+      ["mode-NEG", "Negative mode (− NEG)", "", true, mode === "NEG"],
+      "-",
+      ["help", "Help panel", "F1", true, !$("#help-guide").hidden],
+      ["compact-nav", "Compact navigation", "", true, !!view.compactNav],
+      "-",
+      ["zoom-in", "Zoom in", "Ctrl+=", true],
+      ["zoom-out", "Zoom out", "Ctrl+−", true],
+      ["zoom-reset", `Actual size · ${Math.round((view.zoom || 1) * 100)}%`, "Ctrl+0"],
+      ["fullscreen", "Full screen", "F11", true, !!document.fullscreenElement],
+      "-",
+      ["tour", "Guided tour", ""],
+      ["manual", "User manual", ""],
+    ];
+  }
+
+  function itemHtml(e) {
+    if (e === "-") return '<hr role="separator">';
+    const [id, label, keys, enabled = true, checked] = e;
+    const role = checked === undefined ? "menuitem" : "menuitemcheckbox";
+    // The recent submenu is placed beside its item, never inside the button.
+    if (id === "recent")
+      return `<div class="mi-host"><button role="menuitem" aria-haspopup="true" data-menu-item="recent" ${enabled ? "" : "disabled"}><span class="mi-check"></span><span class="mi-label">${esc(label)}</span><kbd>${esc(keys)}</kbd></button></div>`;
+    return `<button role="${role}" data-menu-item="${id}" ${enabled ? "" : "disabled"} ${checked === undefined ? "" : `aria-checked="${!!checked}"`}><span class="mi-check">${checked ? "✓" : ""}</span><span class="mi-label">${esc(label)}</span><kbd>${esc(keys)}</kbd></button>`;
+  }
+
+  /** Header buttons. Called by header() on every render. */
+  function bar() {
+    return `<div class="menubar" role="menubar">${["file", "view"]
+      .map(
+        (n) =>
+          `<div class="menu"><button class="ghost menu-button" data-menu="${n}" role="menuitem" aria-haspopup="true" aria-expanded="${openMenu === n}">${n === "file" ? "File" : "View"}</button></div>`,
+      )
+      .join("")}</div>`;
+  }
+
+  function closeMenus() {
+    openMenu = "";
+    $$(".menu-pop").forEach((el) => el.remove());
+    $$("[data-menu]").forEach((el) => el.setAttribute("aria-expanded", "false"));
+  }
+
+  function show(name) {
+    const host = $(`[data-menu="${name}"]`)?.parentElement;
+    closeMenus();
+    if (!host) return;
+    openMenu = name;
+    host.firstElementChild.setAttribute("aria-expanded", "true");
+    host.insertAdjacentHTML(
+      "beforeend",
+      `<div class="menu-pop" role="menu">${entries(name).map(itemHtml).join("")}</div>`,
+    );
+    host.querySelector("[data-menu-item]:not([disabled])")?.focus();
+  }
+
+  /** Recent files (desktop) and recent local studies, shown as a submenu. */
+  async function showRecent(item) {
+    const anchor = item.parentElement;
+    if (anchor.querySelector(".menu-sub")) return;
+    const sub = document.createElement("div");
+    sub.className = "menu-pop menu-sub";
+    sub.setAttribute("role", "menu");
+    sub.innerHTML = '<p class="mi-note">Loading…</p>';
+    anchor.append(sub);
+    const [files, books] = await Promise.all([
+      native ? api("file/recent").catch(() => []) : [],
+      localLibrary ? api("library/list", {}).catch(() => []) : [],
+    ]);
+    if (!sub.isConnected) return;
+    const fileRows = files.map(
+      (r, i) =>
+        `<button role="menuitem" data-recent-file="${i}" title="${esc(r.path)}"><span class="mi-check"></span><span class="mi-label">${esc(r.name)}<small>${esc(r.path)}</small></span></button>`,
+    );
+    const bookRows = books
+      .slice(0, RECENT_STUDIES)
+      .map(
+        (r, i) =>
+          `<button role="menuitem" data-recent-book="${i}"><span class="mi-check"></span><span class="mi-label">${esc(r.title)}<small>v${r.revision} · ${esc(new Date(r.stamp).toLocaleString())}</small></span></button>`,
+      );
+    sub.innerHTML =
+      (fileRows.length
+        ? '<p class="mi-note">Files</p>' + fileRows.join("")
+        : "") +
+      (bookRows.length
+        ? '<p class="mi-note">On this computer</p>' + bookRows.join("")
+        : "") +
+      (fileRows.length || bookRows.length
+        ? ""
+        : '<p class="mi-note">No recent studies</p>');
+    sub.onclick = (e) => {
+      const f = e.target.closest("[data-recent-file]"),
+        r = e.target.closest("[data-recent-book]");
+      if (!f && !r) return;
+      e.stopPropagation();
+      closeMenus();
+      (f
+        ? open(files[+f.dataset.recentFile].path)
+        : openBook(books[+r.dataset.recentBook])
+      ).catch(fail);
+    };
+  }
+
+  /** Run one menu command. */
+  async function run(id) {
+    if (id === "recent") return;
+    closeMenus();
+    if (id.startsWith("mode-")) return act(id);
+    switch (id) {
+      case "new":
+        if (busy()) return;
+        return titleDialog("New study", "new", "Create study", "New study");
+      case "open":
+        return open();
+      case "library":
+        return act("project");
+      case "history":
+        return act("history");
+      case "save":
+        return save(false);
+      case "saveas":
+        return save(true);
+      case "copy":
+        return titleDialog("Save a copy in library", "fork", "Save copy", p.title);
+      case "rename":
+        return titleDialog("Rename study", "rename", "Rename", p.title);
+      case "import":
+      case "export":
+      case "demo":
+      case "tour":
+      case "manual":
+        return act(id);
+      case "help":
+        return $("#help-toggle").click();
+      case "compact-nav":
+        return setView({ compactNav: !view.compactNav });
+      case "zoom-in":
+        return zoom(1);
+      case "zoom-out":
+        return zoom(-1);
+      case "zoom-reset":
+        return zoom(0);
+      case "fullscreen":
+        return fullScreen();
+    }
+  }
+
+  // ---- Events ---------------------------------------------------------------
+  document.addEventListener("click", (e) => {
+    const top = e.target.closest("[data-menu]");
+    if (top) {
+      const name = top.dataset.menu;
+      return openMenu === name ? closeMenus() : show(name);
+    }
+    const item = e.target.closest("[data-menu-item]");
+    if (item && !item.disabled) {
+      e.stopPropagation();
+      if (item.dataset.menuItem === "recent")
+        return showRecent(item).catch(fail);
+      return run(item.dataset.menuItem).catch(fail);
+    }
+    if (!e.target.closest(".menu-pop")) closeMenus();
+  });
+  // Open the recent submenu on hover as in native menus.
+  document.addEventListener("mouseover", (e) => {
+    const item = e.target.closest('[data-menu-item="recent"]');
+    if (item && !item.disabled) showRecent(item).catch(fail);
+  });
+  // Shortcuts work everywhere, also while a cell or checkbox has focus.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const ctrl = e.ctrlKey || e.metaKey,
+        k = e.key.toLowerCase();
+      if (e.key === "Escape" && openMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        const name = openMenu;
+        closeMenus();
+        return $(`[data-menu="${name}"]`)?.focus();
+      }
+      if (openMenu && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+        const items = $$(".menu-pop:not(.menu-sub) [data-menu-item]:not([disabled])");
+        const i = items.indexOf(document.activeElement);
+        items.at((i + (e.key === "ArrowDown" ? 1 : -1)) % items.length)?.focus();
+        return e.preventDefault();
+      }
+      if (e.target.closest("#figure-editor")) return;
+      let command = "";
+      if (ctrl && !e.altKey) {
+        if (k === "s") command = e.shiftKey ? "saveas" : "save";
+        else if (k === "o") command = "open";
+        else if (k === "n" && !e.shiftKey) command = "new";
+        else if (["=", "+"].includes(e.key)) command = "zoom-in";
+        else if (e.key === "-") command = "zoom-out";
+        else if (e.key === "0") command = "zoom-reset";
+      } else if (e.key === "F11") command = "fullscreen";
+      else if (e.key === "F1") command = "help";
+      else if (e.altKey && !ctrl && ["f", "v"].includes(k)) {
+        e.preventDefault();
+        return show(k === "f" ? "file" : "view");
+      }
+      if (!command) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // A dialog may be a running job or a form. Only Save is safe there.
+      if ($("#modal").open && !["save", "saveas"].includes(command)) return;
+      run(command).catch(fail);
+    },
+    true,
+  );
+
+  return { init, bar, save, open, linked: current };
+})();

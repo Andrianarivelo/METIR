@@ -162,8 +162,8 @@ function sorted() {
 }
 function header() {
   $("#head").innerHTML =
-    `<div class="logo"><img src="mark.svg" alt="">METIR</div><div class="divider"></div>
- <button class="ghost title" data-act="project">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
+    `<div class="logo"><img src="mark.svg" alt="">METIR</div>${studyFiles.bar()}<div class="divider"></div>
+ <button class="ghost title" data-act="project" title="${esc(studyFiles.linked()?.path || "Projects")}">${icon("files")}<span>${esc(p.title)}</span>⌄</button>
  ${p.demo ? '<span class="tag warn">Synthetic demo</span>' : `<button id="save-state" class="ghost small" data-act="history">${esc(saveState())}</button>`}
  <b class="space"></b>${hosted ? btn("release", "download", "Get desktop", "soft") : ""}
  ${action("tour", icon("compass") + "Tour", "ghost", "Guided tour: explains this page and every analysis step")}${btn("import", "plus", "Import")}${btn("save", "save", "Save", "ghost")}${btn("export", "export", "Export", "accent")}`;
@@ -1241,15 +1241,11 @@ async function act(a) {
       mode = "POS";
       return resetStudy(await api("demo"));
     case "open":
-      return choose(".metir,.json", async (file) => {
-        await resetStudy(JSON.parse(await file.text()), null, "pipeline");
-        journal("Opened " + file.name);
-      });
+      // Native dialog on the desktop, browser file chooser elsewhere (menus.js).
+      return studyFiles.open();
     case "save":
-      save("METIR-study.metir", JSON.stringify(p), "application/json");
-      if (!localLibrary) dirty = false;
-      close();
-      return;
+      // The whole study, including Auto-match results and pins (menus.js).
+      return studyFiles.save();
     case "manual":
       return overlay(
         "METIR Studio · User manual",
@@ -1676,10 +1672,6 @@ document.addEventListener("keydown", (e) => {
     $("#modal").open
   )
     return;
-  if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-    e.preventDefault();
-    act("save");
-  }
   if (
     page === "explore" &&
     selected &&
@@ -1693,6 +1685,7 @@ async function start() {
   const info = await (await fetch("/api/info")).json();
   hosted = info.download;
   localLibrary = info.local;
+  await studyFiles.init();
   await resetStudy(await api("demo"), null, "pipeline");
 }
 start().catch(fail);

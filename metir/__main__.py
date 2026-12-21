@@ -23,7 +23,73 @@ def configure_compositing(mode):
         os.environ[key] = (flags + " --disable-gpu-compositing").strip()
 
 
-def create_window(app, url):
+def native_bridge(win, view, files):
+    """Let the local server show native Open and Save dialogs for study files.
+
+    The server answers each request on its own thread, while Qt dialogs must
+    run on the GUI thread. A queued signal carries the request across and a
+    threading.Event returns the chosen path. The page never supplies a path.
+    """
+    from PySide6.QtCore import QObject, Signal
+    from PySide6.QtWidgets import QFileDialog
+
+    kinds = "METIR study (*.metir *.json)"
+
+    class Bridge(QObject):
+        asked = Signal(str, str, object)
+        zoomed = Signal(float)
+
+        def __init__(self):
+            super().__init__(win)
+            self.asked.connect(self.show)
+            self.zoomed.connect(view.setZoomFactor)
+
+        def start_folder(self):
+            """Begin in the folder of the most recent study file."""
+            recent = files.recent()
+            return str(Path(recent[0]["path"]).parent) if recent else str(Path.home())
+
+        def show(self, kind, suggested, holder):
+            """GUI thread: run the dialog and hand the answer back."""
+            try:
+                win.raise_()
+                if kind == "open":
+                    path, _ = QFileDialog.getOpenFileName(
+                        win, "Open study", self.start_folder(), kinds
+                    )
+                else:
+                    path, _ = QFileDialog.getSaveFileName(
+                        win, "Save study as", str(Path(self.start_folder()) / suggested), kinds
+                    )
+                holder["answer"] = path or None
+            finally:
+                holder["event"].set()
+
+        def ask(self, kind, suggested=""):
+            """Server thread: request a dialog and wait for the person."""
+            holder = dict(event=threading.Event(), answer=None)
+            self.asked.emit(kind, suggested, holder)
+            holder["event"].wait()
+            return holder["answer"]
+
+        def open_path(self):
+            return self.ask("open")
+
+        def save_path(self, suggested):
+            return self.ask("save", suggested)
+
+        def zoom(self, factor):
+            self.zoomed.emit(float(factor))
+
+    bridge = Bridge()
+    files.bridge = bridge
+    zoom = files.preferences().get("zoom")
+    if zoom:
+        view.setZoomFactor(float(zoom))
+    return bridge
+
+
+def create_window(app, url, files=None):
     """Create the desktop shell without changing visibility or starting a loop."""
     from PySide6.QtCore import QTimer, QUrl
     from PySide6.QtGui import QColor, QDesktopServices, QIcon
@@ -168,6 +234,18 @@ def create_window(app, url):
 
     view.page().newWindowRequested.connect(external)
 
+    # View > Full screen asks the page for full screen. Show the window full
+    # screen natively and restore it when the page leaves full screen.
+    from PySide6.QtWebEngineCore import QWebEngineSettings
+
+    view.settings().setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
+
+    def full_screen(request):
+        request.accept()
+        win.showFullScreen() if request.toggleOn() else win.showNormal()
+
+    view.page().fullScreenRequested.connect(full_screen)
+
     def download(item):
         filename, _ = QFileDialog.getSaveFileName(
             win, "Save export", item.downloadFileName()
@@ -180,11 +258,13 @@ def create_window(app, url):
             item.cancel()
 
     profile.downloadRequested.connect(download)
+    if files is not None:
+        win.bridge = native_bridge(win, view, files)
     view.load(QUrl(url))
     return win
 
 
-def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False):
+def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False, files=None):
     """Start the application after choosing the WebEngine compositor."""
     configure_compositing(compositing)
     # QtWebEngineWidgets must be imported before QApplication is initialized.
@@ -192,7 +272,7 @@ def desktop(url, compositing=DEFAULT_COMPOSITING, *, smoke_test=False):
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([])
-    win = create_window(app, url)
+    win = create_window(app, url, files)
     win.show()
     if smoke_test:
         from PySide6.QtCore import QTimer
@@ -319,7 +399,7 @@ def main():
     else:
         threading.Thread(target=service.serve_forever, daemon=True).start()
         try:
-            desktop(url, args.compositing, smoke_test=args.smoke_test)
+            desktop(url, args.compositing, smoke_test=args.smoke_test, files=service.files)
         finally:
             service.shutdown()
             service.server_close()
