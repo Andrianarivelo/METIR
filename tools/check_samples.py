@@ -2,7 +2,8 @@
 
   * the Samples panel lists every injection with a checkbox,
   * ticking one injection and removing it re-aligns from memory: one
-    injection is left, its metadata row is kept, no stale feature remains,
+    injection is left, its metadata, factors and columns are kept and no
+    stale feature remains,
   * adding the removed file again restores the original three features,
   * after a restart (no cached peak lists) kept injections ask for their files,
   * "Remove all" clears the polarity and opens the processing setup directly.
@@ -46,6 +47,17 @@ def check(page, shots):
     page.wait_for_function("() => p.raw?.[mode]?.batch", timeout=120000)
     assert page.evaluate("all().length") == 3
     first = page.evaluate("all().map(f => [f.mz, f.rt]).sort()")
+    # Metadata entered by the user, including a factor, must survive removal.
+    page.evaluate(
+        """() => {
+          const s = p.samples[mode];
+          s['synthetic-1.mzML'].injection_order = '7';
+          s['synthetic-1.mzML'].diet = 'A';
+          s['synthetic-2.mzML'].diet = 'B';
+          p.sheets[mode].columns.splice(2, 0, 'diet');
+          p.sheets[mode].factors = ['diet'];
+        }"""
+    )
 
     # Panel lists both injections as kept.
     page.locator('[data-act="raw-samples"]').first.click()
@@ -77,7 +89,11 @@ def check(page, shots):
         "all().every(f => Object.keys(f.areas).join() === 'synthetic-1.mzML')"
     ), "stale areas"
     assert page.evaluate("p.files.filter(f => f.mode === mode).length") == 1
-    assert page.evaluate("Object.keys(p.sheets[mode] || {}).length") > 0
+    kept = page.evaluate("p.samples[mode]['synthetic-1.mzML']")
+    assert kept["injection_order"] == "7" and kept["diet"] == "A", kept
+    assert kept["sample_group"] == "A", kept
+    assert page.evaluate("p.sheets[mode].factors") == ["diet"]
+    assert "diet" in page.evaluate("p.sheets[mode].columns")
     assert "Samples · 1" in page.inner_text(".raw-actions")
     assert page.locator(".metrics strong").first.inner_text() == "1"
     if shots:
@@ -86,7 +102,9 @@ def check(page, shots):
     # Add the second injection again: only one upload, original result back.
     page.locator('[data-act="raw-samples"]').first.click()
     page.wait_for_selector("#sample-list tbody tr")
-    page.set_input_files("#sample-files", [FIXTURES[1]])
+    with page.expect_file_chooser() as chooser:
+        page.locator('[data-act="samples-add"]').click()
+    chooser.value.set_files([FIXTURES[1]])
     assert statuses(page)[1][0] == "synthetic-2.mzML"
     assert statuses(page)[1][1].startswith("New")
     page.locator('[data-act="samples-apply"]').click()

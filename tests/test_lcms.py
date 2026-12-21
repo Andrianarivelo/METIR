@@ -156,45 +156,48 @@ def test_sample_manager_realigns_cached_runs_exactly():
     """Removing or replacing injections re-aligns cached peak lists exactly."""
     jobs = Batches()
     full = _batch(jobs, [("A.mzML", 1), ("B.mzML", 2)])
+    settings = full["raw"]["POS"]["settings"]
     batch = full["raw"]["POS"]["batch"]
     assert jobs.cached({"batch": batch})["names"] == ["A.mzML", "B.mzML"]
-    # Remove B: nothing is uploaded, only A is re-aligned from memory.
-    token = jobs.begin(
-        {
-            "mode": "POS",
-            "names": [],
-            "settings": full["raw"]["POS"]["settings"],
-            "reuse": {"batch": batch, "keep": ["A.mzML"]},
-        }
-    )["token"]
-    removed = jobs.finish(token)
-    fresh = _batch(Batches(), [("A.mzML", 1)])
-    strip = lambda p: {
-        k: {x: v for x, v in f.items() if x != "key"} for k, f in p["features"].items()
-    }
-    assert strip(removed) == strip(fresh)
-    assert [r["name"] for r in removed["raw"]["POS"]["runs"]] == ["A.mzML"]
     # Replace A by a new upload with the same name and keep B from memory.
     replaced = _batch(
         jobs,
         [("A.mzML", 2)],
         reuse={"batch": batch, "keep": ["B.mzML"]},
-        settings=full["raw"]["POS"]["settings"],
+        settings=settings,
     )
-    assert sorted(r["name"] for r in replaced["raw"]["POS"]["runs"]) == [
-        "A.mzML",
-        "B.mzML",
-    ]
+    assert [r["name"] for r in replaced["raw"]["POS"]["runs"]] == ["A.mzML", "B.mzML"]
     assert replaced["raw"]["POS"]["runs"][0]["peaks"] == 2
-    # Different parameters or an unknown batch cannot reuse cached peaks.
+    # Only the latest batch of a polarity stays in memory.
+    assert jobs.cached({"batch": batch})["names"] == []
     batch = replaced["raw"]["POS"]["batch"]
+    # Remove A: nothing is uploaded, B is re-aligned from memory and equals
+    # a fresh alignment of that single file.
+    token = jobs.begin(
+        {
+            "mode": "POS",
+            "names": [],
+            "settings": settings,
+            "reuse": {"batch": batch, "keep": ["B.mzML"]},
+        }
+    )["token"]
+    removed = jobs.finish(token)
+    fresh = _batch(Batches(), [("B.mzML", 2)])
+
+    def strip(p):
+        return {k: {x: v for x, v in f.items() if x != "key"} for k, f in p["features"].items()}
+
+    assert strip(removed) == strip(fresh)
+    assert [r["name"] for r in removed["raw"]["POS"]["runs"]] == ["B.mzML"]
+    batch = removed["raw"]["POS"]["batch"]
+    # Different parameters or an unknown batch cannot reuse cached peaks.
     with pytest.raises(ValueError, match="original parameters"):
         jobs.begin(
             {
                 "mode": "POS",
                 "names": [],
                 "settings": {"noise": 2000},
-                "reuse": {"batch": batch, "keep": ["A.mzML"]},
+                "reuse": {"batch": batch, "keep": ["B.mzML"]},
             }
         )
     with pytest.raises(ValueError, match="no longer in memory"):
@@ -202,11 +205,7 @@ def test_sample_manager_realigns_cached_runs_exactly():
             {
                 "mode": "POS",
                 "names": [],
-                "settings": {},
-                "reuse": {"batch": "missing", "keep": ["A.mzML"]},
+                "settings": settings,
+                "reuse": {"batch": "missing", "keep": ["B.mzML"]},
             }
         )
-    # Only the most recent batches stay in memory.
-    for _ in range(Batches.KEEP):
-        _batch(jobs, [("A.mzML", 1)])
-    assert jobs.cached({"batch": batch})["names"] == []
