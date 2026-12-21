@@ -21,7 +21,15 @@ class Batches:
         # A browser may poll while the HTTP worker is still serializing a
         # completed study. Remember only recent tokens, never the study data.
         self._finished = deque(maxlen=32)
+        # Processed injections of recent alignments, kept in memory only for
+        # this app session. They let the sample manager remove or replace
+        # injections and re-align exactly, without reading the files again.
+        self._kept = {}
         self._lock = threading.Lock()
+
+    # Aligned batches held in memory at most, oldest dropped first. Re-aligned
+    # batches share the same run objects, so this does not multiply memory.
+    KEEP = 4
 
     def begin(self, data):
         """Check the whole selection before any multi-GB binary uploads."""
@@ -30,7 +38,8 @@ class Batches:
         if mode not in ("POS", "NEG"):
             raise ValueError("Choose POS or NEG.")
         names = data["names"]
-        if not isinstance(names, list) or not names:
+        reused = self._reuse(data.get("reuse"), mode, opts, names)
+        if not isinstance(names, list) or not (names or reused):
             raise ValueError("Select one or more injections.")
         for name in names:
             validate_name(name)
@@ -52,6 +61,8 @@ class Batches:
                 mode=mode,
                 settings=opts,
                 names=names,
+                reused=reused,
+                order=[n for n in data.get("order") or [] if isinstance(n, str)],
                 runs={},
                 busy={},
                 workers=min(workers, len(names)),
@@ -59,6 +70,38 @@ class Batches:
             )
             self._expiry(key)
         return {"token": key}
+
+    def cached(self, data):
+        """Report which injections of an aligned batch are still in memory."""
+        with self._lock:
+            kept = self._kept.get(data.get("batch") or "")
+            return {"names": sorted(kept["runs"]) if kept else []}
+
+    def _reuse(self, reuse, mode, opts, names):
+        """Return cached runs to re-align with new uploads, by file name.
+
+        A freshly uploaded file with the same name replaces the cached one.
+        Re-alignment must use the original settings, otherwise cached peak
+        lists and new ones would come from different detection thresholds.
+        """
+        if not reuse:
+            return {}
+        keep = reuse.get("keep")
+        if not isinstance(keep, list) or len(set(keep)) != len(keep):
+            raise ValueError("Select distinct injections to keep.")
+        with self._lock:
+            kept = self._kept.get(reuse.get("batch") or "")
+        if not kept or kept["mode"] != mode:
+            raise ValueError(
+                "The processed injections are no longer in memory. "
+                "Select the original files again."
+            )
+        if kept["settings"] != opts:
+            raise ValueError("Re-alignment must use the original parameters.")
+        missing = [n for n in keep if n not in kept["runs"]]
+        if missing:
+            raise ValueError("Select the original files for " + ", ".join(missing))
+        return {n: kept["runs"][n] for n in keep if n not in names}
 
     def _expiry(self, key):
         """Clear abandoned partial uploads even if the tab was closed."""
@@ -178,7 +221,12 @@ class Batches:
             if not job or job["busy"] or len(job["runs"]) != len(job["names"]):
                 raise ValueError("Run every injection before alignment.")
             job["busy"][-1] = dict(name="Alignment", stage="Starting", progress=0)
-            runs = [job["runs"][i] for i in range(len(job["names"]))]
+            runs = [job["runs"][i] for i in range(len(job["names"]))] + list(
+                job["reused"].values()
+            )
+            # List kept injections in their previous order, new ones last.
+            order = {n: i for i, n in enumerate(job["order"])}
+            runs.sort(key=lambda r: order.get(r["summary"]["name"], len(order)))
         alignment = time.monotonic()
         try:
             result = assemble(
@@ -190,10 +238,19 @@ class Batches:
                 elapsedSeconds=round(completed - job["started"], 3),
                 alignmentSeconds=round(completed - alignment, 3),
             )
+            batch = secrets.token_hex(16)
+            result["raw"][job["mode"]]["batch"] = batch
             with self._lock:
                 if key not in self._active:
                     raise ValueError("LC-MS batch cancelled.")
                 self._finished.append(key)
+                self._kept[batch] = dict(
+                    mode=job["mode"],
+                    settings=job["settings"],
+                    runs={r["summary"]["name"]: r for r in runs},
+                )
+                while len(self._kept) > self.KEEP:
+                    self._kept.pop(next(iter(self._kept)))
             return result
         finally:
             self.abort(key)

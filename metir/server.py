@@ -191,6 +191,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = jobs.finish(req["token"])
                 elif self.path == "/api/lcms-status":
                     result = jobs.status(req["token"])
+                elif self.path == "/api/lcms-cached":
+                    result = jobs.cached(req)
                 elif self.path == "/api/lcms-capabilities":
                     result = jobs.capabilities()
                 elif self.path == "/api/lcms-install" and self.local():
