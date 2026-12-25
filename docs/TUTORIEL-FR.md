@@ -6,7 +6,7 @@
 
 ## Démarrer
 
-[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec quatorze GIF. Dans METIR, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
+[Le manuel illustré](MANUAL.md) présente les étapes en anglais avec seize animations. Dans METIR, ouvre **Guide → Illustrated manual** pour le consulter hors ligne.
 
 Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, choisis **Amino acids**. Parmi les 13 signaux testés, 5 ont un q inférieur à 0,05. Examine les changements, l’ACP du bloc et les mesures individuelles. Les anneaux indiquent, de l’extérieur vers le centre, la détection, le sens de variation, la significativité et ton appréciation biologique.
 
@@ -16,7 +16,7 @@ Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les sy
 
 Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
 
-[Télécharge METIR Studio v0.5.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
+[Télécharge METIR Studio v0.7.0 pour ton ordinateur](../README.md#start-here). Python, Java et la base locale ChEBI sont inclus.
 
 - **Windows x64** — lance le fichier `.exe`, puis ouvre **METIR Studio** depuis le menu Démarrer.
 - **Mac** — dans **menu Pomme → À propos de ce Mac**, repère la puce Apple ou le processeur Intel. Ouvre le `.dmg` correspondant et glisse **METIR** dans **Applications**.
@@ -47,7 +47,7 @@ Sous macOS ou Linux, lance `python3 install.py` depuis le dossier décompressé.
 
 ## Combiner RPOS et RNEG
 
-Dans METIR Studio v0.5.0, ouvre **Combine** depuis le menu de gauche. Pour essayer sans tes données, choisis **Try simulated ion families and shared pathways** dans la démo.
+Ouvre **Combine** depuis le menu de gauche. Pour essayer sans tes données, choisis **Try simulated ion families and shared pathways** dans la démo.
 
 1. Importe les deux tables alignées d’origine dans la même étude, chacune dans son mode. Ajoute les candidats SIRIUS et les classeurs ASCA+ correspondants. Si tu as déjà deux projets, ouvre le premier, puis **Combine** et sélectionne l’autre fichier `.metir`. METIR crée une copie.
 2. Choisis l’identifiant unique du prélèvement. Un identifiant animal répété à plusieurs phases ne suffit pas. Pour commencer sans les aires, garde **Coverage only**. Sinon, choisis le facteur commun et vérifie le sens du contraste. **Paired** nécessite un sujet unique dans chaque groupe.
@@ -83,7 +83,7 @@ Le bouton **Tour** propose 21 étapes. Dans **Guide**, tu peux commencer directe
 6. Sans noms de molécules, essaie **Spearman clusters** ou **Neural map**. Les groupes appris sur la cohorte restent exploratoires. Teste-les sur une cohorte indépendante. Pour tes propres listes, colle un tableau sans en-tête dans **Feature GMT** avec un nom, une description et un identifiant par colonne.
 7. Exporte **Mapping CSV**, **Sets CSV** et **Scores CSV**, puis sauvegarde le projet. Un signal d’abondance ne suffit pas à démontrer une activation biologique.
 
-## Reprendre l'étude RPPOS dans la version de développement
+## Reprendre l'étude RPPOS
 
 1. Dans **Pipeline**, nomme le projet et choisis **POS**. Ouvre **Import MZmine table** pour garder les identifiants de la table alignée. Pour un nouvel alignement, choisis **Process injections**. Les identifiants changeront.
 2. Sous **Metadata**, charge le classeur des animaux avec **Metadata**, puis la séquence avec **Injection order**. Vérifie la feuille, la clé de correspondance et les conflits avant de valider. La table de référence contient 99 échantillons biologiques et 29 QC. Conserve les positions réelles, y compris les trous laissés par les sept injections sans aire alignée.
@@ -122,15 +122,36 @@ Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif 
 
 ## Demander une seule probabilité par ion
 
-Ouvre **Search → Settings → Identification workflow** et choisis **Open-world odds**. Enregistre, puis lance **Auto-match**. Chaque ion doit avoir un spectre MS² associé.
+**Open-world odds** donne un seul pourcentage par ion, par exemple 96 %. La réponse « aucun de ceux-ci » reste toujours possible.
 
-METIR compare le spectre aux références mesurées. Il découpe aussi chaque structure candidate avec des « ciseaux virtuels » pour vérifier si les morceaux expliquent les fragments. Il affiche ensuite la probabilité que le premier candidat soit correct. La réponse « aucun de ceux-ci » reste toujours possible.
+![Choisir Open-world odds, lancer Auto-match et comparer un nom épinglé, un isomère non résolu et un ion sans épingle](../metir/static/guide-odds.gif)
 
-- À partir de **85 %**, le nom est épinglé. Choisis **Strict** (95 %) si beaucoup de tes composés risquent de manquer dans les bases.
-- Sous **Reference libraries**, installe **Extended MS²** (2,3 Go, une seule fois) pour obtenir beaucoup plus de noms.
-- « (isomer not resolved) » signifie que plusieurs stéréoisomères restent possibles. La fragmentation ne permet pas de choisir.
+1. Relie d’abord les spectres MS² mesurés. Sans spectre, un ion porte la mention **Not judged**.
+2. Ouvre **Search → Settings** et choisis **Open-world odds** sous **Identification workflow**.
+3. Sous **Reference libraries**, clique sur **Download GNPS2 collections** (2,3 Go, une seule fois). Dans notre test, cette bibliothèque a doublé le nombre de noms corrects.
+4. Enregistre, puis lance **Auto-match**. À partir de **85 %**, le nom est épinglé. Choisis **Strict** (95 %) si une erreur coûte cher.
+5. Sélectionne un ion et lis **What the odds rest on**.
 
-Une épingle reste une annotation probable. Confirme les résultats importants avec un standard. [Détails en anglais](AUTO_MATCH.md#open-world-odds).
+**Comment ça marche ?** METIR compare le spectre aux références mesurées. Il découpe aussi chaque structure candidate avec des « ciseaux virtuels » et vérifie si les morceaux expliquent les fragments. Il peut donc juger un composé sans spectre de référence.
+
+**Est-ce fiable ?** Le test porte sur 4 476 spectres publics de composés purs. Chaque question est posée deux fois, dont une sans la bonne réponse dans les bases. Les deux méthodes ont reçu les mêmes spectres de référence.
+
+| Méthode et bibliothèque | Noms corrects | Erreurs | Précision |
+| --- | ---: | ---: | ---: |
+| Evidence tiers, GNPS | 148 | 34 | 81 % |
+| **Open-world odds, GNPS** | **336** | 36 | **90 %** |
+| Evidence tiers, bibliothèque étendue | 406 | 76 | 84 % |
+| **Open-world odds, bibliothèque étendue** | **687** | 75 | **90 %** |
+
+**Garde en tête ces limites.**
+
+- Une partie du gain vient des noms épinglés dont le stéréoisomère reste ouvert. Ils portent la mention « (isomer not resolved) ».
+- Avec la bibliothèque étendue, le pourcentage affiché était trop élevé d’environ 3 points.
+- Pour les composés rares, mesurés par un seul laboratoire, il était beaucoup trop élevé.
+- Les anciennes méthodes ont été testées sans MS2Query ni SIRIUS.
+- Aucune étude biologique réelle n’a été testée. Confirme les résultats importants avec un standard.
+
+[Fonctionnement détaillé](AUTO_MATCH.md#open-world-odds) · [Test complet](ANNOTATION_VALIDATION.md#open-world-odds) (en anglais)
 
 ## Examiner toutes les molécules
 

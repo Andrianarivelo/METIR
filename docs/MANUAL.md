@@ -2,9 +2,9 @@
 
 Work from a measured ion to a hypothesis you can check. The examples below use **simulated data**. You can try the complete workflow without opening a private study.
 
-**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [RPOS + RNEG](#combine-rpos-and-rneg), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
+**New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [Auto-match](#auto-match-molecules), [RPOS + RNEG](#combine-rpos-and-rneg), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
 
-> Open **Guide → Illustrated manual** for offline help. [METIR Studio v0.5.0](../README.md#start-here) includes Combine and the optional retention time correction.
+> Open **Guide → Illustrated manual** for offline help. [METIR Studio v0.7.0](../README.md#start-here) adds Open-world odds, a study manager and Doctor.
 
 ## Your first session
 
@@ -167,7 +167,7 @@ Choose **Evidence steps and tolerances → LC method**. In the standards table s
 
 Filter the run by **Standard supported**, **Putative structure**, **Putative class**, **Unresolved** or **Unknown**. **Features CSV** and **Evidence CSV** join by `feature_key`. Review the QC, leading candidate, competitors and formula separately from any CANOPUS prediction. The neutral group links reciprocal adducts with the same accepted structure in this polarity. Pinning a candidate manually preserves the recorded run level.
 
-**Open-world odds** states one confidence per ion and always keeps "none of these" as a possible answer. It compares the MS² spectrum with reference spectra and with computed pieces of every candidate. Leaders at 85% or more are pinned by default. Install **Extended MS²** under **Reference libraries** for many more matches. Stereoisomers stay unresolved. See [Open-world odds](AUTO_MATCH.md#open-world-odds).
+**Open-world odds** states one confidence per ion and always keeps "none of these" as a possible answer. It also judges compounds without a reference spectrum. [Follow the steps](#ask-for-one-confidence-per-ion).
 
 The desktop can download LIPID MAPS structures (about 4 MB) and the MS-DIAL VS69 lipid library (about 25 MB POS or 40 MB NEG) when spectra are linked. METLIN requires an authorized local export. HMDB experimental MS/MS XML is a separate import. A study MSP needs an explicit experimental or measured SpectrumType for Classic. Inspect the active indexes in **Methods & validation**.
 
@@ -180,6 +180,25 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 3. Use **Review matches** to compare candidates, structures and points. **Evidence CSV** includes retained alternatives and original ranks. Look up an exact feature with # followed by its ID. Missing checks add zero. Human records contribute context across species. Rat serum, rat plasma and mouse plasma have separate provenance.
 4. By default **Good** requires 75 points, a 10-point lead when alternatives exist and a corroborated MS² reference or authentic retention time. The score is a ranking heuristic. **?** flags a provisional name. A tie or unresolved stereochemistry stays in review. Manual pins and explicit unpins are protected on reruns. Check an authentic standard before claiming an identification.
 5. In **ASCA+**, switch between **All**, **Significant** and **Named**. These filters preserve the fitted model and effect percentages. Live plots and tables follow your pins. Raw IDs remain in the project and exported tables.
+
+### Ask for one confidence per ion
+
+![Choosing Open-world odds and comparing a pinned name, a name with an open isomer and an ion that stays unpinned](../metir/static/guide-odds.gif)
+
+1. Link the measured MS² spectra first. An ion without a spectrum is **Not judged**.
+2. Open **Search → Settings** and choose **Open-world odds** under **Identification workflow**. **Min confidence** starts at 0.85. **Strict** asks for 95% and **Exploratory** for 75%.
+3. Under **Reference libraries**, choose **Download GNPS2 collections** for many more matches. The download is 2.3 GB, once. The library then works offline.
+4. Save the settings and run **Auto-match**. A name is pinned when its confidence reaches the minimum, at least one fragment supports it and no other check conflicts.
+5. Select an ion and read **What the odds rest on**. It shows the chance that none of the candidates is correct, the closest reference spectrum and the fragments that the computed pieces explain.
+
+| You see | It means |
+| --- | --- |
+| 96% confidence | In our test about 96 of 100 names at this level were right. Your samples can differ. |
+| (isomer not resolved) | The atoms are connected this way, but the stereoisomer is open. The pin has no exact structure key. |
+| (tautomer not resolved) | The structures differ only in the position of hydrogens. |
+| Not judged | The ion has no usable spectrum. The reason states what is missing. |
+
+**Don't trust the percentage blindly.** With the extended library it was about 3 points too high in our test. It was much too high for compounds that only one laboratory has measured. Mixed spectra and very weak signals can add errors. Confirm important names with an authentic standard. The [full test](ANNOTATION_VALIDATION.md#open-world-odds) lists results and limits.
 
 ### Review every feature
 
@@ -416,6 +435,8 @@ Plot CSV and full analysis CSV serve different questions. For a filtered feature
 
 | Symptom | First check |
 | --- | --- |
+| Open-world odds is missing | Install METIR Studio v0.7.0 or later. |
+| Open-world odds says Not judged | Link the measured MS² spectra. Check that the spectrum has fragments below the precursor and a fitting ion form. |
 | Combine is missing | Install METIR Studio v0.5.0 or later. Open both polarities in the same project or use Combine to add a second project. |
 | Pathways is missing | Install METIR Studio v0.4.0 or later. |
 | Blocks, Style or Browse spectra is missing | Install METIR Studio v0.3.0 or later and reopen the project. |

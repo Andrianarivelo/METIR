@@ -11,12 +11,32 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 
 ## Start here
 
-**Version 0.6.0 on main** includes a study manager, linked file auto-save, Doctor, and the [animated tutorials](#animated-tutorials). For this version, [download the source](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip), extract the folder and follow the steps below. The published v0.5.0 downloads further down predate these changes.
+**[METIR Studio v0.7.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.7.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
 
-### Set up this version
+| Platform | Download | How to install |
+| --- | --- | --- |
+| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Windows-x64-Setup.exe) | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
+| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-macOS-arm64.dmg) | Open the image, drag **METIR** into **Applications** and eject the image. |
+| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-macOS-x86_64.dmg) | Drag **METIR** into **Applications** and eject the image. |
+| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Linux-amd64.deb) | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
+| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Linux-x86_64.tar.gz) | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
 
-1. On Windows, double-click **Install METIR.cmd** for the core app or **Install all.cmd** for the app, available reference libraries and local tools. From a terminal with Python 3.12, use `python install.py --databases` for the core app and databases, or `python install.py --all` to add the available tools.
-2. Open **File → Doctor and setup**. The first check is offline. Select **Databases** or **Select all**, check the estimated size, then choose **Install selected**. Retry after an interruption to skip completed components. **Doctor.cmd** and `python run_metir.py --doctor` also check the installation.
+On a Mac, check **Apple menu → About This Mac**. An M-series chip uses the Apple silicon download. Both Mac builds are tested on macOS 15.
+
+Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple notarization. If your system blocks a download, use the [Conda instructions](#install-with-conda).
+
+[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/workflows/release.yml)
+
+> **New in v0.7.0** · [Open-world odds](#how-sure-is-this-name) states one confidence per ion and can answer "none of these". This release also adds a [study manager](#save-and-resume-a-study) with linked file auto-save, **Doctor** for databases and tools, and [animated tutorials](#animated-tutorials). [All changes](CHANGELOG.md)
+
+**First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
+
+**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
+
+### Add databases and tools
+
+1. Open **File → Doctor and setup**. The first check is offline. Select **Databases** or **Select all**, check the estimated size, then choose **Install selected**. Retry after an interruption to skip completed components.
+2. For Open-world odds, open **Search → Settings → Reference libraries** and choose **Download GNPS2 collections** (2.3 GB, once). Doctor doesn't download this optional library.
 3. Keep the desktop profile on a local NTFS volume on Windows. The private model environment needs directory links. Allow several GB for models and runtimes. Some tools require separate accounts. Import authorized METLIN and experimental HMDB spectra from **Search → Settings**. No spectra are submitted by Doctor.
 
 ### Save and resume a study
@@ -26,35 +46,13 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 - **File → Auto-save linked studies** updates both files after edits. It starts off. Local recovery revisions continue independently for non-demo studies. File pickers remember the most recently used folder. In a browser, allow multiple downloads for the study and its metadata. The hosted preview cannot update local files.
 - Save after a job finishes and apply any open settings form. Studies retain both polarities, metadata, analysis results, candidate rankings, pins, notes, editable figure panels and plot styles. Use **Save as** if an external program has changed the linked file.
 
-### Previously published installers
-
-> **New in v0.5.0** · [Combine RPOS and RNEG](docs/MANUAL.md#combine-rpos-and-rneg), review adducts and isotopes, compare shared pathways and generate an illustrated French report.
-
-**[Read the illustrated user manual](docs/MANUAL.md)** · [Format guide](docs/MANUAL.md#choose-a-starting-point) · [Pathways](docs/MANUAL.md#compare-pathways-and-learned-groups) · [Compare blocks](docs/MANUAL.md#compare-molecular-blocks) · [Style a plot](docs/MANUAL.md#style-a-plot) · [Assemble a figure](docs/MANUAL.md#assemble-a-figure)
-
-**[METIR Studio v0.5.0](https://github.com/Andrianarivelo/METIR/releases/tag/v0.5.0)** includes Python, Java, embedded mzmine processing and a searchable library of 33,352 ChEBI records. Choose one download for your computer.
-
-| Platform | Download | How to install |
-| --- | --- | --- |
-| Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Windows-x64-Setup.exe) · 283 MB | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
-| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-macOS-arm64.dmg) · 308 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
-| Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-macOS-x86_64.dmg) · 333 MB | Drag **METIR** into **Applications** and eject the image. |
-| Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Linux-amd64.deb) · 375 MB | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
-| Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/METIR-Linux-x86_64.tar.gz) · 356 MB | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
-
-On a Mac, check **Apple menu → About This Mac**. An M-series chip uses the Apple silicon download. Both Mac builds were tested on macOS 15.
-
-Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple notarization. If your system blocks a download, use the [Conda instructions](#install-with-conda).
-
-[SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/runs/50457811246)
-
-**First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
-
 ### Install from source
 
-For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For the exact source used to build the installers, download the [v0.5.0 source ZIP](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.5.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
+For Conda, VS Code or a local Python environment, [download main](https://github.com/Andrianarivelo/METIR/archive/refs/heads/main.zip) and extract it, or update your existing checkout. For the exact source used to build the installers, download the [v0.7.0 source ZIP](https://github.com/Andrianarivelo/METIR/archive/refs/tags/v0.7.0.zip). Open a terminal in the folder containing `install.py` and `environment.yml`.
 
 Choose [Conda](#install-with-conda) or [Python 3.12](#install-with-python). Both installers download the dependencies, run **METIR Doctor** and open the desktop window. The Java runtime for the [embedded mzmine modules](docs/MZMINE.md) is supplied automatically. Allow several GB of free space for installation and extra space for your study files.
+
+On Windows, double-click **Install METIR.cmd** for the core app or **Install all.cmd** for the app, available reference libraries and local tools. From a terminal with Python 3.12, use `python install.py --databases` for the core app and databases, or `python install.py --all` to add the available tools. **Doctor.cmd** and `python run_metir.py --doctor` check the installation.
 
 ### Install with Conda
 
@@ -114,7 +112,7 @@ The Windows desktop uses software compositing for web content to avoid flashing 
 
 ## Animated tutorials
 
-These short recordings use synthetic data in the current source version. Expand a tutorial to watch it. The gold outline marks the next control.
+These short recordings use synthetic data. Expand a tutorial to watch it. The gold outline marks the next control.
 
 <details>
 <summary><strong>From a peak table to Study PCA</strong> · 21 seconds</summary>
@@ -138,11 +136,37 @@ These short recordings use synthetic data in the current source version. Expand 
 
 ![Choose Evidence tiers, review the caffeine candidate and open the explanation for its fragment match](docs/tutorials/auto-match.gif)
 
-[Compare the three matching workflows and pinning policies](docs/AUTO_MATCH.md)
+[Compare the four matching workflows and pinning policies](docs/AUTO_MATCH.md)
 
 </details>
 
 ## Try the new tools
+
+### How sure is this name?
+
+**Open-world odds** is a new Auto-match workflow. It states one confidence per ion, for example 96%, and "none of these" is always a possible answer.
+
+- It compares the measured MS² spectrum with reference spectra.
+- It cuts each candidate structure with **virtual scissors** and checks whether the pieces explain the fragments. This also works for a compound without a reference spectrum.
+- It pins a name from 85% confidence. When only the stereoisomer is unknown, the name says "(isomer not resolved)".
+
+![Choose Open-world odds, run Auto-match and compare a pinned name, a name with an open isomer and an ion that stays unpinned](metir/static/guide-odds.gif)
+
+1. Link your MS² spectra. Then open **Search → Settings**, choose **Open-world odds** under **Identification workflow** and save.
+2. For more matches, choose **Download GNPS2 collections** under **Reference libraries** (2.3 GB, once). This doubled the correct pins in our test.
+3. Run **Auto-match**. Select an ion and read **What the odds rest on**.
+4. Choose **Strict** (95%) in the settings when errors are costly.
+
+**How well does it work?** We asked 4,476 public spectra twice, once normally and once with the true answer removed from the databases. Both workflows had the same reference spectra. Errors include pins made after the answer was removed.
+
+| Workflow and library | Right pins | Errors | Precision |
+| --- | ---: | ---: | ---: |
+| Evidence tiers, GNPS | 148 | 34 | 81% |
+| **Open-world odds, GNPS** | **336** | 36 | **90%** |
+| Evidence tiers, extended library | 406 | 76 | 84% |
+| **Open-world odds, extended library** | **687** | 75 | **90%** |
+
+**Know the limits.** Part of the gain comes from naming compounds with an open stereoisomer. With the extended library the stated confidence was about 3 points too high, and it was much too high for rare compounds. The older workflows ran without MS2Query and SIRIUS. All test spectra came from pure compounds, so confirm important names with a standard. [Read the full test](docs/ANNOTATION_VALIDATION.md#open-world-odds) · [How it decides](docs/AUTO_MATCH.md#open-world-odds) · [Tutoriel en français](docs/TUTORIEL-FR.md#demander-une-seule-probabilité-par-ion)
 
 ### Which candidates agree across RPOS and RNEG?
 
@@ -185,7 +209,7 @@ In **Explore**, click **Style** below a plot. Choose a palette, adjust text and 
 
 ![Style two panels, switch layouts and download a figure with its plotted data](metir/static/guide-board.gif)
 
-Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** includes vector PDF, editable SVG, sized PNG and one CSV per panel. Version 0.6.0 saves the board in the study. Re-add panels after rerunning the analysis to refresh their values. [See the styling and export tutorial](docs/MANUAL.md#style-a-plot).
+Choose **Export → Figure board** to revisit the layout. **All + CSV.zip** includes vector PDF, editable SVG, sized PNG and one CSV per panel. The study saves the board. Re-add panels after rerunning the analysis to refresh their values. [See the styling and export tutorial](docs/MANUAL.md#style-a-plot).
 
 ### Work with other instruments and software
 
@@ -229,7 +253,7 @@ The ChEBI curation team and contributors at EMBL-EBI provide release 258 under [
 
 ## Identify features
 
-On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match significant** to search only features that pass the selected effect’s cutoff. Choose **Review all** to inspect every feature in the polarity while preserving current pins.
+Use **Search → Auto-match** to rank candidates or **ASCA+ → Match significant** to search only features that pass the selected effect’s cutoff. Choose **Review all** to inspect every feature in the polarity while preserving current pins.
 
 1. Open **Overview** and select **Good**, **Average**, **Poor** or **Near significance** to see the corresponding ions.
 2. Select **Review** at the right of a row. Compare structures, families, database records and evidence. **Next check** suggests how to resolve uncertainty.
@@ -237,7 +261,7 @@ On `main`, use **Search → Auto-match** to rank candidates or **ASCA+ → Match
 
 ![Review a synthetic run, inspect structures and see how a manual pin affects the list](metir/static/guide-matching.gif)
 
-The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 15 animated tutorials.
+The [matching guide](docs/AUTO_MATCH.md#review-a-molecule) explains the grades, cutoff window and CSV. The [offline guide](docs/MANUAL.md) includes 16 animated tutorials.
 
 Choose **Search → Settings → Identification workflow**. **Combined evidence** is the default. **Classic database workflow** checks reference coverage and combined spectral similarity. **Evidence tiers** prioritizes paired standards and experimental spectra, tests competing structures and reports classes separately. **Open-world odds** states how likely the first candidate is right, with "none of these" as a possible answer, and also scores compounds without a reference spectrum. All four support **ASCA+ → Match significant**. See [criteria, data formats and limitations](docs/AUTO_MATCH.md#evidence-tiers) and the [validation of Open-world odds](docs/ANNOTATION_VALIDATION.md#open-world-odds).
 
@@ -309,7 +333,7 @@ Import the two polarities separately, then use [Combine](docs/MANUAL.md#combine-
 
 [Download an installer](#start-here) and save a copy of important projects before upgrading. Keep portable installations together with their `_internal` folder. Projects and revision history are stored separately from the app.
 
-To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/download/v0.5.0/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
+To check the download, compare the SHA-256 hash of your file with its entry in [SHA256SUMS](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/SHA256SUMS). Use `Get-FileHash .\METIR-Windows-x64-Setup.exe` in PowerShell, `shasum -a 256 METIR-macOS-*.dmg` on macOS, or `sha256sum METIR-Linux-*` on Linux.
 
 After installing, run **Doctor** in a terminal to verify the offline library, the embedded mass detector, the desktop dependencies and the sample analysis.
 
@@ -346,6 +370,9 @@ The native shell uses PySide6 with an in-memory WebEngine profile and a loopback
 | [metir/pathways.py](metir/pathways.py) and [panel definitions](metir/data/panels.tsv) | Local set comparisons, structure mapping, enrichment, correlation clustering and the Kohonen map |
 | [metir/insights.py](metir/insights.py) and [metir/neural.py](metir/neural.py) | Adjusted effects, rank associations, enrichment and local neural models |
 | [metir/reference.py](metir/reference.py) and [tools/build_chebi.py](tools/build_chebi.py) | Offline lookup, adduct scanning and reference generation |
+| [metir/automatch.py](metir/automatch.py), [metir/catalogs.py](metir/catalogs.py) | Auto-match workflows and local reference libraries |
+| [metir/open_world.py](metir/open_world.py), [metir/scissors.py](metir/scissors.py) | Open-world odds, its confidence and computed fragmentation |
+| [metir/extended.py](metir/extended.py) | Download and index of the public GNPS2 collections |
 | [metir/tables.py](metir/tables.py) | Spreadsheet and structured text readers |
 | [metir/chem.py](metir/chem.py) | RDKit checks, reference hints and external queries |
 | [metir/static](metir/static) | Charts, navigation and review state |
@@ -361,9 +388,9 @@ python tools/notices.py
 python tools/package_desktop.py
 ```
 
-Run `python tools/check_dual.py`, `python tools/check_pathways.py`, `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
+Run `python tools/check_dual.py`, `python tools/check_pathways.py`, `python tools/check_blocks.py`, `python tools/check_figures.py`, `python tools/check_discovery.py`, `python tools/check_open_world.py` and `python tools/check_tour.py --narrow` with Chromium installed to verify the interactive workflows using temporary study libraries. Set `METIR_CHROMIUM` to the browser executable if needed.
 
-The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, `python tools/check_pathways.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed. Use `python tools/build_logo.py` to record the animated README logo from the desktop SVG.
+The [manual](docs/MANUAL.md) is also available offline through **Guide → Illustrated manual**. After editing it, install Python-Markdown with `python -m pip install markdown` and run `python tools/build_guide.py`. To refresh the GIFs, run `python tools/check_figures.py --shots build/guide` with a fresh directory, `python tools/check_blocks.py --shots build/guide`, `python tools/check_pathways.py --shots build/guide`, then `python tools/build_guide.py --shots build/guide` with FFmpeg installed. Run `python tools/record_tutorials.py` for the Auto-match and Open-world odds recordings. Use `python tools/build_logo.py` to record the animated README logo from the desktop SVG.
 
 Plot and ZIP writers are bundled for offline use. To update the bundle, run `npm ci` and `node build.mjs` inside [tools/writers](tools/writers). See the [writer licenses](metir/static/writers-LICENSE.txt) and [DejaVu font license](metir/static/DejaVu-LICENSE.txt). Ordinary installs require no Node toolchain.
 

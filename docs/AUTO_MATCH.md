@@ -4,7 +4,7 @@ Use **Search → Auto-match** for the measured ions in the active polarity. For 
 
 ## Pinning options
 
-Open **Search → Settings → Pinning options**, enable automatic pins and choose a policy. Save settings, then run **Auto-match** or **ASCA+ → Match significant**. Each polarity remembers its own choice. **Review all** preserves existing assignments. Manual pins, explicit unpins and imported choices stay protected on reruns.
+Open **Search → Settings → Pinning options**, enable automatic pins and choose a policy. Save settings, then run **Auto-match** or **ASCA+ → Match significant**. Each polarity remembers its own choice. **Open-world odds** keeps a separate policy, which starts at **MS² supported**. **Review all** preserves existing assignments. Manual pins, explicit unpins and imported choices stay protected on reruns.
 
 | Policy | What appears in live plots |
 |---|---|
@@ -50,6 +50,8 @@ For a reproducible offline comparison on the example POS study, run `tools/Bench
 ## Open-world odds
 
 Select **Search → Settings → Identification workflow → Open-world odds**. Save the settings, then choose **Auto-match**. Every ion needs a linked MS² spectrum. The workflow runs offline and doesn't use MIST, MS2Query or SIRIUS.
+
+![Choose Open-world odds, run Auto-match and compare a pinned name, a name with an open isomer and an ion that stays unpinned](../metir/static/guide-odds.gif)
 
 The other workflows add points. This one answers a single question. **How likely is it that the first candidate is right?** "None of these" is always a possible answer, because the true compound may be missing from every database.
 

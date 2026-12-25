@@ -41,7 +41,7 @@ HMDB_URLS = (
 HMDB_SIZE = 953913010
 HMDB_SHA256 = "260ffcfa1e284de1390866aaaf5694b13a6dd68f7b77a6587669c6fffb59340b"
 USER_AGENT = (
-    "METIR/0.6.0 (desktop mass spectrometry; https://github.com/Andrianarivelo/METIR)"
+    "METIR/0.7.0 (desktop mass spectrometry; https://github.com/Andrianarivelo/METIR)"
 )
 # Publisher releases only. METLIN and experimental HMDB spectra are
 # user-supplied. Keep each MS-DIAL polarity in a separate replaceable index.
