@@ -45,6 +45,10 @@ def test_inventory_and_confirmation(private, monkeypatch):
     monkeypatch.setattr(
         tool.urllib.request, "urlopen", lambda *_a, **_kw: pytest.fail("Network used")
     )
+    with monkeypatch.context() as computer:
+        computer.setattr(tool, "_platform", lambda: ("darwin", "x86_64"))
+        assert "requires 64-bit" in tool.status("POS")["reason"]
+    monkeypatch.setattr(tool, "_platform", lambda: ("linux", "x86_64"))
     with pytest.raises(ValueError, match="POS or NEG"):
         tool.status("../../bad")
     with pytest.raises(ValueError, match="Confirm"):

@@ -415,6 +415,18 @@ def test_no_rival_states_a_higher_chance_than_the_leader(monkeypatch):
     assert all(row["odds"]["chance"] <= 0.01 for row in rows if "chance" in row["odds"])
 
 
+def test_a_mac_without_the_model_tools_gets_no_warning(tmp_path, monkeypatch):
+    """The odds use neither MIST nor MS2Query, so their absence is no news."""
+    from metir import catalogs, mist_tool, ms2query_tool
+
+    monkeypatch.setattr(mist_tool.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(ms2query_tool, "_platform", lambda: ("darwin", "x86_64"))
+    report = automatch.match(
+        study(), "POS", dict(workflow="odds"), catalog=catalogs.Catalog(tmp_path)
+    )
+    assert report["openWorld"]["judged"] and not report["warnings"]
+
+
 def test_damaged_weights_ask_for_a_reinstall(tmp_path, monkeypatch):
     whole = open_world.DATA.read_bytes()
     broken = tmp_path / "open_world.npz"

@@ -283,8 +283,11 @@ def test_download_retries_rejects_bad_archive_and_reuses_cache(monkeypatch, tmp_
         return body
 
     monkeypatch.setattr(catalogs.urllib.request, "urlopen", download)
+    # The model tools report unsupported computers. Only the database counts here.
     for _ in range(2):
-        result = scan(study(), catalog, autoDownload=True, gnps=False)
+        result = scan(
+            study(), catalog, autoDownload=True, gnps=False, runModels=False
+        )
         assert not result["warnings"] and "hmdb" in result["sources"]
     assert calls == [catalogs.INDEXES["hmdb"].url, *catalogs.HMDB_URLS]
     old = catalog.status()
