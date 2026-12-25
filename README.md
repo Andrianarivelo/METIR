@@ -16,7 +16,7 @@ From LC-MS injections to biological questions. Compare metabolite sets, inspect 
 | Platform | Download | How to install |
 | --- | --- | --- |
 | Windows x64 | [**Windows Setup (.exe)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Windows-x64-Setup.exe) · about 290 MB | Run Setup, then open **METIR Studio** from Start. Installs for your account. |
-| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-macOS-arm64.dmg) · about 315 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
+| Mac with Apple silicon | [**Mac Apple silicon (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-macOS-arm64.dmg) · about 320 MB | Open the image, drag **METIR** into **Applications** and eject the image. |
 | Mac with an Intel processor | [**Mac Intel (.dmg)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-macOS-x86_64.dmg) · about 340 MB | Drag **METIR** into **Applications** and eject the image. |
 | Ubuntu 24.04 x86-64 | [**Ubuntu installer (.deb)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Linux-amd64.deb) · about 380 MB | Open with the software installer or run `sudo apt install ./METIR-Linux-amd64.deb` in Downloads. |
 | Linux x86-64, no admin access | [**Portable Linux (.tar.gz)**](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/METIR-Linux-x86_64.tar.gz) · about 360 MB | Extract the entire folder, then run `./METIR/METIR`. Requires glibc 2.39+ and compatible desktop libraries. |
