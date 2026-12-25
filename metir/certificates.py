@@ -11,7 +11,8 @@ def _system():
     paths = ssl.get_default_verify_paths()
     if paths.cafile and Path(paths.cafile).stat().st_size:
         return paths.cafile
-    if paths.capath and any(Path(paths.capath).iterdir()):
+    # OpenSSL finds a certificate in a folder by its hash, such as 5f15c80c.0.
+    if paths.capath and any(Path(paths.capath).glob("*.[0-9]")):
         return paths.capath
     return None
 
@@ -30,6 +31,16 @@ def prepare():
     except ImportError:  # Older source installs. Doctor reports the problem.
         return
     os.environ["SSL_CERT_FILE"] = certifi.where()
+
+
+def refused(exc, provider):
+    """Say that a provider could not be verified, or return None for other errors."""
+    if isinstance(getattr(exc, "reason", exc), ssl.SSLCertVerificationError):
+        return (
+            f"The connection to {provider} could not be verified. A company network or "
+            "missing certificates can cause this. Nothing was changed."
+        )
+    return None
 
 
 def check():

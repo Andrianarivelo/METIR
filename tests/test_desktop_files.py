@@ -142,6 +142,20 @@ def test_filename_is_safe():
     assert _filename('a/b:c*"d') == "a_b_c__d.metir"
     assert _filename("  ") == "study.metir"
     assert _filename("Plasma.metir") == "Plasma.metir"
+    assert _filename("E\u0301tude plasma β") == "Étude plasma β.metir"
+    assert _filename("हिन्दी") == "हिन्दी.metir"
+
+
+@pytest.mark.parametrize("letter", ["A", "é", "血", "\U00020000"])
+def test_a_long_title_in_any_script_can_be_saved(tmp_path, letter):
+    """The metadata and temporary names add to the limit of 255 bytes."""
+    path = tmp_path / _filename(letter * 100)
+    assert path.stem == letter * len(path.stem) and len(path.stem) >= 45
+    files = StudyFiles(tmp_path / "library")
+    files.bridge = Bridge(str(path))
+    files.save(dict(project=study(letter * 100), saveAs=True, name=letter * 100))
+    assert files.bridge.suggested == path.name
+    assert path.is_file() and path.with_suffix(".metadata.json").is_file()
 
 
 def test_full_snapshot_has_a_readable_settings_companion(tmp_path):

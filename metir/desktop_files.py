@@ -16,6 +16,7 @@ import json
 import os
 import tempfile
 import threading
+import unicodedata
 from datetime import datetime, timezone
 from hashlib import file_digest, sha256
 from pathlib import Path
@@ -281,10 +282,13 @@ def _filename(title: str) -> str:
     for suffix in SUFFIXES:
         if title.lower().endswith(suffix):
             title = title[: -len(suffix)]
-    keep = "".join(c if c.isalnum() or c in " -_.()" else "_" for c in title).strip(
-        " ."
-    )
-    return (keep or "study")[:80] + ".metir"
+    keep = "".join(
+        c if c.isalnum() or c in " -_.()" or unicodedata.category(c)[0] == "M" else "_"
+        for c in unicodedata.normalize("NFC", title)
+    ).strip(" .")
+    # File systems count bytes. Leave room for the metadata and temporary suffix.
+    keep = keep[:80].encode("utf-8")[:180].decode("utf-8", "ignore").strip(" .")
+    return (keep or "study") + ".metir"
 
 
 def _atomic_write(path: Path, content: bytes) -> None:

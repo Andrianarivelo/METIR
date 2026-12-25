@@ -17,13 +17,12 @@ from http.client import HTTPException
 from pathlib import Path
 import re
 import sqlite3
-import ssl
 import urllib.error
 import urllib.request
 
 import numpy as np
 
-from . import gnps, open_world
+from . import certificates, gnps, open_world
 
 VERSION = 1
 URL = "https://library.gnps2.org/api/libraries/{}/mgf"
@@ -294,11 +293,9 @@ def fetch(folder, destination, copy, agent, progress=None, required=()):
             answered = True
             raise
         except urllib.error.URLError as exc:
-            if isinstance(exc.reason, ssl.SSLCertVerificationError):
-                raise Untrusted(
-                    "The connection to GNPS2 could not be verified. A company network or "
-                    "missing certificates can cause this. Nothing was changed."
-                ) from exc
+            message = certificates.refused(exc, "GNPS2")
+            if message:
+                raise Untrusted(message) from exc
             raise
         with response:
             length = response.headers.get("Content-Length")

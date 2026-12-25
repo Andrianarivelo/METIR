@@ -33,6 +33,8 @@ def check(page, server, directory, shots):
     assert page.locator("#sm-list .sm-row").count() == 2
     page.check("#sm-autosave")
     page.wait_for_function("() => studyFiles.auto()")
+    # The box is locked while the setting is stored and then ignores Escape.
+    page.wait_for_selector("#sm-autosave:enabled")
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=shots / "manager.png")

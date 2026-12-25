@@ -55,11 +55,16 @@ const studyFiles = (() => {
 
   /** Default file name from the study title, safe on every platform. */
   function fileName() {
-    const base = String(p?.title || "study")
-      .replace(/[^\p{L}\p{M}\p{N}_ .()-]+/gu, "_")
-      .trim()
-      .slice(0, 80);
-    return (base || "study") + ".metir";
+    const base = [
+      ...String(p?.title || "study")
+        .normalize("NFC")
+        .replace(/[^\p{L}\p{M}\p{N}_ .()-]+/gu, "_")
+        .trim(),
+    ].slice(0, 80);
+    // File systems count bytes. A Chinese character needs three or four.
+    const size = () => new TextEncoder().encode(base.join("")).length;
+    while (size() > 180) base.pop();
+    return (base.join("").trim() || "study") + ".metir";
   }
 
   /** One-line summary proving what the saved file contains. */

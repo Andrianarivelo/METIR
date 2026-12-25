@@ -113,6 +113,19 @@ def check(page):
     text = saved.value.path().read_text(encoding="utf-8")
     on_disk = json.loads(text)
     assert saved.value.suggested_filename.endswith(".metir")
+    title = page.evaluate("p.title")
+    for text_, name in (
+        ("E\u0301tude: plasma β", "Étude_ plasma β"),
+        ("血漿研究" * 40, ("血漿研究" * 15)),
+    ):
+        page.evaluate("t => { p.title = t; }", text_)
+        with page.expect_download(
+            lambda file: file.suggested_filename.endswith(".metir")
+        ) as named:
+            page.keyboard.press("Control+s")
+        got = named.value.suggested_filename
+        assert got == name + ".metir", got
+    page.evaluate("t => { p.title = t; }", title)
     assert on_disk["matching"]["POS"]["rows"] == live["matching"]["POS"]["rows"]
     assert on_disk["matching"]["POS"]["settings"] == live["matching"]["POS"]["settings"]
     saved_pins = sorted(k for k, f in on_disk["features"].items() if f.get("reference"))

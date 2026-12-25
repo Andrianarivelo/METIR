@@ -3,6 +3,7 @@
 import os
 import ssl
 from types import SimpleNamespace
+import urllib.error
 
 import certifi
 import pytest
@@ -22,7 +23,8 @@ def computer(monkeypatch, tmp_path):
 def test_a_computer_without_certificates_uses_the_bundled_ones(computer):
     with pytest.raises(RuntimeError, match="No trusted certificates"):
         certificates.check()
-    (computer / "certs").mkdir()  # An empty folder is no help either.
+    (computer / "certs").mkdir()  # A folder without certificates is no help either.
+    (computer / "certs" / ".DS_Store").touch()
     certificates.prepare()
     assert os.environ["SSL_CERT_FILE"] == certifi.where() == certificates.check()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -33,7 +35,7 @@ def test_a_computer_without_certificates_uses_the_bundled_ones(computer):
 @pytest.mark.parametrize("folder", [False, True])
 def test_certificates_of_the_computer_stay_in_use(computer, folder):
     """A company network can depend on its own certificate."""
-    own = computer / ("certs/own.pem" if folder else "absent.pem")
+    own = computer / ("certs/5f15c80c.0" if folder else "absent.pem")
     own.parent.mkdir(exist_ok=True)
     own.write_bytes(open(certifi.where(), "rb").read())
     before = os.environ["SSL_CERT_FILE"]
@@ -46,6 +48,14 @@ def test_damaged_certificates_are_reported(computer):
     (computer / "absent.pem").write_text("not a certificate")
     with pytest.raises(ssl.SSLError):
         certificates.check()
+
+
+def test_only_certificate_problems_are_explained_as_such():
+    wrong = ssl.SSLCertVerificationError(1, "no issuer")
+    for exc in (wrong, urllib.error.URLError(wrong)):
+        assert "HMDB could not be verified" in certificates.refused(exc, "HMDB")
+    for exc in (OSError("offline"), urllib.error.URLError("offline"), ValueError()):
+        assert certificates.refused(exc, "HMDB") is None
 
 
 def test_windows_keeps_its_own_store(computer, monkeypatch):

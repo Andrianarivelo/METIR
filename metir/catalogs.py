@@ -19,7 +19,7 @@ import tempfile
 import threading
 import urllib.request
 
-from . import bundled
+from . import bundled, certificates
 
 
 def drive_url(file_id):
@@ -196,10 +196,12 @@ def _download_hmdb(path, progress):
             )
         except InterruptedError:
             raise
-        except (OSError, ValueError, HTTPException):
+        except (OSError, ValueError, HTTPException) as exc:
             path.unlink(missing_ok=True)
+            message = certificates.refused(exc, "HMDB")
     raise ValueError(
-        "Could not verify the HMDB 5.0 download. Check link access or index the All Metabolites ZIP in Settings."
+        message
+        or "Could not verify the HMDB 5.0 download. Check link access or index the All Metabolites ZIP in Settings."
     )
 
 
