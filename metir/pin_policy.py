@@ -108,27 +108,38 @@ def label(ranked, opts, *, stereo, close_points, close_spectra):
 def planar(ranked, siblings):
     """Name the connectivity when only stereochemistry or a tautomer is open.
 
-    Prefer a deposited stereo-unspecified name. Otherwise keep the leading name
-    and say what is missing, so it can never be read as one exact isomer.
+    A database name can mean one isomer without saying so. Vidarabine phosphate
+    and AMP share one connectivity. The name therefore always says that the
+    isomer is open, unless every sibling carries the same name.
     """
     lead = ranked[0]
-    same = [r for r in siblings if r["ref"][:14] == lead["ref"][:14]]
-    shared = _shared(lead, same) if len(same) > 1 else None
-    if not shared:
-        record = lead["_record"]
-        name = (record.get("name") or "").strip()
-        graph = _graph(record)
-        if not name or not graph:
-            return
-        shared = dict(
-            kind="shared",
-            name=name + " (isomer not resolved)",
-            connectivity=lead["ref"][:14],
-            smiles=graph,
-            formula=record["formula"],
-            alternatives=len(siblings),
-        )
-    lead["pinLabel"] = shared
+    record = lead["_record"]
+    graph = _graph(record)
+    names = {}
+    for row in siblings:
+        name = (row["_record"].get("name") or "").strip()
+        if name:
+            names.setdefault(name.casefold(), name)
+    if not names or not graph:
+        return
+    leading = (record.get("name") or "").strip() or next(iter(names.values()))
+    blocks = list(dict.fromkeys(r["ref"][:14] for r in siblings))
+    tautomer = len(blocks) > 1
+    flat = any(r["ref"].endswith(UNSPECIFIED) for r in siblings)
+    if tautomer:
+        leading += " (tautomer not resolved)"
+    elif len(names) > 1 or not flat:
+        leading += " (isomer not resolved)"
+    lead["pinLabel"] = dict(
+        kind="shared",
+        name=leading,
+        connectivity=" / ".join(blocks),
+        smiles=graph,
+        formula=record["formula"],
+        alternatives=len({r["ref"] for r in siblings}),
+        names=list(names.values())[:12],
+        unresolved="Tautomer" if tautomer else "Stereochemistry",
+    )
 
 
 def describe(report):
@@ -144,10 +155,12 @@ def describe(report):
     else:
         note = f"Automatic pinning used {NAMES[policy]}. Only Good leaders qualified for exact automatic pins."
     if policy != "strong" and opts.get("workflow") == "odds":
-        note += f" {labels.count('shared')} additional leaders passed the confidence threshold but several stereoisomers or tautomers share the structure. They received a planar name without an exact key."
+        note += f" {labels.count('shared')} additional leaders passed the confidence threshold but several stereoisomers or tautomers share the structure. They received a shared name without an exact key."
     elif policy != "strong":
         note += f" {labels.count('shared')} additional leaders qualified for a common name after local MS² verification. Only stereochemistry was unresolved. A stereo-unspecified database entry and identical stereo-stripped graphs were required."
-    if policy == "review":
+    if policy == "review" and opts.get("workflow") == "odds":
+        note += " Competing structures appear in the ranking with their own chance and received no review label."
+    elif policy == "review":
         note += f" {labels.count('review')} rival sets qualified for provisional review labels without an exact structure pin."
     report["methods"]["details"].append(
         note

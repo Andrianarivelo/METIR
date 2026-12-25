@@ -2,7 +2,7 @@
 
 The other workflows add points. This one asks how often a leader with this exact
 pattern of evidence was right on thousands of public spectra whose answers are
-known. Half of the training questions had the true structure removed, so the
+known. In two thirds of the training lists the true structure was absent, so the
 model also learned what a convincing wrong answer looks like.
 
 1. Compare the measured fragments with every reference spectrum of a candidate.
@@ -16,6 +16,8 @@ never resolves stereochemistry and it does not replace an authentic standard.
 
 from collections import OrderedDict
 from functools import lru_cache
+from itertools import chain
+import math
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +29,7 @@ from . import reference
 from .scissors import Formulas, Scissors, ion_formula
 
 LABEL = "Open-world odds"
-VERSION = "1.0"
+VERSION = "1.1"
 DATA = Path(__file__).with_name("data") / "open_world.npz"
 FORMS = {
     mode: [*forms, next(iter(forms)).replace("[M", "[2M")]
@@ -35,7 +37,6 @@ FORMS = {
 }
 EVIDENCE = dict(quantified=4, detected=3, expected=2, predicted=1)
 CLOSE = 0.45
-MAX_TWINS = 1500
 
 
 # --- Spectra --------------------------------------------------------------------
@@ -78,7 +79,7 @@ def clean(owner, mz, weight, precursor):
     return owner[ok], mz[ok], weight[ok]
 
 
-def _focus(owner, mz, weight):
+def focus(owner, mz, weight):
     """Peaks used for comparison: at least 1% of the base peak, at most 60."""
     ok = weight >= 0.01
     owner, mz, weight = owner[ok], mz[ok], weight[ok]
@@ -103,13 +104,19 @@ def _xlogx(x):
 class References:
     """Reference spectra of one polarity in flat arrays, grouped by structure."""
 
-    def __init__(self, db, mode):
-        columns = {row[1] for row in db.execute("PRAGMA table_info(spectra)")}
-        origin = "origin" if "origin" in columns else "'GNPS'"
-        rows = db.execute(
-            f"SELECT id,adduct,key,precursor,{origin},peaks FROM spectra WHERE mode=?",
-            (mode,),
-        )
+    def __init__(self, dbs, mode, study=()):
+        """Index the libraries `dbs` and measured references from the study."""
+        rows = []
+        for db in dbs:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(spectra)")}
+            origin = "origin" if "origin" in columns else "'GNPS'"
+            rows.append(
+                db.execute(
+                    f"SELECT id,adduct,key,precursor,{origin},peaks FROM spectra WHERE mode=?",
+                    (mode,),
+                )
+            )
+        self.damaged = 0
         meta, parts, size = [], [], 0
         blobs, owners = [], []
         forms = {form: i for i, form in enumerate(FORMS[mode])}
@@ -127,15 +134,27 @@ class References:
                 peaks[:, 1],
                 precursor,
             )
-            o, m, w = _focus(o, m, w)
+            o, m, w = focus(o, m, w)
             p, entropy = _entropy_weights(o, w, len(blobs))
             q = np.sqrt(w / np.bincount(o, w, len(blobs))[o]) if len(o) else w
             parts.append((o + base, m, p.astype("f4"), q.astype("f4"), entropy))
             blobs.clear()
             owners.clear()
 
-        for accession, adduct, key, precursor, source, peaks in rows:
+        for accession, adduct, key, precursor, source, peaks in chain(*rows, study):
             if adduct not in forms:
+                continue
+            # One damaged record must not stop a run of thousands of ions.
+            if (
+                not isinstance(key, str)
+                or len(key) < 14
+                or not isinstance(precursor, (int, float))
+                or not 0 < precursor < math.inf
+                or not isinstance(peaks, bytes)
+                or not peaks
+                or len(peaks) % 16
+            ):
+                self.damaged += 1
                 continue
             meta.append((accession, forms[adduct], key[:14], precursor, source))
             owners.append(size)
@@ -233,13 +252,9 @@ def _fingerprints():
     return rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 
 
-# Set bits in every possible byte. numpy 1.26 has no bitwise_count.
-_BYTE = np.unpackbits(np.arange(256, dtype=np.uint8)[:, None], axis=1).sum(1)
-
-
-def _ones(words):
-    """Count the set bits of each fingerprint."""
-    return _BYTE[words.view(np.uint8)].sum(1)
+def _bits(words):
+    """Fingerprints as zeros and ones. Sums of products then count shared bits."""
+    return np.unpackbits(words.view(np.uint8), axis=1).astype("f4")
 
 
 @lru_cache(maxsize=60_000)
@@ -282,6 +297,15 @@ class Trees:
 @lru_cache(maxsize=1)
 def model():
     """Load the scissors networks and both stages of the judge once."""
+    try:
+        return _load()
+    except Exception as exc:  # A damaged archive can fail in many ways.
+        raise ValueError(
+            "The Open-world odds weights are missing or damaged. Reinstall METIR."
+        ) from exc
+
+
+def _load():
     with np.load(DATA, allow_pickle=False) as data:
         nets = []
         while f"n{len(nets)}_e0" in data.files:
@@ -305,12 +329,13 @@ SPECTRAL = "ent cos cnt eq el rev dppm sur".split()
 class Judge:
     """Rank the candidates of one ion and say how likely the leader is right."""
 
-    def __init__(self, mode, db=None):
+    def __init__(self, mode, dbs=(), study=()):
         self.mode = mode
         self.sign = 1 if mode == "POS" else -1
         nets, self.one, self.two, self.columns = model()
         self.scissors = Scissors(nets)
-        self.refs = References(db, mode) if db is not None else None
+        study = list(study)
+        self.refs = References(dbs, mode, study) if dbs or study else None
         self.formulas = OrderedDict()
 
     def spectrum(self, peaks, precursor):
@@ -409,7 +434,7 @@ class Judge:
         cuts = [None] * n
         keep = weight >= 0.005
         fine_mz, fine = mz[keep], weight[keep]
-        _, seen_mz, seen = _focus(np.zeros(len(mz), int), mz, weight)
+        _, seen_mz, seen = focus(np.zeros(len(mz), int), mz, weight)
         root = np.sqrt(seen)
         for (formula, form), members in groups.items():
             table = self._formula(formula, form)
@@ -450,8 +475,6 @@ class Judge:
         n = len(rows)
         for k in ("tw_max", "tw_n", "tw_ev", "twr_n", "iso_n", "iso_ref"):
             out[k] = np.zeros(n)
-        if n > MAX_TWINS:
-            return
         tested = np.nan_to_num(out["nref"]) > 0
         formulas = {}
         for (formula, _), members in groups.items():
@@ -460,19 +483,22 @@ class Judge:
             if len(members) < 2:
                 continue
             g = np.array(sorted(members))
-            bits = np.stack([rows[i]["bits"] for i in g])
-            size = _ones(bits).astype(float)
-            common = np.stack([_ones(bits & b) for b in bits])
-            alike = common / (size[:, None] + size[None] - common + 1e-6)
-            names = np.array([rows[i]["substance"] for i in g], object)
-            alike[names[:, None] == names[None]] = 0
+            bits = _bits(np.stack([rows[i]["bits"] for i in g]))
+            size = bits.sum(1)
+            _, name = np.unique([rows[i]["substance"] for i in g], return_inverse=True)
             new = ~tested[g]
             known = np.array([rows[i]["evidence"] for i in g], float)
-            close = alike > CLOSE
-            out["tw_max"][g] = (alike * new).max(1)
-            out["tw_n"][g] = (close & new).sum(1)
-            out["tw_ev"][g] = (close * new * known).max(1)
-            out["twr_n"][g] = (close & ~new).sum(1)
+            # Blocks keep memory small for formulas with thousands of isomers.
+            for k in range(0, len(g), 1024):
+                part = g[k : k + 1024]
+                common = bits[k : k + 1024] @ bits.T
+                alike = common / (size[k : k + 1024, None] + size - common + 1e-6)
+                alike[name[k : k + 1024, None] == name] = 0
+                close = alike > CLOSE
+                out["tw_max"][part] = (alike * new).max(1)
+                out["tw_n"][part] = (close & new).sum(1)
+                out["tw_ev"][part] = (close * new * known).max(1)
+                out["twr_n"][part] = (close & ~new).sum(1)
             out["iso_n"][g] = len(g) - 1
             out["iso_ref"][g] = (~new).sum() - tested[g]
 
@@ -533,7 +559,7 @@ class Judge:
         if spectrum is None or not rows:
             return None
         clean_mz, power = spectrum
-        _, seen_mz, seen = _focus(np.zeros(len(clean_mz), int), clean_mz, power)
+        _, seen_mz, seen = focus(np.zeros(len(clean_mz), int), clean_mz, power)
         if self.refs is not None and len(self.refs.id):
             surprise = self.refs.surprise(seen_mz)
         else:
@@ -578,10 +604,14 @@ class Judge:
         confidence = self._confidence(clues, chance, odds, lead, total, out)
         posterior = share[answer]
         best = lead[0]
+        # The second stage revises the leader. Rivals and "none of these" keep
+        # their proportions in what is left, so everything still adds up to one.
+        left = (1 - confidence) / max(1 - share[best], 1e-9)
+        posterior = np.where(answer == best, confidence, posterior * left)
         return dict(
             confidence=float(confidence),
             leader=places[best],
-            none=float(1 / (1 + total)),
+            none=float(left / (1 + total)),
             order=[places[i] for i in np.lexsort((-chance, -posterior))],
             posterior={places[i]: float(posterior[i]) for i in range(n)},
             same=[places[i] for i in range(n) if answer[i] == best],
@@ -621,8 +651,8 @@ class Judge:
 # --- Auto-match workflow ---------------------------------------------------------------
 # The judge already weighed the fragments. The remaining checks use independent
 # measurements, so a contradiction still blocks a pin.
-VETO = ("formula", "isotope", "adduct", "quality", "sirius", "retention")
-GOOD, AVERAGE = 0.90, 0.50
+VETO = ("formula", "isotope", "adduct", "quality", "retention")
+GOOD, AVERAGE = 0.85, 0.50
 
 
 def _candidates(ranked):
@@ -655,11 +685,17 @@ def _candidates(ranked):
     return list(entries.values()), list(members.values())
 
 
-def lookahead(stream, judge, scans, size=64):
+def lookahead(stream, judge, scans, progress, total, size=64):
     """Read a few ions ahead and cut all of their new structures in one batch."""
-    waiting = []
+    waiting, done = [], 0
 
     def ready():
+        nonlocal done
+
+        def tick():
+            progress(100 * done / max(total, 1), "Cutting candidate structures")
+
+        tick()
         # Stereoisomers fall into the same pieces. Cut one drawing of each.
         needed = {}
         for feature, family in waiting:
@@ -668,8 +704,14 @@ def lookahead(stream, judge, scans, size=64):
                     if rec.get("smiles"):
                         token = feature["key"], rec["key"][:14], form
                         needed.setdefault(token, rec["smiles"])
-        judge.scissors.warm(needed.values())
-        yield from waiting
+        judge.scissors.warm(needed.values(), tick)
+        for item in waiting:
+            if done % max(1, total // 200) == 0:
+                progress(
+                    100 * done / max(total, 1), f"Judging {done + 1:,} of {total:,} ions"
+                )
+            done += 1
+            yield item
         waiting.clear()
 
     for item in stream:
@@ -679,11 +721,22 @@ def lookahead(stream, judge, scans, size=64):
     yield from ready()
 
 
-def order(judge, ranked, scan):
+def order(judge, feature, ranked, scan):
     """Replace points by odds and sort. Points remain in every row for the audit."""
-    result = None
+    result, cause = None, "scan"
+    # A scan with another precursor, charge or form never reaches this function.
+    known = ranked[0]["evidence"].get("ms2", {}).get("reason")
+    if feature.get("fragment") or known == "incompatibleQuery":
+        cause = "refused"
     if scan:
         entries, members = _candidates(ranked)
+        cause = "structure"
+        if judge.spectrum(scan["peaks"], ranked[0]["mz"]) is None:
+            cause = "fragments"
+        elif scan.get("adduct") and all(
+            e["adduct"] != scan["adduct"] for e in entries
+        ):
+            cause = "form"
         if scan.get("adduct"):
             # The scan already states its ion form. Other forms cannot win.
             keep = [i for i, e in enumerate(entries) if e["adduct"] == scan["adduct"]]
@@ -693,6 +746,8 @@ def order(judge, ranked, scan):
     for row in ranked:
         row["points"], row["score"] = row["score"], 0.0
         row["odds"] = dict(chance=0.0)
+        if not result:
+            row["odds"]["missing"] = cause
     if result:
         confidence = result["confidence"]
         same = {i for place in result["same"] for i in members[place]}
@@ -702,7 +757,7 @@ def order(judge, ranked, scan):
                 # The leader's score is its calibrated confidence. A rival can
                 # never look better than the leader.
                 value = confidence if i in same else min(chance, confidence)
-                row["score"] = round(100 * value, 1)
+                row["score"] = math.floor(1000 * value + 1e-9) / 10
                 row["odds"] = dict(
                     chance=round(chance, 4),
                     leader=i in same,
@@ -712,7 +767,8 @@ def order(judge, ranked, scan):
                 )
         for i in same:
             ranked[i]["odds"].update(
-                confidence=round(confidence, 4),
+                # Never round up to a limit that was not reached.
+                confidence=math.floor(1e4 * confidence + 1e-9) / 1e4,
                 none=round(result["none"], 4),
                 twins=result["twins"],
                 peaks=result["peaks"],
@@ -727,7 +783,44 @@ def order(judge, ranked, scan):
             r["adduct"],
         )
     )
+    if result:
+        # Sorted first: capped chances would tie, and points would decide.
+        limit = ranked[0]["odds"]["confidence"]
+        for row in ranked:
+            odds, check = row["odds"], row["evidence"].get("ms2", {})
+            odds["chance"] = min(odds["chance"], limit)
+            hit, reason = odds.get("reference"), check.get("reason")
+            if hit and reason in ("missingReference", "incompatibleReference"):
+                first = "The point check found no reference for this exact key."
+                if reason == "incompatibleReference":
+                    first = check["detail"]
+                count = hit["references"]
+                spectra = "spectrum" if count == 1 else "spectra"
+                row["evidence"]["ms2"] = dict(
+                    check,
+                    detail=f"{first} The odds compared {count:,} reference {spectra} of this connectivity.",
+                )
     return result
+
+
+MISSING = dict(
+    scan="Link measured fragments. The odds need an MS² spectrum",
+    refused="The linked spectrum was not used. Its precursor, charge or ion form does not fit this ion, or it has no usable fragment",
+    fragments="The linked spectrum has no usable fragment below the precursor",
+    form="No candidate has the ion form stated by the linked spectrum",
+    structure="No candidate has a structure that can be read",
+)
+
+
+def _percent(value):
+    """Round down. A value below a limit must never read as equal to it."""
+    return f"{math.floor(100 * value + 1e-9)}%"
+
+
+def _supported(odds):
+    """At least one fragment must speak for the structure itself."""
+    hit, cuts = odds.get("reference"), odds.get("cuts")
+    return bool(hit and hit["matched"] or cuts and cuts["peaks"])
 
 
 def decide(feature, ranked, opts):
@@ -752,30 +845,44 @@ def decide(feature, ranked, opts):
     ):
         blocked.append("Both blank and QC checks required")
     if confidence is None:
-        blocked.append("Link measured fragments. The odds need an MS² spectrum")
+        blocked.append(MISSING[odds.get("missing", "scan")])
     elif confidence < opts["minConfidence"]:
-        blocked.append(
-            f"Confidence {confidence:.0%} below {opts['minConfidence']:.0%}"
-        )
+        limit = 100 * opts["minConfidence"]
+        shown = math.floor(1000 * confidence + 1e-9) / 10
+        blocked.append(f"Confidence {shown:.1f}% below {limit:g}%")
+    elif not _supported(odds):
+        blocked.append("No fragment supports this structure")
     siblings = [r for r in ranked if r["odds"].get("leader")]
     ambiguous = len({r["ref"] for r in siblings}) > 1
-    path = "" if blocked else f"Open-world odds {confidence:.0%}"
+    path = "" if blocked else f"Open-world odds {_percent(confidence)}"
     lead["evidencePath"] = path
     if ambiguous and not blocked and opts["pinPolicy"] != "strong":
         pin_policy.planar(ranked, siblings)
     reasons = list(blocked)
     if ambiguous:
-        reasons.insert(0, "Unresolved structures share connectivity")
+        reasons.insert(
+            0,
+            "Unresolved tautomers count as one substance"
+            if len({r["ref"][:14] for r in siblings}) > 1
+            else "Unresolved structures share connectivity",
+        )
     other = next((r for r in ranked if not r["odds"].get("leader")), None)
     gap = None if other is None else round(lead["score"] - other["score"], 1)
+    smiles = lead.get("_record", {}).get("smiles") or ""
+    drawn = (
+        "Stereochemistry comes from the database entry. "
+        if any(mark in smiles for mark in "@/\\")
+        else ""
+    )
     for i, row in enumerate(ranked):
         first = i == 0
         eligible = first and not reasons
         basis = []
         hit, cuts = row["odds"].get("reference"), row["odds"].get("cuts")
         if hit and hit["matched"]:
-            basis.append("Reference MS²")
-        if cuts:
+            shared = f"{hit['matched']} peak{'s' * (hit['matched'] != 1)}"
+            basis.append(f"Reference MS² ({hit['similarity']:.2f}, {shared})")
+        if cuts and cuts["peaks"]:
             basis.append("Virtual scissors")
         value = confidence if row["odds"].get("leader") else None
         fine = value is not None and not blocked
@@ -790,7 +897,7 @@ def decide(feature, ranked, opts):
                 if not first
                 else ". ".join(reasons)
                 if reasons
-                else f"{path}. Putative annotation. Review before reporting."
+                else f"{path}. Putative annotation. {drawn}Review before reporting."
             ),
             annotationBasis=" + ".join(basis) or "Precursor candidate",
             confidence="Good"
@@ -818,34 +925,53 @@ def summarize(report, judge):
     report["openWorld"] = dict(
         version=VERSION,
         judged=len(stated),
-        noSpectrum=len(leaders) - len(stated),
+        noSpectrum=sum(r["odds"].get("missing") == "scan" for r in leaders),
+        notJudged=len(leaders) - len(stated),
         accepted=len(pinned),
         expectedCorrect=round(float(sum(pinned)), 1),
         referenceSpectra=0 if refs is None else int(len(refs.id)),
+        studySpectra=0 if refs is None else int((refs.origin == "study").sum()),
         referenceStructures=0 if refs is None else len(refs.structure),
         threshold=report["settings"]["minConfidence"],
     )
+
+
+TRAINING = (
+    "The true structure was listed in 36% of the training lists, had been removed in 35% "
+    "and was missing from the databases in the rest. The calibration is an average over laboratories. "
+    "In cross-validation with whole laboratories left out, the share of correct leaders ranged from 10 points below "
+    "to 5 points above the stated confidence for laboratories with at least 100 accepted leaders. "
+    "In a separate test on 4,476 public spectra, accepted leaders stated 91.4% and 90.3% were correct with the GNPS library. "
+    "With the extended library they stated 93.1% and 90.2% were correct. "
+    "Compounds measured by a single laboratory were correct much less often than stated."
+)
 
 
 def methods(report, ions):
     """The exact rule in plain words, with the settings used in this run."""
     s, info = report["settings"], report["openWorld"]
     paths = sum(r["eligible"] for r in report["rows"])
+    names = [
+        label
+        for key, label in (("gnps", "GNPS"), ("extended", "extended GNPS2"))
+        if key in report["sources"]
+    ] + ["experimental study"] * bool(info["studySpectra"])
+    source = " and ".join(names) or "available"
     text = (
         f"METIR Auto-match {report['version']} ({LABEL} {VERSION}) ranked {report['mode']} structure and adduct candidates within ±{ions.ppm:g} ppm. "
-        "Measured fragments were compared with all reference spectra of each candidate. Each candidate was also fragmented in silico by removing one or two heavy atoms, "
+        f"Measured fragments were compared with all {source} reference spectra of each candidate in the same ion form and with up to 24 in other ion forms. Each candidate was also fragmented in silico by removing one or two heavy atoms, "
         "and a neural network trained on public spectra scored the agreement. Gradient-boosted trees combined both with database occurrence and with the number of untested look-alikes. "
-        "All candidates and the option that none of them is correct shared one probability distribution. "
-        f"Good denoted a putative annotation with a calibrated confidence ≥ {s['minConfidence']:.0%}, a plausible formula and no conflict in isotope, adduct, quality, SIRIUS or retention evidence. "
-        "Confidence was calibrated on public reference spectra, half of them with the correct structure removed from the databases. "
+        "A second set of trees estimated the confidence that the leader is correct, from its evidence and its lead over the rivals. The other candidates and the option that none is correct shared the remainder. "
+        f"Good denoted a putative annotation with a confidence ≥ {100 * s['minConfidence']:g}%, a single structure key, a plausible formula, at least one fragment in support and no conflict in isotope, adduct, quality or retention evidence. "
+        f"Confidence was calibrated on public reference spectra. {TRAINING} "
         "It refers to connectivity and is not a false discovery rate measured in this study."
     )
     details = [
         f"{info['referenceSpectra']:,} reference spectra of {info['referenceStructures']:,} connectivities were available for this polarity.",
         "Fragments were matched within 0.01 Da or 15 ppm. Fragment formulas allowed 10 ppm or 2 mDa. Structures above 64 heavy atoms were not cut.",
         "Tautomers that differ only in hydrogens on heteroatoms counted as one substance. Stereoisomers were not resolved.",
-        f"The accepted leaders state {info['expectedCorrect']:g} correct connectivities among {info['accepted']}. This expectation assumes spectra similar to the public ones.",
-        "MIST, MS2Query and METIR's point score did not contribute. SIRIUS and retention evidence could only block a pin.",
+        f"The accepted leaders state {info['expectedCorrect']:g} correct connectivities or tautomers among {info['accepted']}. This expectation assumes spectra similar to the public ones and a similar share of ions whose structure is in the databases. If fewer are listed, more accepted leaders are wrong.",
+        "MIST, MS2Query, METLIN and HMDB spectra did not contribute. METIR's point score, which includes SIRIUS and retention support, only chose which stereoisomer or tautomer is listed first. A retention conflict blocked a pin.",
     ]
     if report["sources"]:
         names = ", ".join(

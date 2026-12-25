@@ -1,3 +1,10 @@
+# Unreleased
+
+- Add **Open-world odds**, a fourth Auto-match workflow. It states one confidence per ion, keeps "none of these" as a possible answer and scores compounds without a reference spectrum by cutting their structure on the computer. It works offline. See [how it decides](docs/AUTO_MATCH.md#open-world-odds) and [how it was tested](docs/ANNOTATION_VALIDATION.md#open-world-odds).
+- Add an optional **Extended MS²** library for this workflow. METIR downloads 22 public GNPS2 collections and indexes about 570,000 measured spectra.
+- Replace the first weights of Open-world odds. They stated 95% where 91% were right. The new ones were calibrated with every clue about the removed answer taken out. In a separate test 90% of the pins were right. The stated confidence was 91% with GNPS and 93% with the extended library.
+- Mark shared names as "(isomer not resolved)" or "(tautomer not resolved)" when Open-world odds can't separate the structures.
+
 # 0.6.0
 
 - Manage local studies and recent files in one window. Save metadata JSON alongside desktop studies, enable linked auto-save and resume completed comparisons, figure boards and reference searches.

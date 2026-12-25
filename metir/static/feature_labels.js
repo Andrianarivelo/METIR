@@ -13,7 +13,12 @@ function featureLabel(f, limit = 0) {
   if (!f) return "Unassigned";
   const name = display(f);
   const text = name && name !== "Unassigned" ? String(name) : "#" + f.id;
-  return limit ? crop(text, limit) : text;
+  if (!limit || text.length <= limit) return text;
+  // An open stereochemistry or tautomer must stay visible in a short label.
+  const open = text.match(/ \((?:isomer|tautomer) not resolved\)$/);
+  return open
+    ? crop(text.slice(0, open.index), Math.max(2, limit - 4)) + " (?)"
+    : crop(text, limit);
 }
 
 // Preserve a visible identifier next to the hypothesis when space allows.
@@ -24,8 +29,8 @@ function featureLegend(f, limit = 0) {
   const id = "#" + f.id;
   if (text === id) return limit ? crop(id, limit) : id;
   const suffix = " · " + id;
-  if (limit && limit < suffix.length + 6) return crop(text, limit);
-  return (limit ? crop(text, limit - suffix.length) : text) + suffix;
+  if (limit && limit < suffix.length + 6) return featureLabel(f, limit);
+  return (limit ? featureLabel(f, limit - suffix.length) : text) + suffix;
 }
 
 // Keep names, assignment provenance and raw IDs in distinct export columns.
@@ -42,6 +47,12 @@ function featureProvenance(f, name = featureLabel(f)) {
     pin_source: pin ? pin.source || "ChEBI" : "",
     pin_accession: pin?.id ?? "",
     pin_score: pin?.score ?? "",
+    pin_score_type:
+      pin?.score == null
+        ? ""
+        : pin.workflow === "odds"
+          ? "confidence %"
+          : "points / 100",
     preview_score:
       !pin && f?.matchPreview?.name && name === "? " + f.matchPreview.name
         ? (f.matchPreview.score ?? "")

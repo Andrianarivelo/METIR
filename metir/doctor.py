@@ -28,6 +28,11 @@ PACKAGES = (
 )
 DATABASES = {
     "gnps": ("GNPS", "spectra", "Experimental MS² library."),
+    "extended": (
+        "Extended MS²",
+        "spectra",
+        "Optional measured spectra for Open-world odds.",
+    ),
     "hmdb": ("HMDB", "metabolites", "Human metabolites. Noncommercial use."),
     "lipidmaps": ("LIPID MAPS", "lipids", "Structures and lipid classes."),
     "msdial_pos": ("MS-DIAL POS", "atlas", "Positive predicted lipid spectra."),
@@ -131,9 +136,24 @@ def _database(catalog, key):
         size = catalogs.LIPID_INDEXES[key].size
         fallback = catalogs.PUBLIC[key][1]
     else:
+        if key in catalogs.ASSEMBLED:
+            detail += " Download them in Auto-match settings, about 2.3 GB."
         return _item(key, name, "Databases", "manual", detail)
     detail += f" Full-file fallback ~{ceil(fallback / 1e6):,} MB."
     return _item(key, name, "Databases", "missing", detail, ceil(size / 1e6))
+
+
+def _weights():
+    """Read the weights of Open-world odds once. A cut file must not look ready."""
+    name = "Open-world odds"
+    try:
+        # Imported here because Doctor must also run without numpy.
+        from . import open_world
+
+        open_world.model()
+    except (ImportError, OSError, ValueError) as exc:
+        return _item("open_world", name, "Core", "error", str(exc))
+    return _item("open_world", name, "Core", "ready", "Weights bundled with METIR.")
 
 
 def _tool(key):
@@ -171,6 +191,7 @@ def report(catalog):
     missing = [key for key in bundled.FILES if not bundled.available(key)]
     items = [
         _runtime(),
+        _weights(),
         _item(
             "bundled",
             "Built-in references",

@@ -159,13 +159,15 @@ A term-level test concerns the whole profile. Individual loadings receive no sep
 
 ## Auto-match molecules
 
-**Search → Settings → Identification workflow** offers **Combined evidence** (default), **Classic database workflow** and **Evidence tiers**. Save the choice separately for each polarity. Classic starts with accurate mass and requires local fragment agreement for every Good assignment. It uses MS2Query, positive-ion MIST and same-method standards. SIRIUS ranks stay outside that decision. An imported hit table or a matching standard alone cannot pass Classic.
+**Search → Settings → Identification workflow** offers **Combined evidence** (default), **Classic database workflow**, **Evidence tiers** and **Open-world odds**. Save the choice separately for each polarity. Classic starts with accurate mass and requires local fragment agreement for every Good assignment. It uses MS2Query, positive-ion MIST and same-method standards. SIRIUS ranks stay outside that decision. An imported hit table or a matching standard alone cannot pass Classic.
 
 **Evidence tiers** ranks paired standards first, then experimental MS² matches and then other candidates. Points order candidates within each tier. Default checks require at least half the measured product intensity to match, a positive spectral cosine lead of at least 0.05 over verified rivals, and corroboration from authentic retention, isotopes, adducts, separated MIST or compatible MS2Query. The default median sample / blank minimum is 5, pooled QC detection must exceed 75% when labelled, and the QC RSD limit is 30%. Tune these using controls. Missing checks earn no credit.
 
 Choose **Evidence steps and tolerances → LC method**. In the standards table supply `method`, `standard_id`, `authentic=yes` and `rt_min` with a structure key. Pair this to a reference MSP containing the same full key, Method and StandardID, the precursor ion and experimental SpectrumType. Link a separate measured feature spectrum. A standard-supported assignment still needs experimental review for isomer selectivity.
 
 Filter the run by **Standard supported**, **Putative structure**, **Putative class**, **Unresolved** or **Unknown**. **Features CSV** and **Evidence CSV** join by `feature_key`. Review the QC, leading candidate, competitors and formula separately from any CANOPUS prediction. The neutral group links reciprocal adducts with the same accepted structure in this polarity. Pinning a candidate manually preserves the recorded run level.
+
+**Open-world odds** states one confidence per ion and always keeps "none of these" as a possible answer. It compares the MS² spectrum with reference spectra and with computed pieces of every candidate. Leaders at 85% or more are pinned by default. Install **Extended MS²** under **Reference libraries** for many more matches. Stereoisomers stay unresolved. See [Open-world odds](AUTO_MATCH.md#open-world-odds).
 
 The desktop can download LIPID MAPS structures (about 4 MB) and the MS-DIAL VS69 lipid library (about 25 MB POS or 40 MB NEG) when spectra are linked. METLIN requires an authorized local export. HMDB experimental MS/MS XML is a separate import. A study MSP needs an explicit experimental or measured SpectrumType for Classic. Inspect the active indexes in **Methods & validation**.
 

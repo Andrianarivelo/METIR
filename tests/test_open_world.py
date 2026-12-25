@@ -86,9 +86,30 @@ def test_unreadable_and_giant_structures_are_not_cut():
     assert scissors.graph("C" * 65) is None
 
 
-def test_bit_count():
+def test_rings_that_rdkit_does_not_list_are_cut_exactly():
+    # A dative bond closes this cycle, but RDKit does not count it as a ring.
+    g = scissors.graph("CC1CCO->[Cu]CC1")
+    if g is None:
+        pytest.skip("RDKit cannot read the dative bond")
+    scissors.prepare([g])
+    found = dict(zip(map(int, g.pieces["mask"]), g.pieces["cost"]))
+    expected = brute(g)
+    assert found.keys() == expected.keys()
+    assert all(found[k] == pytest.approx(expected[k]) for k in found)
+
+
+def test_cache_is_limited_by_memory(monkeypatch):
+    monkeypatch.setattr(scissors.Scissors, "CACHE", 60_000)
+    tool = scissors.Scissors([])
+    tool.warm(SMILES, limit=1)
+    assert len(tool.graphs) < len(SMILES)
+    assert tool.bytes == sum(map(scissors._weight, tool.graphs.values())) <= 60_000
+
+
+def test_shared_bits():
     words = np.array([[0, 2**64 - 1], [1, 5]], np.uint64)
-    assert open_world._ones(words).tolist() == [64, 3]
+    bits = open_world._bits(words)
+    assert (bits @ bits.T).tolist() == [[64, 2], [2, 3]]
 
 
 def candidate(**kw):
@@ -139,7 +160,7 @@ def library(rows):
 
 def test_reference_spectra_support_their_own_structure():
     with library([("RYYVLZVUVIJVGH-UHFFFAOYSA-N", FRAGMENTS)]) as db:
-        judge = open_world.Judge("POS", db)
+        judge = open_world.Judge("POS", [db])
         result = judge.rank(195.0877, FRAGMENTS, [candidate()])
     hit = result["hits"][0]
     assert hit["id"] == "R0" and hit["references"] == 1
@@ -148,9 +169,28 @@ def test_reference_spectra_support_their_own_structure():
     assert result["confidence"] > without["confidence"]
 
 
+def test_damaged_references_are_skipped_and_counted():
+    good = ("RYYVLZVUVIJVGH-UHFFFAOYSA-N", FRAGMENTS)
+    with library([good, good, good, good]) as db:
+        db.execute("UPDATE spectra SET peaks=X'0011' WHERE id='R1'")
+        db.execute("UPDATE spectra SET key=NULL WHERE id='R2'")
+        db.execute("UPDATE spectra SET precursor='x' WHERE id='R3'")
+        refs = open_world.References([db], "POS")
+    assert refs.damaged == 3 and refs.id.tolist() == ["R0"]
+
+
+def test_measured_study_spectra_count_as_references():
+    peaks = np.array(FRAGMENTS, "<f8").tobytes()
+    key = "RYYVLZVUVIJVGH-UHFFFAOYSA-N"
+    own = [("My standard", "[M+H]+", key, 195.0877, "study", peaks)]
+    judge = open_world.Judge("POS", (), own)
+    result = judge.rank(195.0877, FRAGMENTS, [candidate()])
+    assert result["hits"][0]["id"] == "My standard"
+
+
 def test_an_empty_library_still_works():
     with library([]) as db:
-        result = open_world.Judge("POS", db).rank(195.0877, FRAGMENTS, [candidate()])
+        result = open_world.Judge("POS", [db]).rank(195.0877, FRAGMENTS, [candidate()])
     assert result["hits"] == {}
 
 
@@ -166,7 +206,7 @@ def study(fragments=FRAGMENTS, adduct="", **feature):
 
 
 def run(project, **settings):
-    settings = dict(workflow="odds", hmdb=False, gnps=False, **settings)
+    settings = dict(workflow="odds", hmdb=False, gnps=False) | settings
     return automatch.match(project, "POS", settings)
 
 
@@ -177,12 +217,36 @@ def leader(report):
 def test_workflow_reports_confidence_and_methods():
     report = run(study())
     row = leader(report)
-    assert row["odds"]["confidence"] * 100 == pytest.approx(row["score"], abs=0.06)
+    assert row["odds"]["confidence"] * 100 == pytest.approx(row["score"], abs=0.11)
     assert all(r["score"] <= row["score"] for r in report["rows"])
     assert report["openWorld"]["judged"] == 1
     assert "Open-world odds" in report["methods"]["text"]
     assert report["settings"]["pinPolicy"] == "shared"
     assert row["evidence"]["mist"]["status"] == "disabled"
+
+
+def test_other_workflows_do_not_carry_the_confidence_setting():
+    report = run(study(), workflow="tiers")
+    assert "minConfidence" not in report["settings"]
+    assert "minConfidence" in run(study())["settings"]
+
+
+MSP = """Name: In-house caffeine
+InChIKey: RYYVLZVUVIJVGH-UHFFFAOYSA-N
+PrecursorMZ: 195.08765
+Precursor_type: [M+H]+
+Ion_mode: Positive
+SpectrumType: {kind}
+Num Peaks: 5
+"""
+
+
+@pytest.mark.parametrize("kind, used", (("experimental", 1), ("predicted", 0)))
+def test_only_experimental_study_spectra_are_compared(kind, used):
+    text = MSP.format(kind=kind) + "\n".join(f"{m} {i}" for m, i in FRAGMENTS)
+    report = run(study(), msp=text)
+    assert report["openWorld"]["studySpectra"] == used
+    assert ("experimental study" in report["methods"]["text"]) == bool(used)
 
 
 def test_without_fragments_nothing_is_pinned():
@@ -197,6 +261,25 @@ def test_a_stated_ion_form_excludes_the_others():
     report = run(study(adduct="[M+Na]+"))
     scored = {r["adduct"] for r in report["rows"] if r["score"] > 0}
     assert scored <= {"[M+Na]+"}
+
+
+def test_a_linked_spectrum_is_never_reported_as_missing():
+    form = run(study(adduct="[M+K]+"), adducts=["[M+H]+", "[M+K]+"])
+    empty = run(study(fragments=[[195.0877, 100]]))
+    for report, text in ((form, "ion form"), (empty, "no usable fragment")):
+        assert text in leader(report)["reason"]
+        assert report["openWorld"]["noSpectrum"] == 0
+        assert report["openWorld"]["notJudged"] == 1
+
+
+def test_odds_and_none_share_everything():
+    rows = run(study())["rows"]
+    chances = {}
+    for row in rows:
+        chances[row["ref"][:14], row["adduct"]] = row["odds"]["chance"]
+    assert sum(chances.values()) + leader(run(study()))["odds"][
+        "none"
+    ] == pytest.approx(1, abs=0.02)
 
 
 @pytest.mark.parametrize("value", (0.4, 1.0))
@@ -218,7 +301,12 @@ def ranked(confidence, refs=("RYYVLZVUVIJVGH-UHFFFAOYSA-N",), **evidence):
                 score=100 * confidence,
                 isotopeChild=False,
                 evidence=checks,
-                odds=dict(leader=True, chance=confidence, confidence=confidence),
+                odds=dict(
+                    leader=True,
+                    chance=confidence,
+                    confidence=confidence,
+                    cuts=dict(peaks=2, explained=0.4),
+                ),
                 _record=dict(name="Caffeine", smiles=CAFFEINE, formula="C8H10N4O2"),
             )
         )
@@ -250,6 +338,93 @@ def test_stereoisomers_share_a_name_and_never_get_an_exact_pin():
     assert not rows[0]["eligible"]
     assert rows[0]["pinLabel"]["kind"] == "shared"
     assert rows[0]["pinLabel"]["connectivity"] == "RYYVLZVUVIJVGH"
+    # One name for every sibling, one of them without stereochemistry.
+    assert rows[0]["pinLabel"]["name"] == "Caffeine"
     strict = ranked(0.95, refs)
     open_world.decide({}, strict, OPTS | dict(pinPolicy="strong"))
     assert not strict[0]["eligible"] and "pinLabel" not in strict[0]
+
+
+def test_a_shared_name_never_passes_for_one_isomer():
+    refs = "UDMBCSSLTHHNCD-KQYNXXCUSA-N", "UDMBCSSLTHHNCD-UHFFFAOYSA-N"
+    rows = ranked(0.95, refs)
+    rows[0]["_record"] = dict(rows[0]["_record"], name="AMP")
+    rows[1]["_record"] = dict(rows[1]["_record"], name="Vidarabine phosphate")
+    open_world.decide({}, rows, OPTS)
+    label = rows[0]["pinLabel"]
+    assert label["name"] == "AMP (isomer not resolved)"
+    assert label["names"] == ["AMP", "Vidarabine phosphate"]
+
+
+def test_tautomers_are_named_as_tautomers():
+    rows = ranked(0.95, ("A" * 14 + "-UHFFFAOYSA-N", "B" * 14 + "-UHFFFAOYSA-N"))
+    open_world.decide({}, rows, OPTS)
+    label = rows[0]["pinLabel"]
+    assert label["unresolved"] == "Tautomer" and label["alternatives"] == 2
+    assert label["connectivity"] == "A" * 14 + " / " + "B" * 14
+    assert "tautomer" in rows[0]["reason"] and "tautomer" in label["name"]
+
+
+def test_confidence_without_any_fragment_in_support_is_not_pinned():
+    rows = ranked(0.95)
+    rows[0]["odds"]["cuts"] = dict(peaks=0, explained=0.0)
+    open_world.decide({}, rows, OPTS)
+    assert not rows[0]["eligible"] and "No fragment supports" in rows[0]["reason"]
+    assert "Virtual scissors" not in rows[0]["annotationBasis"]
+
+
+def test_a_rejected_confidence_never_reads_like_the_limit():
+    rows = ranked(0.8999)
+    open_world.decide({}, rows, OPTS)
+    assert "Confidence 89.9% below 90%" in rows[0]["reason"]
+
+
+def test_missing_weights_give_a_clear_message(monkeypatch, tmp_path):
+    monkeypatch.setattr(open_world, "DATA", tmp_path / "none.npz")
+    with pytest.raises(ValueError, match="Reinstall METIR"):
+        open_world.model.__wrapped__()
+
+
+def test_a_refused_scan_is_not_called_empty():
+    """Charge, precursor or ion form can rule out a spectrum with good peaks."""
+    peaks = [[p, i] for p, i in FRAGMENTS]
+    for change in (dict(charge=2), dict(precursor=195.12), dict(adduct="[M+Fe]3+")):
+        scan = {**dict(precursor=195.0877, adduct="", charge=1, peaks=peaks), **change}
+        project = study()
+        project["features"]["POS/1"]["fragment"] = scan
+        lead = leader(run(project))
+        assert "was not used" in lead["reason"], change
+
+
+def test_a_leftover_threshold_never_stops_another_workflow():
+    from metir import automatch
+
+    for value in (85, None, "x"):
+        opts = automatch._options(dict(workflow="combined", minConfidence=value))
+        assert "minConfidence" not in opts
+        with pytest.raises((ValueError, TypeError)):
+            automatch._options(dict(workflow="odds", minConfidence=value))
+
+
+def test_no_rival_states_a_higher_chance_than_the_leader(monkeypatch):
+    """The second stage may lower the leader. Rows and export must agree."""
+    monkeypatch.setattr(open_world.Judge, "_confidence", lambda *_: 0.01)
+    rows = run(study())["rows"]
+    lead = rows[0]["odds"]
+    assert len(rows) > 1 and lead["confidence"] == 0.01
+    assert all(row["odds"]["chance"] <= 0.01 for row in rows if "chance" in row["odds"])
+
+
+def test_damaged_weights_ask_for_a_reinstall(tmp_path, monkeypatch):
+    whole = open_world.DATA.read_bytes()
+    broken = tmp_path / "open_world.npz"
+    monkeypatch.setattr(open_world, "DATA", broken)
+    zeros = whole[:24576] + bytes(4096) + whole[28672:]
+    for raw in (b"", whole[:9000], zeros):
+        broken.write_bytes(raw)
+        open_world.model.cache_clear()
+        try:
+            with pytest.raises(ValueError, match="Reinstall METIR"):
+                open_world.model()
+        finally:
+            open_world.model.cache_clear()

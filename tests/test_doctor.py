@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from metir import doctor, mist_tool, ms2query_tool, sirius_tool
+from metir import catalogs, doctor, mist_tool, ms2query_tool, sirius_tool
 
 
 def unexpected(*args, **kwargs):
@@ -231,3 +231,22 @@ def test_setup_requires_local_desktop(catalog):
         perform(job, lambda *_: None)
     result = perform(dict(job, _catalog=catalog), lambda *_: None)
     assert indexed(result)["bundled"]["state"] == "ready" and not result["errors"]
+
+
+def test_damaged_odds_weights_are_reported(tmp_path, monkeypatch):
+    """A cut file must not look ready until the first Auto-match fails."""
+    from metir import open_world
+
+    def state():
+        items = doctor.report(catalogs.Catalog(tmp_path))["items"]
+        return next(i for i in items if i["id"] == "open_world")
+
+    assert state()["state"] == "ready"
+    broken = tmp_path / "open_world.npz"
+    broken.write_bytes(open_world.DATA.read_bytes()[:5000])
+    monkeypatch.setattr(open_world, "DATA", broken)
+    open_world.model.cache_clear()
+    try:
+        assert state()["state"] == "error" and "Reinstall" in state()["detail"]
+    finally:
+        open_world.model.cache_clear()

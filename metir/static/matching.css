@@ -599,9 +599,12 @@
 .am-compare {
   margin: 19px 0;
 }
+.am-share {
+  white-space: nowrap;
+}
 .am-compare button {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto 34px;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
   width: 100%;
   align-items: center;
   text-align: left;

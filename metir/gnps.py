@@ -79,7 +79,7 @@ def _forms():
 FORMS = _forms()
 
 
-def _blocks(source):
+def _blocks(source, tags=TAGS):
     """Read one bounded record at a time, retaining only relevant tags.
 
     A broken record boundary is a possible incomplete download. Reject the
@@ -109,7 +109,7 @@ def _blocks(source):
             if b"=" in line and not line[:1].isdigit():
                 tag, value = line.split(b"=", 1)
                 tag = tag.strip().decode("ascii", "replace").upper()
-                if tag in TAGS:
+                if tag in tags:
                     value = value.strip().decode("utf-8", "replace")
                     if value.upper() in {"", "N/A", "NA", "NULL", "NONE"}:
                         continue

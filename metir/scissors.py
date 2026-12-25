@@ -213,6 +213,11 @@ class Graph:
                     stack.extend(
                         z.GetOtherAtom(y) for z in y.GetBonds() if z.IsInRing()
                     )
+        # RDKit skips dative and other unusual bonds when it looks for rings.
+        # Treat such a molecule as one ring system, which is always exact.
+        cycles = len(bonds) - self.size + len(Chem.GetMolFrags(mol))
+        if cycles != mol.GetRingInfo().NumRings():
+            self.ring[:] = 0
         with np.errstate(over="ignore"):
             near = [_mix(invariant + ONE)]
             for _ in range(2):
@@ -447,33 +452,49 @@ def _peak_inputs(found, weight, error, ion, negative):
     ].astype("f4")
 
 
+def _weight(g):
+    """Bytes held by one cached structure, including a share for small objects."""
+    if g is None or g.pieces is None:
+        return 500
+    return 5000 + sum(x.nbytes for x in g.pieces.values())
+
+
 class Scissors:
     """Compare same-formula structures against one annotated spectrum."""
 
-    CACHE = 20_000
+    # Pieces of a large ring system need megabytes, those of an acid almost none.
+    CACHE = 400_000_000
 
     def __init__(self, weights):
         """`weights` holds one dictionary of arrays per trained network."""
         self.nets = weights
         self.graphs = OrderedDict()
+        self.bytes = 0
 
-    def warm(self, smiles, limit=512):
-        """Cut many structures together. Much faster than a few per ion."""
+    def warm(self, smiles, tick=None, limit=512):
+        """Cut many structures together. Much faster than a few per ion.
+
+        `tick` is called between blocks, so a long run can be cancelled.
+        """
         new = [s for s in dict.fromkeys(smiles) if s not in self.graphs]
         for i in range(0, len(new), limit):
+            if tick:
+                tick()
             self._graphs(new[i : i + limit])
 
     def _graphs(self, smiles):
-        out = []
+        out, new = [], []
         for s in smiles:
             if s in self.graphs:
                 self.graphs.move_to_end(s)
             else:
                 self.graphs[s] = graph(s)
+                new.append(self.graphs[s])
             out.append(self.graphs[s])
         prepare(out)
-        while len(self.graphs) > max(self.CACHE, len(smiles)):
-            self.graphs.popitem(last=False)
+        self.bytes += sum(map(_weight, new))
+        while self.bytes > self.CACHE and self.graphs:
+            self.bytes -= _weight(self.graphs.popitem(last=False)[1])
         return out
 
     def compare(self, smiles, ion, found, weight, error, negative):

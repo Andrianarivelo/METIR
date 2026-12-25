@@ -25,8 +25,11 @@ function notify(s) {
   noticeTimer = setTimeout(() => (el.hidden = true), 4700);
 }
 function fail(err) {
-  if ($("#modal").open && $("#err")) $("#err").textContent = err.message;
-  else notify(err.message);
+  const box = $("#modal").open && $("#err");
+  if (!box) return notify(err.message);
+  box.textContent = err.message;
+  // A long dialog can hide its message far below the button.
+  box.scrollIntoView({ block: "nearest" });
 }
 async function api(action, payload = {}) {
   const done = activity.begin();

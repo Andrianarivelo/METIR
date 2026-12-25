@@ -4,7 +4,8 @@
 // the form. Never copy a user's notes, filenames or sample labels into help.
 const settingHelp = (() => {
   const matchFields = {
-    workflow: "Choose Combined evidence for mixed sources and imported results, Classic for direct sample-to-library comparisons, or Evidence tiers to prioritize measured spectra and standards. The steps below describe the selected rule.",
+    workflow: "Choose Combined evidence for mixed sources and imported results, Classic for direct sample-to-library comparisons, Evidence tiers to prioritize measured spectra and standards, or Open-world odds for one stated confidence per ion with linked fragments. The steps below describe the selected rule.",
+    minConfidence: "Smallest stated confidence for an automatic pin. At 0.85 a leader with 0.84 stays in review. The value was calibrated on public spectra, most of them without a correct candidate on the list. Raise it when many of your compounds may be missing from the databases.",
     minExplained: "Share of the measured product-ion signal paired to experimental peaks. At 0.50 at least half the intensity must match. A high value can reject spectra with co-isolated compounds.",
     minSpectralGap: "Compare the leader’s cosine with the strongest passing rival. A 0.92 versus 0.89 match fails a 0.05 minimum. An exact tie always stays unresolved.",
     tierBlankRatio: "Median sample area divided by the median process blank. Below 5 is flagged by default. A zero denominator is unavailable. Use Require both to block pins when controls are missing.",
@@ -13,6 +14,7 @@ const settingHelp = (() => {
     minLipidCoverage: "Fraction of the prepared reference peaks that match a measured product. Three shared peaks out of ten give 0.30. A minimum coverage prevents a few intense peaks from hiding many missing fragments.",
     lipidmaps: "Search the LIPID MAPS Structure Database by neutral mass and selected adducts. Inspect the LM accession, structure and competing isomers before accepting a name.",
     msdial: "Search the local predicted library for this polarity. Inspect the matched class marker and chain signals under MS-DIAL lipids. Names are library hypotheses. A screen pass cannot identify a precise lipid structure.",
+    extended: "Measured spectra from public GNPS2 collections such as MSnLib, BMDMS-NP and MassBank. Open-world odds compares your fragments with all of them and also searches their structures. The download is about 2.3 GB, once. Each collection keeps its own licence, so check it before commercial use. The other workflows ignore this library.",
     metlin: "Use a licensed local table or spectral export. Include METLIN_ID, Name and neutral SMILES. Mark measured spectra with SpectrumType set to experimental and specify the precursor and adduct. Predicted and unmarked spectra stay in review.",
     hmdb_ms: "Install the separate experimental MS/MS XML ZIP and enable HMDB structures. METIR checks the direct accession and ion form. Polarity alone is insufficient to confirm the ion.",
     scope:
@@ -183,7 +185,10 @@ const settingHelp = (() => {
         support: "This check supports the candidate.",
       };
       let action = guidance[section.status] || "Review this comparison.";
-      if (key === "ms2") action = spectrumLesson(feature, section, cfg);
+      if (key === "ms2")
+        action = cfg.workflow === "odds"
+          ? "This point check does not change the odds." + ($("#am-odds-note") ? " See “What the odds rest on”." : "")
+          : spectrumLesson(feature, section, cfg);
       if (key === "ms2query" && section.status !== "disabled" && cfg.minQueryScore != null)
         action += ` This run required an MS2Query score of at least ${cfg.minQueryScore}.`;
       if (key === "retention" && section.status === "missing")

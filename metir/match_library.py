@@ -567,6 +567,7 @@ class MatchLibrary:
                     "measured",
                     "experimental",
                 }
+                entry["raw"] = spectrum["peaks"]
                 if self.tiers:
                     entry["method"] = header.get("method", "").strip().casefold()
                     entry["standard_id"] = header.get("standardid", "").strip()
@@ -729,6 +730,19 @@ class MatchLibrary:
                         )
                     )
         return options
+
+    def study_references(self):
+        """Yield measured MSP references as rows of a reference library.
+
+        Predicted and unmarked spectra stay out, and so do entries without an
+        ion form.
+        """
+        for key, hits in self._hits.items():
+            for hit in hits:
+                if hit["experimental"] and not hit["predicted"] and hit["adduct"]:
+                    peaks = np.array([p[:2] for p in hit["raw"]], "<f8")
+                    title = hit["title"] or key
+                    yield title, hit["adduct"], key, hit["mz"], "study", peaks.tobytes()
 
     def query_spectra(self, keys=None):
         """Return one real, feature-linked MS² scan per ion for external analysis.

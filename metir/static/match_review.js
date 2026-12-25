@@ -131,7 +131,9 @@ const matchReview = (() => {
       significanceFlag = significance(test, key);
     const sharedInRun =
       f.reference?.kind === "shared" &&
-      rows.some((x) => x.ref.slice(0, 14) === f.reference.connectivity);
+      rows.some((x) =>
+        f.reference.connectivity?.split(" / ").includes(x.ref.slice(0, 14)),
+      );
     return {
       row,
       grade,
@@ -261,8 +263,16 @@ const matchReview = (() => {
       if (e[name]?.status === "conflict") return text;
     if (cfg.workflow === "tiers" && row.rank===1 && row.spectralGap != null && (row.spectralGap<=0 || row.spectralGap+1e-12 < cfg.minSpectralGap))
       return "Competing spectra are too similar. Compare diagnostic ions and run the competing standards on the same method.";
+    if (cfg.workflow === "odds" && !row.eligible) {
+      if (rows[0].odds?.confidence == null)
+        return "Link a measured MS² spectrum to this ion. Check that its precursor and ion form agree with the feature.";
+      if (row.rank > 1 && !row.odds?.leader)
+        return "Compare this structure with the leader. Look for a fragment that only one of them can form.";
+    }
     if (row.eligible)
       return "Check diagnostic fragments and retention time against an authentic standard before reporting this structure.";
+    if (row.pinLabel?.unresolved === "Tautomer")
+      return "The candidates are tautomers. Their hydrogens move in solution and fragments rarely separate them. Report the shared name.";
     if (sharedConnectivity(rows, row))
       return "Several structures share connectivity. Compare stereochemistry and use standards on a method that separates these isomers. Mass alone cannot resolve them.";
     if (
@@ -270,7 +280,10 @@ const matchReview = (() => {
       (e.quality.qcRsd == null || e.quality.blankRatio == null)
     )
       return "Label the blanks and pooled QCs in Metadata and reprocess to check background and reproducibility.";
-    if (row.rank > 1 || (row.gap != null && row.gap < cfg.margin))
+    if (
+      cfg.workflow !== "odds" &&
+      (row.rank > 1 || (row.gap != null && row.gap < cfg.margin))
+    )
       return (
         "Compare ranks " +
         (row.rank > 1 ? "1 and " + row.rank : "1 and 2") +
@@ -279,6 +292,8 @@ const matchReview = (() => {
     if (e.formula.status !== "support") return conflicts.formula;
     if (["Hold", "Exclude"].includes(f.status))
       return "Inspect the held or excluded feature in Explore and review its quality before changing its status.";
+    if (cfg.workflow === "odds")
+      return "Confirm with a same-method standard. A reference spectrum of this structure in a local library can also raise a low confidence.";
     if (e.ms2.status === "disabled")
       return "Enable MS² in Settings and compare a measured spectrum with a reference for this adduct.";
     if (!e.ms2.verified) {
@@ -390,13 +405,13 @@ const matchReview = (() => {
       <p class="small">${count(r.ranking?.evaluated ?? r.rows.length)} candidate ion forms · ${count(r.ranking?.distinct ?? distinct.size)} distinct full keys · Percentages use all ${count(n)} scanned features. Select a count to review those ions.</p>
       <div class="am-breakdown">
       ${card("Identity confidence", stats(["Good", "Average", "Poor"]), "Pinned candidate when present in the run, otherwise the leader. Poor includes unmatched ions.")}
-      ${card("Current decisions", stats(["Auto-pinned", "Shared MS² pin", "Ambiguous review", "Manually pinned", "Unpinned · locked", "Provisional"]), "Shared names leave the stereochemistry unresolved. Ambiguous review labels are unpinned. Grades stay unchanged.")}
+      ${card("Current decisions", stats(["Auto-pinned", "Shared MS² pin", "Ambiguous review", "Manually pinned", "Unpinned · locked", "Provisional"]), `Shared names leave ${r.settings.workflow === "odds" ? "stereoisomers or tautomers open" : "the stereochemistry unresolved"}. Ambiguous review labels are unpinned. Grades stay unchanged.`)}
       ${card("Feature tests", test ? stats(["Significant", "Near significance", "Above window", "No feature q"]) : "", test ? [test.label, test.method, threshold(test)].join(" · ") : threshold(null))}
       ${card("Search coverage", stats(["Multiple candidates", "Unmatched"]) + list(r.ranking?.sourceCounts ? new Map(Object.entries(r.ranking.sourceCounts)) : sources), "An ion can match more than one database. Coverage includes alternatives.")}
       ${card("Evidence for selected candidates", list(evidence), "Checks can overlap. A database record alone does not establish identity.")}
       ${r.models?.ms2query?.stats || r.models?.mist?.stats ? card("Spectral models", stats(["MS2Query neighbors", "MS2Query support", "MIST support", "Verified MS²"]), "Includes all ranks. Neighbors include analogs. Support requires credited points.") : ""}
       ${r.sources?.msdial_pos || r.sources?.msdial_neg ? card("Lipid evidence", stats(["MS-DIAL lipid leads", "MS-DIAL screen passed"]), "The lipid screen uses predicted spectra. Its leads do not establish an exact identity.") : ""}
-      ${card("Reading the flags", `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a ${r.claims?"same-tier ":""}runner-up. ${r.claims ? "Evidence tiers requires corroborated experimental MS² with sufficient explained intensity and separation from rival spectra." : r.settings.workflow==="classic" ? "Classic requires a locally verified MS² match plus corroboration." : r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
+      ${card("Reading the flags", r.settings.workflow === "odds" ? `<p><b>Good</b> has a stated confidence of at least ${Number((r.settings.minConfidence * 100).toPrecision(4))}%, one single structure, a plausible formula, a supporting fragment and no conflict in isotope, adduct, quality or retention evidence. Confidence refers to connectivity.</p><p><b>Average</b> has at least 50% without such a conflict or an isotope warning. A leader above the threshold stays Average while stereoisomers or tautomers are open. It can receive a shared name. <b>Poor</b> covers the rest.</p>` : `<p><b>Good</b> passes all identity gates at ≥ ${esc(r.settings.minScore)} points with a lead of ≥ ${esc(r.settings.margin)} when there is a ${r.claims?"same-tier ":""}runner-up. ${r.claims ? "Evidence tiers requires corroborated experimental MS² with sufficient explained intensity and separation from rival spectra." : r.settings.workflow==="classic" ? "Classic requires a locally verified MS² match plus corroboration." : r.methods ? "It requires a corroborated library match or authentic retention time. See Methods &amp; validation for the exact rule." : ""}</p><p><b>Average</b> has ≥ 45 points and supporting spectra, retention, SIRIUS or ion evidence without conflicts or an isotope warning. <b>Poor</b> covers the rest.</p>`, "Near significance is a review prompt. It does not count as a discovery.")}
       </div>`;
   }
   return {

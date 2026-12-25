@@ -39,6 +39,7 @@ const matching = (() => {
     alpha: 0.05,
     nearPercent: 20,
     minScore: 75,
+    minConfidence: 0.85,
     margin: 10,
     hmdbWeight: 4,
     rodentWeight: 6,
@@ -70,6 +71,7 @@ const matching = (() => {
     preview: true,
     chebi: true,
     gnps: true,
+    extended: true,
     hmdb: true,
     isotope: true,
     adduct: true,
@@ -218,7 +220,7 @@ const matching = (() => {
       ppm: row.ppm,
       release: ref.source === "ChEBI" ? r.release : undefined,
       sources: row.sources,
-      score: row.score,
+      score: isOdds(r) && !judged(row) ? null : row.score,
       version: r.version,
       workflow: r.settings.workflow || "combined",
       priority: row.priority,
@@ -237,7 +239,13 @@ const matching = (() => {
     return {
       ...text,
       method: text.kind === "shared" ? "auto" : "preview",
-      source: text.kind === "shared" ? "MS² shared name" : "MS² alternatives",
+      source:
+        text.kind !== "shared"
+          ? "MS² alternatives"
+          : isOdds(r)
+            ? "Open-world odds shared name"
+            : "MS² shared name",
+      annotationBasis: row.annotationBasis,
       adduct: row.adduct,
       ppm: row.ppm,
       score: row.score,
@@ -349,6 +357,8 @@ const matching = (() => {
     const settings = { ...o, term: effect, reviewAll };
     // Keep the user's Combined toggles in the project when Classic overrides them.
     delete settings.combinedToggles;
+    delete settings.combinedPolicy;
+    delete settings.oddsPolicy;
     if (reviewAll)
       Object.assign(settings, {
         scope: "All features · review only",
@@ -509,12 +519,31 @@ const matching = (() => {
       ? `<small class="am-q ${q <= s.alpha ? "mint" : q <= s.nearLimit ? "am-near" : ""}">feature q ${esc(numberQ(q))}${q > s.alpha && q <= s.nearLimit ? " · Near significance" : ""}</small>`
       : "";
   }
+  // Open-world odds stores a chance. Every other workflow stores points.
+  const isOdds = (r) => r?.settings?.workflow === "odds";
+  // Without a usable spectrum no candidate is judged and `leader` is missing.
+  const judged = (row) => row.odds?.leader != null;
+  const scoreText = (r, row) =>
+    !isOdds(r)
+      ? fmt(row.score, 1)
+      : judged(row)
+        ? row.score < 0.1
+          ? "<0.1%"
+          : fmt(row.score, 1) + "%"
+        : "Not judged";
+  // Print a limit exactly. Rounding 0.855 to 86% would state another rule.
+  const limitText = (value) => Number((value * 100).toPrecision(4)) + "%";
+  const counted = (n, one, many = one + "s") => `${number(n)} ${n === 1 ? one : many}`;
   const workflowName = (o) =>
-    o?.workflow === "tiers"
-      ? "Evidence tiers"
-      : o?.workflow === "classic"
-        ? "Classic database workflow"
-        : "Combined evidence";
+    o?.workflow === "odds"
+      ? "Open-world odds"
+      : o?.workflow === "tiers"
+        ? "Evidence tiers"
+        : o?.workflow === "classic"
+          ? "Classic database workflow"
+          : !o?.workflow || o.workflow === "combined"
+            ? "Combined evidence"
+            : "Workflow from a newer version";
   const atlasKey = () => "msdial_" + mode.toLowerCase();
   function layout() {
     const r = result(),
@@ -524,7 +553,7 @@ const matching = (() => {
       o.scope === "Current ion"
         ? "Current ion · #" + (p.features[selected]?.id || "none")
         : o.scope;
-    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${workflowName(o)}</strong><span>${esc(where)}</span><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? policyName(o) + " · Auto-pin ≥ " + esc(o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
+    const status = `<div class="am-status row wrap"><strong>${r ? "Next run · " : ""}${workflowName(o)}</strong><span>${esc(where)}</span><span>±${esc(o.ppm)} ppm</span><span>${o.adducts.length} ion forms</span><span>${o.autoPin ? policyName(o) + " · Auto-pin ≥ " + esc(o.workflow === "odds" ? limitText(o.minConfidence) : o.minScore) : "Review only"}</span><b class="space"></b><span id="am-sources"></span></div>`;
     const attached =
       (fileNames.length
         ? `<div class="small am-attached">Attached · ${esc(fileNames.join(" · "))}</div>`
@@ -903,7 +932,7 @@ const matching = (() => {
           <span><strong>${esc(name)}</strong>
           ${!blocked && (row !== rows[0] || f.matchPreview?.kind === "review") ? `<small>Pin target · ${esc(lead)} (${esc(g.leaderGrade)})</small>` : ""}
           <small>#${esc(f.id)} · ${esc(state)}${outside ? " elsewhere" : ""}${filter !== humanFilter && rows.length > 1 ? " · " + number(row.count ?? rows.length) + " candidates" : ""}</small>
-          <span class="am-flags">${matchReview.badge(grade)} ${row ? fmt(row.score, 1) : "Unmatched"} ${qLabel}</span>${g.level ? `<small>Run · ${esc(g.level)}</small>` : ""}</span></button>
+          <span class="am-flags">${matchReview.badge(grade)} ${row ? scoreText(r, row) : "Unmatched"} ${qLabel}</span>${g.level ? `<small>Run · ${esc(g.level)}</small>` : ""}</span></button>
           <button data-am-review="${esc(key)}" aria-label="Review #${esc(f.id)} · ${esc(name)}" aria-controls="am-detail">Review</button></div>`;
         })
         .join("") ||
@@ -988,6 +1017,12 @@ const matching = (() => {
       reasons.push(
         row.priority && row.priority !== rows[0].priority
           ? `${row.priority} ranks below ${rows[0].priority}. Points order candidates within a tier.`
+          : isOdds(r)
+            ? row.odds?.leader
+              ? "Shares the leader's odds. The fragments cannot separate these forms."
+              : !judged(row)
+                ? "This candidate received no odds."
+              : `Estimated chance ${scoreText(r, row)}, against ${scoreText(r, rows[0])} for the leader.`
           : delta > 0
             ? `Rank ${row.rank} trails the leader by ${fmt(delta, 1)} points.`
             : "Tied score. Only a distinct leader can qualify.",
@@ -996,20 +1031,23 @@ const matching = (() => {
         reasons.push(
           "Conflict in " + failed.map((k) => names[k]).join(", ") + ".",
         );
-      if (row.score < r.settings.minScore)
+      if (!isOdds(r) && row.score < r.settings.minScore)
         reasons.push("Below the " + r.settings.minScore + " point threshold.");
       if (
+        !isOdds(r) &&
         !ev.ms2.verified &&
         !(ev.retention.authentic && ev.retention.status === "support")
       )
         reasons.push("No verified MS² or matching authentic standard.");
     }
     const label = row
-      ? `${fmt(row.score, 1)} / 100${row.gap != null && row.rank === 1 ? " · lead " + fmt(row.gap, 1) : ""}`
+      ? isOdds(r)
+        ? `${scoreText(r, row)} ${row.odds?.leader ? "confidence" : judged(row) ? "chance" : ""}`
+        : `${fmt(row.score, 1)} / 100${row.gap != null && row.rank === 1 ? " · lead " + fmt(row.gap, 1) : ""}`
       : "Unmatched";
     return `<div class="am-verdict">
       <div class="am-grade">${matchReview.badge(grade)} ${label} ${esc(row?.priority || "")}</div>
-      <b>${row?.eligible ? "Why it qualifies" : "Why it falls short"}</b>
+      <b>${row?.eligible ? "Why it qualifies" : isOdds(r) && row?.pinLabel?.kind === "shared" ? "Why no exact structure is pinned" : "Why it falls short"}</b>
       <div>${esc(reasons.join(" "))}</div>
       <div class="am-advice"><b>Next check</b> ${esc(advice)}</div></div>`;
   }
@@ -1031,6 +1069,25 @@ const matching = (() => {
     ].filter(Boolean);
     return `<div class="am-tier-note"><b>Run result · ${esc(c.level)}</b>${notes.map((s) => `<div class="small">${esc(s)}</div>`).join("")}</div>`;
   }
+  // Show what the odds rest on. Every number comes from the saved run.
+  function oddsNote(r, row) {
+    const o = row?.odds;
+    if (!isOdds(r) || !o || !judged(row)) return "";
+    const ref = o.reference,
+      cuts = o.cuts;
+    const notes = [
+      o.none != null &&
+        `Chance that none of the candidates is correct · ${fmt(o.none * 100, 1)}%`,
+      ref
+        ? `Closest reference spectrum · similarity ${fmt(ref.similarity, 2)} · ${number(ref.matched)} shared fragments · ${counted(ref.references, "spectrum", "spectra")} compared`
+        : "No reference spectrum of this structure for this ion form",
+      cuts &&
+        `Computed fragmentation · explains ${counted(cuts.peaks, "fragment")} with ${fmt(cuts.explained * 100, 0)}% of the signal`,
+      o.twins > 0 &&
+        `${counted(o.twins, "similar candidate")} could give the same fragments`,
+    ].filter(Boolean);
+    return `<div class="am-tier-note" id="am-odds-note"><b>What the odds rest on</b>${notes.map((s) => `<div class="small">${esc(s)}</div>`).join("")}</div>`;
+  }
   function testNote(key) {
     if (!activeTest) return "";
     const flag = matchReview.significance(activeTest, key);
@@ -1051,7 +1108,7 @@ const matching = (() => {
           return `<button data-am-rank="${x.rank}" aria-pressed="${x === row}">
         <span>${x.rank}</span><span><b>${esc(ref.name)}${matchReview.isPin(f, x) ? " · Pinned" : ""}</b>
         <small>${esc(ref.families?.join(" · ") || "Family unassigned")} · ${esc(x.adduct)}</small></span>
-        ${matchReview.badge(matchReview.confidence(r, x))}${fmt(x.score, 1)}</button>`;
+        ${matchReview.badge(matchReview.confidence(r, x))}<span class="am-share">${esc(scoreText(r, x))}</span></button>`;
         })
         .join("")}
       ${rows.length > short.length ? '<div class="small">Choose any rank above to compare it with these four.</div>' : ""}</div>`;
@@ -1107,18 +1164,19 @@ const matching = (() => {
       ${f.mz > 0 ? '<button id="am-formula">Predict formula</button>' : ""}</div>`;
     panel.innerHTML =
       `<div class="over">#${esc(f.id)} · m/z ${fmt(f.mz, 5)} · ${fmt(f.rt, 2)} min</div>
-      <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : f.matchPreview?.kind === "review" ? " · ? " + esc(f.matchPreview.name) : ""}${f.reference?.kind === "shared" ? " · Stereochemistry unresolved" : f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
+      <div class="am-state">${esc(status)}${f.reference ? " · " + esc(f.reference.name) : f.matchPreview?.kind === "review" ? " · ? " + esc(f.matchPreview.name) : ""}${f.reference?.kind === "shared" ? ` · ${esc(f.reference.unresolved || "Stereochemistry")} unresolved` : f.reference && !pinned ? (row ? " · Viewing another hypothesis" : " · Outside this run") : ""}</div>
       ${f.reference?.kind === "shared" || f.matchPreview?.kind === "review" ? '<p class="small">The structure below is one candidate. Pin it manually only when the evidence distinguishes it from the alternatives.</p>' : ""}
       ${tierNote(r, f.key, rows[0])}${testNote(f.key)}` +
       (row
-        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${x.rank}. ${fmt(x.score, 1)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
+        ? `<label class="am-choice">Ranked candidates<select id="am-alt">${rows.map((x, i) => `<option value="${i}" ${x === row ? "selected" : ""}>${x.rank}. ${scoreText(r, x)} · ${esc(r.refs[x.ref].name)} · ${esc(x.adduct)} · ${esc(r.refs[x.ref].families?.[0] || "Family unassigned")}</option>`).join("")}</select></label>
        <div class="am-molecule"><div><h2>${esc(ref.name)}</h2><strong>${esc(ref.formula)} · ${esc(row.adduct)}</strong>
        ${matchReview.description(ref, row, f)}
        <div class="row wrap links">${links(row, ref)}</div></div>
        ${ref.smiles ? '<button id="am-zoom" type="button" disabled><img id="am-draw" alt="Molecular structure" style="visibility:hidden"><span>Enlarge structure</span></button>' : '<span class="small">No drawing available</span>'}</div>
        <div class="small mono">${esc(row.ref)}</div>
        ${row.annotationBasis ? `<div class="small">${esc(row.confidence)} · ${esc(row.annotationBasis)}</div>` : ""}${controls}${review}
-       ${decisionNote(r, f, rows, row)}
+       ${f.reference?.names?.length > 1 ? `<p class="small">Names that share this result · ${esc(f.reference.names.join(" · "))}</p>` : ""}
+       ${decisionNote(r, f, rows, row)}${oddsNote(r, row)}
        ${compare(r, rows, row, f)}
        <h3>Evidence by source</h3>
        ${Object.entries(sections(r, row))
@@ -1363,6 +1421,19 @@ const matching = (() => {
             "spectral_cosine_lead",
           ]
         : []),
+      ...(isOdds(r)
+        ? [
+            "min_confidence",
+            "odds_chance",
+            "odds_leader",
+            "odds_none_of_these",
+            "odds_reference_similarity",
+            "odds_reference_fragments",
+            "odds_reference_spectrum",
+            "odds_fragments_explained_by_pieces",
+            "odds_untested_similar_candidates",
+          ]
+        : []),
       "ms2query_model_score",
       "ms2query_reference_mz",
       "mist_fingerprint_cosine",
@@ -1447,6 +1518,19 @@ const matching = (() => {
               row?.spectralRival,
               row?.rivalAdduct,
               row?.spectralGap,
+            ]
+          : []),
+        ...(isOdds(r)
+          ? [
+              r.settings.minConfidence,
+              row && judged(row) ? row.odds.chance : "",
+              row?.odds?.leader,
+              row?.odds?.none,
+              row?.odds?.reference?.similarity,
+              row?.odds?.reference?.matched,
+              row?.odds?.reference?.id,
+              row?.odds?.cuts?.peaks,
+              row?.odds?.twins,
             ]
           : []),
         sections(r, row)?.ms2query?.score,
@@ -1606,10 +1690,17 @@ const matching = (() => {
     const o = options(),
       node = $("#am-sources");
     api("match-sources")
-      .then((src) => {
+      .then((found) => {
+        const damaged = Object.keys(found).filter((k) => found[k].damaged),
+          src = Object.fromEntries(
+            Object.entries(found).filter(([k]) => !damaged.includes(k)),
+          );
         const enabled = [
           o.chebi ? "ChEBI" : "",
           o.gnps && src.gnps ? "GNPS" : "",
+          o.workflow === "odds" && o.extended && src.extended
+            ? "Extended MS²"
+            : "",
           o.lipidmaps && src.lipidmaps ? "LIPID MAPS" : "",
           o.metlin && src.metlin ? "METLIN" : "",
           o.ms2 && o.msdial && src[atlasKey()] ? "MS-DIAL" : "",
@@ -1617,9 +1708,14 @@ const matching = (() => {
           o.hmdb && src.hmdb
             ? `HMDB (${number(src.hmdb.count)})`
             : o.hmdb
-              ? "HMDB index missing"
+              ? found.hmdb
+                ? ""
+                : "HMDB index missing"
               : "",
           o.rodents ? "Rodents" : "",
+          damaged.length
+            ? `Damaged · ${damaged.map((k) => k.toUpperCase()).join(", ")}. Open Settings`
+            : "",
         ].filter(Boolean);
         if (node?.isConnected)
           node.textContent =
@@ -1627,10 +1723,10 @@ const matching = (() => {
             (!p.demo &&
             !hosted &&
             o.autoDownload &&
-            ((o.gnps && !src.gnps) ||
-              (o.hmdb && !src.hmdb) ||
-              (o.lipidmaps && !src.lipidmaps) ||
-              (o.ms2 && o.msdial && !src[atlasKey()]))
+            ((o.gnps && !found.gnps) ||
+              (o.hmdb && !found.hmdb) ||
+              (o.lipidmaps && !found.lipidmaps) ||
+              (o.ms2 && o.msdial && !found[atlasKey()]))
               ? " · First run downloads missing libraries"
               : "");
       })
@@ -1827,13 +1923,16 @@ const matching = (() => {
           hmdb_ms:
             "No experimental spectra · use the separate HMDB MS² XML archive",
           metlin: "No licensed export installed · local import only",
+          extended:
+            "Not installed · 22 public collections from GNPS2 · 2.3 GB download, 6 minutes on a fast connection",
           lipidmaps: "LMSD structures · 4 MB index",
           msdial: `In silico spectra · ${mode === "POS" ? 25 : 40} MB index`,
         }[kind] || "No reference library installed"
       );
-    return `${source.filename} · ${number(source.count)} ${["gnps", "hmdb_ms", "msdial"].includes(kind) ? "spectra" : "records"} · ${number(source.skipped)} skipped`;
+    if (source.damaged) return "Damaged. Download or index it again";
+    return `${source.filename} · ${number(source.count)} ${["gnps", "extended", "hmdb_ms", "msdial"].includes(kind) ? "spectra" : "records"} · ${number(source.skipped)} skipped${source.missing?.length ? ` · ${counted(source.missing.length, "collection")} unavailable (${source.missing.join(", ")}). Download again to complete. All 2.3 GB are fetched and this library stays until then` : ""}`;
   }
-  async function install(kind, file) {
+  async function install(kind, file, installed) {
     const text = $("#am-" + kind + "-source"),
       fields = $("#am-config fieldset");
     const settings = { source: kind === "msdial" ? atlasKey() : kind };
@@ -1865,6 +1964,7 @@ const matching = (() => {
         { project: {}, mode, settings },
         "Indexing " + kind.toUpperCase(),
       );
+      installed?.(kind, source);
       text.textContent = sourceLabel(kind, source);
       $("#am-opt-" + kind).checked = true;
     } catch (error) {
@@ -1911,6 +2011,7 @@ const matching = (() => {
         <option value="combined">Combined evidence</option>
         <option value="classic" ${o.workflow === "classic" ? "selected" : ""}>Classic database workflow</option>
         <option value="tiers" ${o.workflow === "tiers" ? "selected" : ""}>Evidence tiers</option>
+        <option value="odds" ${o.workflow === "odds" ? "selected" : ""}>Open-world odds</option>
       </select></label>
       <p class="small" id="am-workflow-note" aria-live="polite"></p>
       <div id="am-tier-settings" hidden>
@@ -1921,6 +2022,11 @@ const matching = (() => {
       ${input("minQcDetection", "Pooled QC detection > (%)", 0, 99.99)}
       </div>
       <p class="small">For a paired standard, enter your LC method below. Link an authentic RT row to an experimental MSP with matching Method, StandardID, full key and ion form. Verify competing isomers before reporting.</p></div>
+      <div id="am-odds-settings" hidden>
+      <div class="am-fields">
+      ${input("minConfidence", "Min confidence (0.5–0.99)", 0.5, 0.99)}
+      </div>
+      <p class="small">Points, minimum lead and database bonuses are not used. Without a linked MS² spectrum an ion keeps its candidates and receives no odds.</p></div>
       <div class="am-fields">
       <label>Search scope${sel("am-scope", scopes, o.scope)}</label>
       ${input("alpha", "ASCA+ feature BH q", 1e-10, 1)}
@@ -1929,7 +2035,7 @@ const matching = (() => {
       <label>Study species${sel("am-species", ["Unspecified", "Rat", "Mouse", "Human", "Other"], o.species)}</label>
       <label>Specimen<input data-opt="matrix" value="${esc(o.matrix)}" placeholder="e.g. plasma" maxlength="160"></label></div>
       <div class="row wrap am-options"><b>Thresholds</b><button type="button" data-preset="strict">Strict</button><button type="button" data-preset="balanced">Balanced</button><button type="button" data-preset="explore">Exploratory</button></div>
-      <div class="am-fields">
+      <div class="am-fields" id="am-points-settings">
       ${slider("minScore", "Pin score / 100", 50, 100)}
       ${slider("margin", "Minimum lead", 1, 50)}
       ${slider("hmdbWeight", "HMDB bonus (max)", 0, 10)}
@@ -1944,7 +2050,7 @@ const matching = (() => {
             `<label class="am-pin-choice"><input type="radio" name="pinPolicy" data-opt="pinPolicy" id="am-policy-${key}" aria-label="${name}" value="${key}" ${o.pinPolicy === key ? "checked" : ""}><span><b>${name}</b><small>${note}</small></span></label>`,
         )
         .join("")}</div>
-      <p class="small">Save and rerun matching to apply the policy. Local MS², the score threshold and quality checks are required for shared names and ambiguous labels. Manual pins and locked features are protected. Review all leaves assignments unchanged.</p>
+      <p class="small">Save and rerun matching to apply the policy. <span id="am-policy-note"></span> Manual pins and locked features are protected. Review all leaves assignments unchanged.</p>
       <h3>Ion forms · ${mode}</h3>
       <div class="row wrap am-options">${forms[mode].map((form) => `<label class="am-tick"><input type="checkbox" name="am-form" value="${form}" ${o.adducts.includes(form) ? "checked" : ""}>${form}</label>`).join("")}</div>
       <h3>Reference libraries</h3>
@@ -1952,6 +2058,7 @@ const matching = (() => {
       <div class="am-source">${check("chebi", "ChEBI 258 · 33,352 neutral entries")}</div>
       <div class="am-source">${check("rodents", "Rodent occurrence · published study annotations")}</div>
       ${source("gnps", "GNPS · spectral library", ".mgf,.txt", "MGF", "GNPS-LIBRARY")}
+      ${source("extended", "Extended MS² · Open-world odds only", ".mgf,.txt", "MGF", "GNPS2 collections")}
       ${source("hmdb", "HMDB · human candidates for all species", ".xml,.zip,.csv,.tsv,.txt", "XML / ZIP / table", "HMDB")}
       ${source("hmdb_ms", "HMDB · experimental MS² paired to HMDB structures", ".xml,.zip", "XML / ZIP")}
       ${source("metlin", "METLIN · authorized structures or spectra", ".csv,.tsv,.msp,.mgf,.txt", "table / MSP / MGF")}
@@ -1962,6 +2069,7 @@ const matching = (() => {
       <p class="small">HMDB searches human records by mass even for rat and mouse studies. Set its bonus to zero to keep candidates without adding points. No rodent record is required.</p>
       <p class="small">${hosted ? "Install large libraries using the desktop app." : "GNPS and HMDB structure indexes total 40 MB. METIR keeps a local copy. No study data is sent."} <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/about">HMDB 5.0 · Wishart et al.</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>. Commercial use needs permission. <a target="_blank" rel="noopener noreferrer" href="https://hmdb.ca/downloads">Official files ↗</a></p>
       <details class="am-group"><summary>Evidence steps and tolerances</summary>
+       <p class="small" id="am-advanced-note" hidden><strong>Open-world odds does not use the MIST, MS2Query, cosine and fragment values below.</strong> They belong to the other workflows.</p>
        <div class="row wrap am-options">${["isotope", "adduct", "sirius", "ms2", "ms2query", "retention", "biology"].map((k) => check(k, names[k])).join("")}</div>
        <p class="small"><strong>MIST runs automatically on compatible positive spectra.</strong> It checks whether the proposed structure beats other structures with the same formula and ion form. MS2Query analogs stay separate. Both models share 44 points proportionally with SIRIUS and MS² library matches.</p>
        <div class="am-fields">
@@ -2002,24 +2110,74 @@ const matching = (() => {
       true,
     );
     for (const b of $$("[data-am-download]"))
-      b.onclick = () => install(b.dataset.amDownload).catch(fail);
+      b.onclick = () =>
+        install(b.dataset.amDownload, null, noted).catch(fail);
     // Restore the user's free choices on leaving a workflow with fixed steps.
     const locked = {
       combined: {},
       classic: { ms2: true, ms2query: true, sirius: false },
       tiers: { ms2: true, retention: true, preview: false },
+      odds: { ms2: true, ms2query: false, preview: false },
     };
     const freeChoices = ["ms2", "ms2query", "sirius", "retention", "preview"];
+    // The odds have their own pin policy. Switching keeps both choices.
+    const policies = $("#am-opt-pinPolicy"),
+      policy = () => $('[name="pinPolicy"]:checked')?.value || "strong",
+      choose = (key) => ($("#am-policy-" + key).checked = true);
+    let previous = o.workflow === "odds" ? "odds" : "combined";
+    choose(policy());
+    policies.dataset.odds = pinPolicies[o.oddsPolicy] ? o.oddsPolicy : "shared";
+    policies.dataset.combined = pinPolicies[o.combinedPolicy]
+      ? o.combinedPolicy
+      : "strong";
+    const noted = (kind, source) => {
+      sources[kind === "msdial" ? atlasKey() : kind] = source;
+      syncWorkflow();
+    };
     function syncWorkflow() {
       const workflow = $("#am-opt-workflow").value;
       const classic = workflow === "classic",
-        tiered = workflow === "tiers";
+        tiered = workflow === "tiers",
+        odds = workflow === "odds";
+      // A field that disappears must not keep a value that blocks saving.
+      for (const field of $$(
+        odds ? "#am-points-settings [data-opt]" : "#am-opt-minConfidence",
+      ))
+        if (field.value === "" || !field.validity.valid)
+          field.value = defaults[field.dataset.opt];
+      $("#am-odds-settings").hidden = !odds;
+      $("#am-opt-minConfidence").disabled = !odds;
+      for (const id of ["#am-points-settings", "#am-weight-summary"])
+        $(id).hidden = odds;
+      // This workflow claims connectivity only, so a shared name is its
+      // natural result. Give the earlier choice back on leaving.
+      const side = odds ? "odds" : "combined";
+      if (side !== previous) {
+        policies.dataset[previous] = policy();
+        choose(policies.dataset[side]);
+        previous = side;
+      }
+      // Rivals already carry their own chance, so no A / B label is made.
+      const review = $("#am-policy-review");
+      if (odds && review.checked) choose("shared");
+      review.closest("label").hidden = odds;
+      $("#am-policy-note").textContent = odds
+        ? "A shared name needs the same confidence and at least one supporting fragment. Stereoisomers or tautomers stay open. Quality checks still apply."
+        : "Local MS², the score threshold and quality checks are required for shared names and ambiguous labels.";
+      $("#am-policy-shared").closest("label").querySelector("small").textContent =
+        odds
+          ? "Also pin a shared name, such as phenylalanine, when only stereoisomers or tautomers stay open."
+          : pinPolicies.shared[1];
+      $("#am-advanced-note").hidden = !odds;
       $("#am-tier-settings").hidden = !tiered;
       for (const field of $$("#am-tier-settings input"))
         field.disabled = !tiered;
       $("#am-opt-minBlankRatio").closest("label").hidden = tiered;
       $("#am-opt-minBlankRatio").disabled = tiered;
-      $("#am-workflow-note").textContent = tiered
+      $("#am-workflow-note").textContent = odds
+        ? "Compares each spectrum with library references and with computed pieces of every candidate, then states one confidence. “None of these” is always a possible answer. Each ion needs linked MS² fragments. Runs offline without MIST or MS2Query." +
+          (hosted || sources.extended ? "" : " Install Extended MS² below for many more matches.")
+        : tiered
         ? "Paired standards rank first, then experimental MS² matches, then other hypotheses. Only corroborated experimental matches can auto-pin. Close spectra stay unresolved. Scores order candidates within each tier."
         : classic
           ? "Mass search → local MS² comparison → MS2Query and positive-ion MIST → standard RT when available. Good requires a measured library match. SIRIUS is excluded. Without linked scans the result is a shortlist for review."
@@ -2069,9 +2227,9 @@ const matching = (() => {
     }
     syncSliders();
     const presets = {
-      strict: [90, 15, 0.01, 3, 0.9, 6],
-      balanced: [75, 10, 0.05, 5, 0.8, 3],
-      explore: [65, 5, 0.1, 10, 0.7, 3],
+      strict: [90, 15, 0.01, 3, 0.9, 6, 0.95],
+      balanced: [75, 10, 0.05, 5, 0.8, 3, 0.85],
+      explore: [65, 5, 0.1, 10, 0.7, 3, 0.75],
     };
     for (const field of $$("[data-preset]"))
       field.onclick = () => {
@@ -2083,8 +2241,15 @@ const matching = (() => {
           "ppm",
           "minCosine",
           "minFragments",
+          "minConfidence",
         ].forEach((key, i) => {
-          $("#am-opt-" + key).value = values[i];
+          // Hidden thresholds of the other workflows stay as the user set them.
+          const odds = $("#am-opt-workflow").value === "odds";
+          if (
+            ["alpha", "ppm"].includes(key) ||
+            (key === "minConfidence") === odds
+          )
+            $("#am-opt-" + key).value = values[i];
         });
         syncSliders();
         $("#am-weight-summary").textContent +=
@@ -2095,7 +2260,7 @@ const matching = (() => {
         picker = $("#am-file-" + k);
       node.onclick = () => picker.click();
       picker.onchange = () => {
-        if (picker.files[0]) install(k, picker.files[0]).catch(fail);
+        if (picker.files[0]) install(k, picker.files[0], noted).catch(fail);
         picker.value = "";
       };
     }
@@ -2109,6 +2274,7 @@ const matching = (() => {
     $("#am-defaults").onclick = () => {
       $("#am-opt-workflow").value = defaults.workflow;
       syncWorkflow();
+      policies.dataset.odds = "shared";
       for (const field of $$("[data-opt]")) {
         const value = defaults[field.dataset.opt];
         if (field.type === "radio") field.checked = field.value === value;
@@ -2158,13 +2324,17 @@ const matching = (() => {
             ? el.valueAsNumber
             : el.value.trim();
     }
-    if (o.workflow === "classic" || o.workflow === "tiers") {
+    if (["classic", "tiers", "odds"].includes(o.workflow)) {
       o.combinedToggles = Object.fromEntries(
         ["ms2", "ms2query", "sirius", "retention", "preview"]
           .filter((key) => $("#am-opt-" + key).disabled)
           .map((key) => [key, $("#am-opt-" + key).dataset.prior === "true"]),
       );
     }
+    // Keep the choice of the workflows that are not selected now.
+    const policies = $("#am-opt-pinPolicy").dataset;
+    if (o.workflow === "odds") o.combinedPolicy = policies.combined;
+    else if (policies.odds !== "shared") o.oddsPolicy = policies.odds;
     for (const k of Object.keys(labels)) {
       const file = $("#am-study-" + k).files[0];
       if (!file) continue;

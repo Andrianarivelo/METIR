@@ -19,7 +19,7 @@ from rdkit import Chem
 
 from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
-from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial, open_world
+from . import evidence_tiers, extended, lipidmaps, match_batches, metlin, msdial, open_world
 from . import pin_policy
 from .match_library import MatchLibrary, _identity
 from .model_evidence import Models
@@ -100,11 +100,16 @@ def _options(settings):
     if "mistMargin" not in opts and opts.get("mistWeight") in (0, 8):
         opts.pop("mistWeight")
     opts["mist"] = True
+    if not odds:
+        # A value typed for the odds must not stop another workflow.
+        opts.pop("minConfidence", None)
     for name, (default, lo, hi) in LIMITS.items():
         value = float(opts.get(name, default))
         if not lo <= value <= hi:
             raise ValueError(f"{name} must be between {lo:g} and {hi:g}.")
         opts[name] = value
+    if not odds:
+        del opts["minConfidence"]
     for name in (
         *OPTIONAL,
         "gnps",
@@ -131,6 +136,11 @@ def _options(settings):
     if odds:
         # One spectrum, one judge. The other models would only repeat it.
         opts.update(ms2=True, ms2query=False, mist=False, preview=False)
+        if type(opts.setdefault("extended", True)) is not bool:
+            raise ValueError("Check the extended switch.")
+    else:
+        # The point scores were set for the GNPS library alone.
+        opts.pop("extended", None)
     if type(opts.setdefault("reviewAll", False)) is not bool:
         raise ValueError("Check the review scope.")
     if opts["reviewAll"]:
@@ -292,6 +302,15 @@ def _mass_windows(active, mode, forms):
                 mode,
                 form,
             )
+    if "extended" in active:
+        register(
+            "extended",
+            active["extended"][0],
+            "SELECT DISTINCT mass FROM structures WHERE mode=? ORDER BY mass",
+            (mode,),
+            lambda *args: tuple(extended.matches(*args)),
+            mode,
+        )
     return lookups
 
 
@@ -331,6 +350,12 @@ def _records(feature, forms, ppm, library, index, dbs, opts, models=None, window
                 windows["gnps", form](lo, hi)
                 if windows
                 else gnps.matches(dbs["gnps"][0], lo, hi, feature["mode"], form)
+            )
+        if "extended" in dbs:
+            window.extend(
+                windows["extended"](lo, hi)
+                if windows
+                else extended.matches(dbs["extended"][0], lo, hi, feature["mode"])
             )
         window.extend(x for x in extra if lo <= x["mass"] <= hi)
         window.extend(
@@ -722,6 +747,7 @@ def match(project, mode, settings, progress=None, catalog=None):
     atlas = "msdial_" + mode.lower()
     scans = bool(opts.get("mgf") or any(f.get("fragment") for f in selected))
     sources_enabled = dict(opts, msdial_pos=False, msdial_neg=False)
+    sources_enabled.setdefault("extended", False)
     sources_enabled[atlas] = opts["msdial"] and opts["ms2"] and scans
     sources_enabled["hmdb_ms"] = (
         opts["hmdb"] and opts["hmdb_ms"] and opts["ms2"] and scans
@@ -815,12 +841,18 @@ def match(project, mode, settings, progress=None, catalog=None):
         if opts["workflow"] == "odds":
             if progress:
                 progress(start, "Preparing the reference spectra")
-            gnps_db = active["gnps"][0] if "gnps" in active else None
-            judge = open_world.Judge(mode, gnps_db)
+            dbs = [active[k][0] for k in ("gnps", "extended") if k in active]
+            judge = open_world.Judge(mode, dbs, library.study_references())
             scans = library.query_spectra({f["key"] for f in selected})
-        stream = match_batches.candidates(selected, records, models, stage(start, 98))
+            if judge.refs is not None and judge.refs.damaged:
+                warnings.append(
+                    f"Skipped {judge.refs.damaged:,} damaged reference spectra. Index the library again."
+                )
+        tick = stage(start, 98)
+        silent = (lambda *_: None) if judge else tick
+        stream = match_batches.candidates(selected, records, models, silent)
         if judge:
-            stream = open_world.lookahead(stream, judge, scans)
+            stream = open_world.lookahead(stream, judge, scans, tick, len(selected))
         for feature, candidates in stream:
             if atlas in active:
                 result = msdial.search(active[atlas][0], feature, library, opts)
@@ -884,7 +916,9 @@ def match(project, mode, settings, progress=None, catalog=None):
                 # isomers matched. A ChEBI cross-reference alone is excluded.
                 hmdb_matched += any("HMDB" in row["sources"] for row in ranked)
                 if judge:
-                    open_world.order(judge, ranked, scans.get(feature["key"]))
+                    open_world.order(
+                        judge, feature, ranked, scans.get(feature["key"])
+                    )
                 elif tiered:
                     evidence_tiers.order(ranked)
                 else:

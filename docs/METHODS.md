@@ -66,6 +66,18 @@ See the [discovery guide](DISCOVERY.md#analyze-two-groups) for the HC3 group mod
 - [PubChem PUG REST](https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest) · [KEGG REST](https://www.kegg.jp/kegg/rest/keggapi.html) · [GNPS NPClassifier](https://npclassifier.gnps2.org/)
 
 
+### Open-world odds
+
+[How the workflow decides](AUTO_MATCH.md#open-world-odds) and [how it was tested](ANNOTATION_VALIDATION.md#open-world-odds). The design builds on published ideas.
+
+- Spectral entropy similarity compares spectra. [Li et al. · Nature Methods](https://doi.org/10.1038/s41592-021-01331-z)
+- Breaking the bonds of a candidate explains fragments without a reference. [Ruttkies et al. · MetFrag, Journal of Cheminformatics](https://doi.org/10.1186/s13321-016-0115-9)
+- A trained score separates correct from incorrect best hits. [Hoffmann et al. · COSMIC, Nature Biotechnology](https://doi.org/10.1038/s41587-021-01045-9)
+- Error rates of spectral matches need their own estimate. [Scheubert et al. · Passatutto, Nature Communications](https://doi.org/10.1038/s41467-017-01318-5)
+- Wrong answers planted on purpose test whether a stated error rate is true. [Wen et al. · Nature Methods](https://doi.org/10.1038/s41592-025-02719-x)
+
+METIR's networks and decision trees were trained from scratch. [Origin of the training spectra](../metir/data/OPEN_WORLD_NOTICE.txt).
+
 ## Saved ASCA+ evidence
 
 The Evidence view reads saved notebook effect tables, including permutation BH and injection-order sensitivity, without running code. A full export uses `Contrasts_all_features`, optional `Effects_summary`, `E1_*` etc., `Heatmap_feature_selection` and `Interaction_profile_candidates`. A full contrast CSV can supply comparison estimates alone. Choose one full export per polarity. Use matching files. The schema follows the export code and was tested with synthetic workbooks.

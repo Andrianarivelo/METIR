@@ -55,6 +55,11 @@ def _label(f):
             "pin_source": pin.get("source") or "ChEBI",
             "pin_accession": pin.get("id"),
             "pin_score": pin.get("score"),
+            "pin_score_type": ""
+            if pin.get("score") is None
+            else "confidence %"
+            if pin.get("workflow") == "odds"
+            else "points / 100",
         }
     hit = _candidate(f)
     name = hit.get("name") or hit.get("iupac") or hit.get("formula")

@@ -120,6 +120,18 @@ Pour lancer SIRIUS depuis METIR, ouvre **SIRIUS account**, connecte-toi puis uti
 
 Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif de −8 est supérieur à −130. Vérifie le spectre, les alternatives et la stéréochimie avant de retenir un nom. L’InChIKey complet permet de chercher le nom IUPAC dans PubChem. NPClassifier propose des classes à partir du SMILES. Chaque interrogation externe nécessite un choix explicite.
 
+## Demander une seule probabilité par ion
+
+Ouvre **Search → Settings → Identification workflow** et choisis **Open-world odds**. Enregistre, puis lance **Auto-match**. Chaque ion doit avoir un spectre MS² associé.
+
+METIR compare le spectre aux références mesurées. Il découpe aussi chaque structure candidate avec des « ciseaux virtuels » pour vérifier si les morceaux expliquent les fragments. Il affiche ensuite la probabilité que le premier candidat soit correct. La réponse « aucun de ceux-ci » reste toujours possible.
+
+- À partir de **85 %**, le nom est épinglé. Choisis **Strict** (95 %) si beaucoup de tes composés risquent de manquer dans les bases.
+- Sous **Reference libraries**, installe **Extended MS²** (2,3 Go, une seule fois) pour obtenir beaucoup plus de noms.
+- « (isomer not resolved) » signifie que plusieurs stéréoisomères restent possibles. La fragmentation ne permet pas de choisir.
+
+Une épingle reste une annotation probable. Confirme les résultats importants avec un standard. [Détails en anglais](AUTO_MATCH.md#open-world-odds).
+
 ## Examiner toutes les molécules
 
 1. Dans **ASCA+**, choisissez un effet puis **Review all**. METIR examine toutes les lignes de la polarité active et conserve les choix précédents. **Match significant** limite la recherche aux lignes qui passent le seuil.

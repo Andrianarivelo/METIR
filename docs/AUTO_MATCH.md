@@ -47,6 +47,39 @@ Use the count buttons to filter levels. **Features CSV** covers all searched ion
 
 For a reproducible offline comparison on the example POS study, run `tools/Benchmark evidence tiers.cmd`. It uses the project and installed model releases, reuses validated results and writes under `outputs/Brain/benchmark`. With the original injections available the repeat check fixes the GNPS accession and tests the common cosine and fragment criteria on a separate injection. This measures spectral repeatability. Assess accuracy separately via **Methods & validation → Validate on blinded standards**.
 
+## Open-world odds
+
+Select **Search → Settings → Identification workflow → Open-world odds**. Save the settings, then choose **Auto-match**. Every ion needs a linked MS² spectrum. The workflow runs offline and doesn't use MIST, MS2Query or SIRIUS.
+
+The other workflows add points. This one answers a single question. **How likely is it that the first candidate is right?** "None of these" is always a possible answer, because the true compound may be missing from every database.
+
+1. **Compare with measured references.** The spectrum is compared with every reference spectrum of each candidate, including blends of several collision energies. Fragments match within 0.01 Da or 15 ppm.
+2. **Cut with virtual scissors.** METIR removes one or two atoms from each candidate and keeps the pieces. A piece counts when its formula explains a measured fragment. Two small neural networks score how plausible the cuts are. This also works for a compound that nobody has measured yet. Structures above 64 heavy atoms aren't cut.
+3. **Judge the evidence.** Decision trees combine both clues with the HMDB status, the mass error and the number of untested look-alikes. A second set of trees states the confidence in the leader.
+4. **Share 100%.** The leader keeps its confidence. The rivals and "none of these" share the rest.
+
+A leader is pinned when its confidence reaches **Minimum confidence**, at least one fragment supports its structure, the formula is plausible and no isotope, adduct, quality or retention check conflicts.
+
+| Preset | Minimum confidence | Use |
+|---|---:|---|
+| Strict | 95% | Few pins with very few errors |
+| Balanced (default) | 85% | Everyday annotation |
+| Explore | 75% | More leads for manual review |
+
+**What a pin means.** The odds describe how the atoms are connected. They can't separate stereoisomers or tautomers that differ only in hydrogens on heteroatoms. When several remain, METIR pins a shared name marked "(isomer not resolved)" or "(tautomer not resolved)" and gives no exact structure key. When the databases hold a single stereoisomer, its stereochemistry comes from the database and wasn't measured. A pin remains a putative annotation, level 2 or 3 of the [Metabolomics Standards Initiative](https://doi.org/10.1007/s11306-007-0082-2). Confirm important results with an authentic standard.
+
+**When the confidence is too high.** It was calibrated on public spectra of pure compounds. Two thirds of the training lists lacked the true structure. Mixed spectra, very low signals and samples with many unknown compounds can give more errors than stated. Raise the minimum confidence for such studies. The calibration is also an average over laboratories and ion forms. With whole laboratories left out of the training, the share of correct leaders ranged from 10 points below to 5 points above the stated confidence. Ammonium adducts and rare compounds were right less often than stated. In the [final test](ANNOTATION_VALIDATION.md#is-the-stated-confidence-true), pins with the extended library stated 93% and 90% were right.
+
+### Extended MS² library
+
+Open **Search → Settings → Reference libraries** and choose **Download GNPS2 collections**. METIR downloads 22 public collections (about 2.3 GB, once), checks every record and keeps about 570,000 spectra of 42,000 structures in 280 MB. This took six minutes on a fast connection. In the [validation](ANNOTATION_VALIDATION.md#open-world-odds) the library doubled the correct pins (687 instead of 336) at the same precision. Only Open-world odds reads it. Each collection keeps its own licence. Check it before commercial use.
+
+If a collection can't be reached, METIR indexes the others and names the missing ones. Download again later to complete the library. An update that would lose an installed collection is refused, and the installed library stays. Spectra recorded at unit mass resolution are skipped. To work without internet access, index your own MGF with the same button row.
+
+### Columns in the evidence export
+
+**Features CSV** adds `pin_score_type`, because a pin from this workflow stores a percentage and the others store points. **Evidence CSV** adds `min_confidence`, `odds_chance`, `odds_none_of_these`, `odds_reference_similarity`, `odds_reference_fragments`, `odds_reference_spectrum`, `odds_fragments_explained_by_pieces` and `odds_untested_similar_candidates`. **Not judged** marks an ion without a usable spectrum. Its reason states what is missing.
+
 ## Classic database workflow
 
 Select **Search → Settings → Identification workflow → Classic database workflow**, save, then run **Auto-match** or **ASCA+ → Match significant**. Use **Review all** to leave existing pins intact. Settings apply to the active polarity. **Combined evidence** remains the default. Run details record the actual indexes and controls, including when a source was unavailable.

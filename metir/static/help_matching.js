@@ -38,6 +38,12 @@ function workflowLesson(workflow) {
         "Use this when you have measured fragments and want to separate structure, class and unresolved results.",
         "A qualifying paired standard ranks first, followed by experimental spectra, then other candidates. Points order candidates within each group. A structure needs a local fragment match plus support from a standard, an isotope pattern, another ion form, MIST separation or an exact MS2Query hit.",
       ];
+    case "odds":
+      return [
+        "Open-world odds",
+        "Use this when your ions have linked MS² fragments and you want one stated confidence per ion.",
+        "Each candidate is compared with its reference spectra and is also cut into pieces on the computer. The odds of all candidates and of “none of these” add up to 100%. A leader is pinned when its confidence passes the threshold and no independent measurement disagrees. The confidence refers to connectivity and cannot separate stereoisomers.",
+      ];
     case "classic":
       return [
         "Classic database workflow",
@@ -156,22 +162,26 @@ function matchGuide() {
           "Run Auto-match",
           p.demo || hosted || !o.autoDownload
             ? "This run uses the available local libraries. Check Settings to see which sources are available. Missing evidence earns zero points."
-            : "First-use downloads include GNPS and HMDB (40 MB), LIPID MAPS (4 MB), MS-DIAL for linked spectra (25 MB positive or 40 MB negative) and MIST for compatible positive ions (about 480 MB). Review search notes for missing sources.",
+            : `First-use downloads include GNPS and HMDB (40 MB), LIPID MAPS (4 MB), MS-DIAL for linked spectra (25 MB positive or 40 MB negative)${o.workflow === "odds" ? "" : " and MIST for compatible positive ions (about 480 MB)"}. Review search notes for missing sources.`,
           '[data-act="match-run"]',
           "Choose Review all to search the full polarity and preserve existing names. Auto-match can replace earlier automatic pins in the selected scope. Both keep manual decisions and explicit unpins.",
         ],
         [
           "Review the leading names",
           o.autoPin
-            ? `An exact pin needs ${o.minScore}/100, at least ${o.margin} points over a ${o.workflow === "tiers" ? "same-tier " : ""}runner-up and supporting measurements. ${pinLesson(o.pinPolicy)}`
+            ? o.workflow === "odds"
+              ? `A pin needs a stated confidence of at least ${Number((o.minConfidence * 100).toPrecision(4))}% and no conflicting measurement. ${pinLesson(o.pinPolicy)}`
+              : `An exact pin needs ${o.minScore}/100, at least ${o.margin} points over a ${o.workflow === "tiers" ? "same-tier " : ""}runner-up and supporting measurements. ${pinLesson(o.pinPolicy)}`
             : "Review only keeps existing pins. Inspect the leading names and choose Pin manually to use a hypothesis in the live plots.",
           ".am-start",
-          "A question mark marks a tentative label. A shared name requires a verified local MS² match, a database name without specific stereochemistry and the same underlying chemical structure. A quality failure still blocks automatic assignment.",
+          `A question mark marks a tentative label. ${o.workflow === "odds" ? "A shared name needs the same confidence and at least one supporting fragment. Stereoisomers or tautomers stay open. A reference spectrum is not required." : "A shared name requires a verified local MS² match, a database name without specific stereochemistry and the same underlying chemical structure."} A quality failure still blocks automatic assignment.`,
         ],
         ...lookups,
       ],
       takeaway:
-        "The score helps rank candidates. It gives no probability of a correct identification. Check an authentic standard before reporting an identity.",
+        o.workflow === "odds"
+          ? "The confidence was calibrated on public spectra. Your samples can differ. Check an authentic standard before reporting an identity."
+          : "The score helps rank candidates. It gives no probability of a correct identification. Check an authentic standard before reporting an identity.",
     };
   if (overviewOpen)
     return {
@@ -271,7 +281,7 @@ function matchGuide() {
   // Explain the current assignment independently of the rank being viewed.
   function assignmentState() {
     if (f.reference?.kind === "shared")
-      return "The shared name is pinned. Stereochemistry remains unresolved and the displayed candidate is only one possible structure.";
+      return `The shared name is pinned. ${f.reference.unresolved === "Tautomer" ? "The tautomer" : "Stereochemistry"} remains unresolved and the displayed candidate is only one possible structure.`;
     if (pinned)
       return f.reference.method === "auto"
         ? "This candidate is auto-pinned."
@@ -287,8 +297,13 @@ function matchGuide() {
     return cfg.autoPin ? "This candidate is unpinned." : "Review only was enabled.";
   }
   const state = assignmentState();
-  const gap =
-    row.gap == null
+  const odds = cfg.workflow === "odds",
+    judged = row.odds?.leader != null,
+    // Candidates with another ion form stay without odds next to a judged leader.
+    ion = judged || r.rows.some((x) => x.key === row.key && x.odds?.confidence != null);
+  const gap = odds
+    ? !ion ? "This ion was not judged, so its candidates carry no odds." : !judged ? "This candidate was not compared, because the spectrum states another ion form or the structure can't be read." : "The odds of all candidates and of “none of these” share 100%."
+    : row.gap == null
       ? cfg.workflow==="tiers" ? "No runner-up in the same tier. Check other tiers for alternatives." : "There was no runner-up to compare."
       : `The leader was ${row.gap} points ahead. The minimum lead was ${cfg.margin}.`;
   const points = (key) => evidence[key]?.points ?? 0;
@@ -298,7 +313,9 @@ function matchGuide() {
       ? "The leader passed all checks for an exact pin."
       : row.reason || "The leader needs more evidence.";
   const grade = row.confidence || (row.eligible ? "Good" : "Review");
-  const gradeNote = grade === "Average"
+  const gradeNote = odds
+    ? "Good passes the confidence threshold with one single structure, a supporting fragment and no conflict. Average has at least 50%, or an open stereoisomer or tautomer. Poor covers the rest. The confidence was calibrated on public spectra and refers to connectivity."
+    : grade === "Average"
     ? "Average requires at least 45 points and supporting evidence, with no conflict or isotope flag. The candidate still needs review."
     : grade === "Poor"
       ? "A low score, missing corroboration, a conflict or a suspected isotope can leave a candidate Poor. Inspect the individual checks below."
@@ -307,10 +324,10 @@ function matchGuide() {
     goal: `#${f.id} · Rank ${row.rank} of ${row.count} · ${crop(r.refs[row.ref].name, 62)}. ${state}`,
     steps: [
       [
-        `${grade} · ${fmt(row.score, 1)}/100`,
-        `This run used a pin threshold of ${cfg.minScore}. ${reason}`,
+        `${grade} · ${odds ? (judged ? (row.score < 0.1 ? "<0.1%" : fmt(row.score, 1) + "%") : "Not judged") : fmt(row.score, 1) + "/100"}`,
+        `This run used a pin threshold of ${odds ? Number((cfg.minConfidence * 100).toPrecision(4)) + "%" : cfg.minScore}. ${reason}`,
         ".am-verdict",
-        `${gradeNote} Missing or disabled checks earn zero. Conflicts can subtract points. The total is limited to 0 through 100.`,
+        odds ? gradeNote : `${gradeNote} Missing or disabled checks earn zero. Conflicts can subtract points. The total is limited to 0 through 100.`,
       ],
       [
         "What to check next",
@@ -332,9 +349,9 @@ function matchGuide() {
       ],
       [
         "Check the measured evidence",
-        `${spectrumLesson(f, evidence.ms2, cfg)} MS² added ${points("ms2")} points and retention time added ${points("retention")}. Select ? beside a check for its calculation.`,
+        odds ? !ion ? "The odds need a measured MS² spectrum that fits this ion. The reason above says what is missing." : !judged ? "Select a candidate with a percentage to see what its odds rest on." : "Open the box “What the odds rest on”. It lists the closest reference spectrum, the fragments explained by computed pieces and the number of similar candidates." : `${spectrumLesson(f, evidence.ms2, cfg)} MS² added ${points("ms2")} points and retention time added ${points("retention")}. Select ? beside a check for its calculation.`,
         '[data-check="ms2"]',
-        cfg.workflow==="tiers" ? `At least ${fmt(cfg.minExplained*100,1)}% of measured product-ion intensity must match. Review the strongest experimental rival. A tied spectrum or cosine lead below ${cfg.minSpectralGap} blocks a pin.` : cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
+        odds ? "The points beside each check are kept for comparison and do not change the odds. A conflict in formula, isotope, adduct, quality or retention still blocks a pin." : cfg.workflow==="tiers" ? `At least ${fmt(cfg.minExplained*100,1)}% of measured product-ion intensity must match. Review the strongest experimental rival. A tied spectrum or cosine lead below ${cfg.minSpectralGap} blocks a pin.` : cfg.workflow==="classic" ? `Classic requires local MS² with cosine ≥ ${cfg.minCosine}, ≥ ${cfg.minFragments} fragments, combined similarity ≥ ${cfg.minLipidScore} and coverage ≥ ${cfg.minLipidCoverage}. Check MS2Query, MIST and authentic retention time for corroboration.` : r.methods ? "For a measured positive spectrum, check verified MS² and MIST agreement. An authentic RT can qualify with verified MS², separated MIST, an isotope or ion partner, or a leading full-key SIRIUS match." : "This archived decision uses the checks recorded in Run details.",
       ],
       ...(r.lipids?.[f.key] ? [[
         "Check the lipid evidence",
@@ -355,7 +372,7 @@ function matchGuide() {
         : []),
       [
         "Check biological support",
-        `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}. ${r.sources?.hmdb ? "Choose HMDB above the results to see every feature with a human database candidate, even without rodent evidence." : "These records help prioritize candidates. Use Settings to check which libraries are available."}`,
+        `${odds ? "The odds already include whether HMDB lists the structure as detected or only predicted. They ignore the tissue and the species." : `HMDB contributed ${points("human")} points and rodent references contributed ${points("rodent")}.`} ${r.sources?.hmdb ? "Choose HMDB above the results to see every feature with a human database candidate, even without rodent evidence." : "These records help prioritize candidates. Use Settings to check which libraries are available."}`,
         '[data-check="human"]',
         evidenceHelp.human,
       ],
@@ -444,6 +461,7 @@ function matchingDialog(root) {
     const value = (key) => root.querySelector("#am-opt-" + key).value || "…";
     const screen = page === "asca";
     const tiered = value("workflow") === "tiers";
+    const odds = value("workflow") === "odds";
     const [workflow, purpose, rule] = workflowLesson(value("workflow"));
     const policy = root.querySelector('[name="pinPolicy"]:checked')?.value;
     const autoPin = root.querySelector("#am-opt-autoPin").checked;
@@ -487,21 +505,25 @@ function matchingDialog(root) {
         ],
         [
           "Set a decision rule",
-          `The leader needs ${value("minScore")}/100 and enough separation from the ${tiered ? "same-tier " : ""}runner-up. ${example}`,
-          "#am-opt-minScore",
-          "Strict narrows the mass window and raises the score, lead, cosine and fragment requirements. Exploratory admits more hypotheses for review. Presets also change feature q. The database bonus sliders stay as set.",
+          odds
+            ? `${Number(value("minConfidence")) > 0 ? `The leader needs a stated confidence of at least ${Number((value("minConfidence") * 100).toPrecision(4))}%.` : "Enter a confidence from 0.5 to 0.99."} A higher threshold pins fewer ions with fewer errors.`
+            : `The leader needs ${value("minScore")}/100 and enough separation from the ${tiered ? "same-tier " : ""}runner-up. ${example}`,
+          odds ? "#am-opt-minConfidence" : "#am-opt-minScore",
+          odds
+            ? "Strict narrows the mass window and asks for 95%. Exploratory asks for 75%. Presets also change feature q. The thresholds of the other workflows stay as set."
+            : "Strict narrows the mass window and raises the score, lead, cosine and fragment requirements. Exploratory admits more hypotheses for review. Presets also change feature q. The database bonus sliders stay as set.",
         ],
-        [
+        ...(odds ? [] : [[
           "Limit database influence",
           `HMDB can add up to ${value("hmdbWeight")} points, including for a rodent study. Rodent evidence adds up to ${value("rodentWeight")}. Set the HMDB bonus to zero to keep searching it without adding points.`,
           "#am-opt-hmdbWeight",
           evidenceHelp.human,
-        ],
+        ]]),
         [
           "Choose how names appear",
           autoPin ? pinLesson(policy) : "Automatic pins are off. Existing pins stay in place, and you can assign a structure manually after review.",
           "#am-opt-pinPolicy",
-          "Only verified local spectra can support extra labels. Scores and evidence levels stay unchanged. Turn off automatic pins for manual review. Save settings and run Auto-match or Match significant to apply your choice.",
+          `${odds ? "A shared name needs the same confidence and at least one supporting fragment." : "Only verified local spectra can support extra labels. Scores and evidence levels stay unchanged."} Turn off automatic pins for manual review. Save settings and run Auto-match or Match significant to apply your choice.`,
         ],
         [
           "Match your instrument",
@@ -515,12 +537,12 @@ function matchingDialog(root) {
           "#am-opt-chebi",
           "Index provider libraries once per desktop. If an automatic download fails, index an authorized local GNPS MGF or HMDB XML, ZIP or table. Study-specific files belong under Study evidence.",
         ],
-        [
+        ...(odds ? [] : [[
           "Check evidence thresholds",
           `Open Evidence steps and tolerances. The current MS² thresholds require cosine ≥ ${value("minCosine")} and at least ${value("minFragments")} shared fragments. Select each field for tuning advice.`,
           ".am-group summary",
           `MIST runs automatically on compatible positive spectra. Its current thresholds are cosine ≥ ${value("minMistScore")}, ≥ ${value("mistMinPeaks")} assigned fragments and a ${value("mistMargin")} lead for competing structures. Use standards to evaluate cutoffs before locking the analysis.`,
-        ],
+        ]]),
         [
           "Attach measurements",
           "Use measured MGF for sample spectra, MSP for reference spectra and CSV or TSV for local standards or occurrence records. Save only files appropriate to include in this project.",

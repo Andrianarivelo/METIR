@@ -68,7 +68,10 @@ PUBLIC = {
         "MS-DIAL · VS69 NEG",
     ),
 }
-SOURCES = ("gnps", "hmdb", "metlin", "hmdb_ms", *PUBLIC)
+SOURCES = ("gnps", "extended", "hmdb", "metlin", "hmdb_ms", *PUBLIC)
+# Assembled on this computer from many collections. Never fetched unasked.
+ASSEMBLED = ("extended",)
+TITLES = dict(extended="Extended MS²", hmdb_ms="HMDB MS²", lipidmaps="LIPID MAPS")
 MAX_BYTES = 8 * 1024**3
 CHUNK = 512 * 1024
 
@@ -301,7 +304,11 @@ class Catalog:
         kind = settings["source"]
         if kind not in SOURCES:
             raise ValueError("Select a supported reference library.")
-        if settings.get("download") is True and kind not in (*PUBLIC, *INDEXES):
+        if settings.get("download") is True and kind not in (
+            *PUBLIC,
+            *INDEXES,
+            *ASSEMBLED,
+        ):
             raise ValueError(
                 "Choose an authorized local reference file for this library."
             )
@@ -344,7 +351,9 @@ class Catalog:
                 )
                 if fingerprint:
                     label = Path(str(settings.get("filename") or kind)).name[:180]
-                elif automatic or settings.get("preferIndex") is True or kind in PUBLIC:
+                elif kind not in ASSEMBLED and (
+                    automatic or settings.get("preferIndex") is True or kind in PUBLIC
+                ):
                     if kind in PUBLIC:
                         label = PUBLIC[kind][3]
                     try:
@@ -362,6 +371,13 @@ class Catalog:
                         source.unlink(missing_ok=True)
                         output.unlink(missing_ok=True)
                         report(1, f"Trying the full {kind.upper()} reference file")
+                if kind in ASSEMBLED and not fingerprint:
+                    from . import extended
+
+                    label = "GNPS2 public collections"
+                    info, fingerprint = extended.fetch(
+                        folder, output, _copy, USER_AGENT, report, self._included(kind)
+                    )
                 if info is None:
                     if not fingerprint and kind in PUBLIC:
                         url, size, digest, label = PUBLIC[kind]
@@ -380,6 +396,13 @@ class Catalog:
                         fingerprint = fetch(source, report)
                     if kind == "gnps":
                         from .gnps import build
+                    elif kind == "extended":
+                        from . import extended
+
+                        def build(path, target, tick):
+                            return extended.build(
+                                path, target, lambda part, msg: tick(100 * part, msg)
+                            )
                     elif kind == "hmdb":
                         from .hmdb import build
                     elif kind == "lipidmaps":
@@ -432,6 +455,15 @@ class Catalog:
         finally:
             self._building.release()
 
+    def _included(self, kind):
+        """Collections inside an installed library. A damaged one has none."""
+        try:
+            with self.open({k: k == kind for k in SOURCES}) as active:
+                held = active[kind][1]["collections"]
+                return {name for name, count in held.items() if count}
+        except (KeyError, AttributeError, ValueError, OSError, sqlite3.Error):
+            return set()
+
     def ensure(self, settings, progress=None):
         """One-time setup on the first real scan. Offline use stays possible."""
         if settings.get("autoDownload", True) is not True:
@@ -439,10 +471,14 @@ class Catalog:
         warnings = bundled.ensure(
             settings, (lambda p, msg: progress(p * 0.05, msg)) if progress else None
         )
-        installed = self.status()
+        wanted = ("hmdb", "gnps", *PUBLIC)
+        # An unrelated damaged library must not stop this run.
+        needed = {k: k in wanted and settings.get(k, k in INDEXES) for k in SOURCES}
+        with self.open(needed) as active:
+            installed = set(active)
         missing = [
             kind
-            for kind in ("hmdb", "gnps", *PUBLIC)
+            for kind in wanted
             if settings.get(kind, kind in INDEXES) and kind not in installed
         ]
         for i, kind in enumerate(missing):
@@ -468,25 +504,34 @@ class Catalog:
                 for kind in SOURCES:
                     path = self.root / (kind + ".sqlite3")
                     if path.is_file() and settings.get(kind, True):
-                        db = stack.enter_context(
-                            closing(
-                                sqlite3.connect(
-                                    path.resolve().as_uri() + "?mode=ro", uri=True
-                                )
+                        source = path.resolve().as_uri() + "?mode=ro"
+                        try:
+                            db = stack.enter_context(
+                                closing(sqlite3.connect(source, uri=True))
                             )
-                        )
-                        # Reuse a single read snapshot for the thousands of
-                        # narrow mass windows, avoiding a file lock per query.
-                        db.execute("PRAGMA cache_size=-32768")
-                        db.execute("BEGIN")
-                        info = json.loads(
-                            db.execute("SELECT manifest FROM metir_source").fetchone()[
-                                0
-                            ]
-                        )
+                            # Reuse a single read snapshot for the thousands of
+                            # narrow mass windows, avoiding a file lock per query.
+                            db.execute("PRAGMA cache_size=-32768")
+                            db.execute("BEGIN")
+                            found = db.execute("SELECT manifest FROM metir_source")
+                            info = json.loads(found.fetchone()[0])
+                        except (sqlite3.DatabaseError, TypeError, ValueError) as exc:
+                            # Skipping it silently would change the results.
+                            raise ValueError(
+                                f"The {TITLES.get(kind, kind.upper())} library is damaged. "
+                                "Download or index it again in Auto-match settings."
+                            ) from exc
                         active[kind] = (db, info)
             yield active
 
     def status(self):
-        with self.open({}) as active:
-            return {key: meta for key, (_, meta) in active.items()}
+        """Describe every installed library, also next to a damaged one."""
+        found = {}
+        for kind in SOURCES:
+            try:
+                with self.open({k: k == kind for k in SOURCES}) as active:
+                    if kind in active:
+                        found[kind] = active[kind][1]
+            except ValueError:
+                found[kind] = dict(filename="", count=0, skipped=0, damaged=True)
+        return found

@@ -1359,11 +1359,11 @@ const helpTerms = (() => {
     ],
     match: [
       "Match score and lead",
-      "The score combines available evidence on a scale from 0 to 100. A score of 80 does not mean an 80% chance of being correct. The lead is the top score minus the next highest score.",
+      "The score combines available evidence on a scale from 0 to 100. A score of 80 does not mean an 80% chance of being correct. The lead is the top score minus the next highest score. Open-world odds states a confidence in percent instead. It is a calibrated estimate for the chemical connections and has no lead.",
     ],
     assignment: [
       "Pinned and provisional",
-      "A pin is a recorded choice for an ion. A question mark labels a leading hypothesis awaiting review. Both labels preserve the original feature ID and measurements.",
+      "A pin is a recorded choice for an ion. A question mark labels a leading hypothesis awaiting review. Both labels preserve the original feature ID and measurements. A short plot label ending in (?) leaves a stereoisomer or tautomer open. Its full name is in the tooltip and the tables.",
     ],
     spectra: [
       "Cosine and matched fragments",
