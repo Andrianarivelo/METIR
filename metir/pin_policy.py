@@ -105,6 +105,32 @@ def label(ranked, opts, *, stereo, close_points, close_spectra):
         lead["pinLabel"] = dict(kind="review", name=text, alternatives=len(names))
 
 
+def planar(ranked, siblings):
+    """Name the connectivity when only stereochemistry or a tautomer is open.
+
+    Prefer a deposited stereo-unspecified name. Otherwise keep the leading name
+    and say what is missing, so it can never be read as one exact isomer.
+    """
+    lead = ranked[0]
+    same = [r for r in siblings if r["ref"][:14] == lead["ref"][:14]]
+    shared = _shared(lead, same) if len(same) > 1 else None
+    if not shared:
+        record = lead["_record"]
+        name = (record.get("name") or "").strip()
+        graph = _graph(record)
+        if not name or not graph:
+            return
+        shared = dict(
+            kind="shared",
+            name=name + " (isomer not resolved)",
+            connectivity=lead["ref"][:14],
+            smiles=graph,
+            formula=record["formula"],
+            alternatives=len(siblings),
+        )
+    lead["pinLabel"] = shared
+
+
 def describe(report):
     """Record the policy separately from strong identity counts and validation."""
     opts = report["settings"]
@@ -117,7 +143,9 @@ def describe(report):
         note = "Automatic pinning was off. No automatic labels were applied by this policy."
     else:
         note = f"Automatic pinning used {NAMES[policy]}. Only Good leaders qualified for exact automatic pins."
-    if policy != "strong":
+    if policy != "strong" and opts.get("workflow") == "odds":
+        note += f" {labels.count('shared')} additional leaders passed the confidence threshold but several stereoisomers or tautomers share the structure. They received a planar name without an exact key."
+    elif policy != "strong":
         note += f" {labels.count('shared')} additional leaders qualified for a common name after local MS² verification. Only stereochemistry was unresolved. A stereo-unspecified database entry and identical stereo-stripped graphs were required."
     if policy == "review":
         note += f" {labels.count('review')} rival sets qualified for provisional review labels without an exact structure pin."

@@ -19,7 +19,8 @@ from rdkit import Chem
 
 from . import bundled, chem, gnps, hmdb, match_screen, reference, rodent
 from .ion_evidence import IonEvidence
-from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial, pin_policy
+from . import evidence_tiers, lipidmaps, match_batches, metlin, msdial, open_world
+from . import pin_policy
 from .match_library import MatchLibrary, _identity
 from .model_evidence import Models
 from .match_policy import decision_path, methods, share_spectrum
@@ -58,7 +59,9 @@ LIMITS = dict(
     minMistScore=(0.8, 0, 1),
     mistMargin=(0.05, 0.001, 1),
     mistFragmentPpm=(20, 0.1, 100),
+    minConfidence=(open_world.GOOD, 0.5, 0.99),
 )
+WORKFLOWS = ("combined", "classic", "tiers", "odds")
 TEXT_INPUTS = ("msp", "mgf", "standards")
 OPTIONAL = (
     "isotope",
@@ -75,11 +78,15 @@ ELEMENTS = ("C", "H", "N", "O", "P", "S")
 def _options(settings):
     """Validate decision thresholds and keep only reproducible settings."""
     opts = dict(settings)
-    if opts.setdefault("pinPolicy", "strong") not in pin_policy.MODES:
+    odds = opts.get("workflow") == "odds"
+    # Connectivity is all that this workflow claims. Unless the user objects,
+    # stereoisomers share one planar name instead of losing the annotation.
+    policy = opts.setdefault("pinPolicy", "shared" if odds else "strong")
+    if policy not in pin_policy.MODES:
         raise ValueError("Choose Strong only, MS² supported or Ambiguous review.")
-    if opts.setdefault("workflow", "combined") not in ("combined", "classic", "tiers"):
+    if opts.setdefault("workflow", "combined") not in WORKFLOWS:
         raise ValueError(
-            "Choose Combined evidence, Classic database workflow or Evidence tiers."
+            "Choose Combined evidence, Classic database workflow, Evidence tiers or Open-world odds."
         )
     if opts["workflow"] == "tiers":
         for key, default in (("minExplained", 0.50), ("minSpectralGap", 0.05)):
@@ -121,6 +128,9 @@ def _options(settings):
         opts.update(ms2=True, ms2query=True, sirius=False)
         if not opts["ms2queryWeight"]:
             opts["ms2queryWeight"] = WEIGHTS["ms2query"]
+    if odds:
+        # One spectrum, one judge. The other models would only repeat it.
+        opts.update(ms2=True, ms2query=False, mist=False, preview=False)
     if type(opts.setdefault("reviewAll", False)) is not bool:
         raise ValueError("Check the review scope.")
     if opts["reviewAll"]:
@@ -449,7 +459,7 @@ def _score(
         elif name in ("ms2query", "mist"):
             weight = opts[name + "Weight"]
         section = observations.get(name)
-        if name in OPTIONAL and not opts[name]:
+        if (name in OPTIONAL or name == "mist") and not opts[name]:
             section = dict(status="disabled", detail="Off in Settings.")
         points = (
             weight * section.get("strength", 0) if section["status"] == "support" else 0
@@ -801,9 +811,17 @@ def match(project, mode, settings, progress=None, catalog=None):
 
         tiered = opts["workflow"] == "tiers"
         claims = {}
-        for feature, candidates in match_batches.candidates(
-            selected, records, models, stage(start, 98)
-        ):
+        judge, scans = None, {}
+        if opts["workflow"] == "odds":
+            if progress:
+                progress(start, "Preparing the reference spectra")
+            gnps_db = active["gnps"][0] if "gnps" in active else None
+            judge = open_world.Judge(mode, gnps_db)
+            scans = library.query_spectra({f["key"] for f in selected})
+        stream = match_batches.candidates(selected, records, models, stage(start, 98))
+        if judge:
+            stream = open_world.lookahead(stream, judge, scans)
+        for feature, candidates in stream:
             if atlas in active:
                 result = msdial.search(active[atlas][0], feature, library, opts)
                 if result and result["tested"]:
@@ -865,7 +883,9 @@ def match(project, mode, settings, progress=None, catalog=None):
                 # Count a feature once, irrespective of how many adducts or
                 # isomers matched. A ChEBI cross-reference alone is excluded.
                 hmdb_matched += any("HMDB" in row["sources"] for row in ranked)
-                if tiered:
+                if judge:
+                    open_world.order(judge, ranked, scans.get(feature["key"]))
+                elif tiered:
                     evidence_tiers.order(ranked)
                 else:
                     ranked.sort(
@@ -876,7 +896,10 @@ def match(project, mode, settings, progress=None, catalog=None):
                             r["adduct"],
                         )
                     )
-                _decide(feature, ranked, opts)
+                if judge:
+                    open_world.decide(feature, ranked, opts)
+                else:
+                    _decide(feature, ranked, opts)
                 if tiered:
                     claims[feature["key"]] = evidence_tiers.describe(
                         feature,
@@ -960,7 +983,11 @@ def match(project, mode, settings, progress=None, catalog=None):
         refs=refs,
         rows=rows,
     )
-    report["methods"] = methods(report, library, ions)
+    if judge:
+        open_world.summarize(report, judge)
+        report["methods"] = open_world.methods(report, ions)
+    else:
+        report["methods"] = methods(report, library, ions)
     if tiered:
         evidence_tiers.summarize(report, claims, ions)
     pin_policy.describe(report)
