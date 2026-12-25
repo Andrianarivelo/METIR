@@ -148,9 +148,11 @@ function matchGuide() {
         ],
         [
           "Describe the samples",
-          `Choose the species and specimen in Settings, for example Rat and plasma. Human HMDB evidence can add up to ${o.hmdb ? o.hmdbWeight : 0} points here. Rodent evidence can add up to ${o.rodents ? o.rodentWeight : 0}.`,
+          o.workflow === "odds"
+            ? "Choose the species and specimen in Settings, for example Rat and plasma. Both are recorded with the run. Open-world odds does not use them for the confidence."
+            : `Choose the species and specimen in Settings, for example Rat and plasma. Human HMDB evidence can add up to ${o.hmdb ? o.hmdbWeight : 0} points here. Rodent evidence can add up to ${o.rodents ? o.rodentWeight : 0}.`,
           settings,
-          evidenceHelp.rodent,
+          ...(o.workflow === "odds" ? [] : [evidenceHelp.rodent]),
         ],
         [
           "Link your measured fragments",
@@ -499,9 +501,11 @@ function matchingDialog(root) {
         ],
         [
           "Describe the samples",
-          "Choose the study species and specimen, such as Rat and plasma. Species adjusts the rodent bonus. Human HMDB candidates remain eligible for every species.",
+          odds
+            ? "Choose the study species and specimen, such as Rat and plasma. Both are recorded with the run. Open-world odds does not use them for the confidence."
+            : "Choose the study species and specimen, such as Rat and plasma. Species adjusts the rodent bonus. Human HMDB candidates remain eligible for every species.",
           "#am-species",
-          evidenceHelp.rodent,
+          ...(odds ? [] : [evidenceHelp.rodent]),
         ],
         [
           "Set a decision rule",

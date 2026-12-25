@@ -60,13 +60,13 @@ The other workflows add points. This one answers a single question. **How likely
 3. **Judge the evidence.** Decision trees combine both clues with the HMDB status, the mass error and the number of untested look-alikes. A second set of trees states the confidence in the leader.
 4. **Share 100%.** The leader keeps its confidence. The rivals and "none of these" share the rest.
 
-A leader is pinned when its confidence reaches **Minimum confidence**, at least one fragment supports its structure, the formula is plausible and no isotope, adduct, quality or retention check conflicts.
+A leader is pinned when its confidence reaches **Min confidence**, at least one fragment supports its structure, the formula is plausible and no isotope, adduct, quality or retention check conflicts.
 
-| Preset | Minimum confidence | Use |
-|---|---:|---|
-| Strict | 95% | Few pins with very few errors |
-| Balanced (default) | 85% | Everyday annotation |
-| Explore | 75% | More leads for manual review |
+| Preset | Min confidence | Mass tolerance | ASCA+ feature q | Use |
+|---|---:|---:|---:|---|
+| Strict | 95% | 3 ppm | 0.01 | Few pins with very few errors |
+| Balanced (default) | 85% | 5 ppm | 0.05 | Everyday annotation |
+| Exploratory | 75% | 10 ppm | 0.10 | More leads for manual review |
 
 **What a pin means.** The odds describe how the atoms are connected. They can't separate stereoisomers or tautomers that differ only in hydrogens on heteroatoms. When several remain, METIR pins a shared name marked "(isomer not resolved)" or "(tautomer not resolved)" and gives no exact structure key. When the databases hold a single stereoisomer, its stereochemistry comes from the database and wasn't measured. A pin remains a putative annotation, level 2 or 3 of the [Metabolomics Standards Initiative](https://doi.org/10.1007/s11306-007-0082-2). Confirm important results with an authentic standard.
 
@@ -186,7 +186,7 @@ Choose **Settings**, the study species and specimen, for example **Rat** and **p
 | Balanced (default) | 75 | 10 | 0.05 | 5 | 0.80 | 3 |
 | Exploratory | 65 | 5 | 0.10 | 10 | 0.70 | 3 |
 
-Choose thresholds before examining biological differences. Presets change only the six values above. **Save settings** stores them by polarity. Run again to apply changes. Settings include the blank and QC limits, minimum ion correlation, coelution window, fragment mass tolerance, LC method, standard RT tolerance and independent weights for human and rodent evidence.
+Choose thresholds before examining biological differences. Presets change only the six values above. With Open-world odds they set the minimum confidence, mass tolerance and feature q instead. **Save settings** stores them by polarity. Run again to apply changes. Settings include the blank and QC limits, minimum ion correlation, coelution window, fragment mass tolerance, LC method, standard RT tolerance and independent weights for human and rodent evidence.
 
 1. **Import** SIRIUS candidates and CANOPUS or compatible spectral results by feature ID. For GNPS results map the alignment ID to `feature_id` or `mappingFeatureId` explicitly. Include full InChIKey or neutral SMILES, adduct, cosine or MQScore, matchedPeaks or sharedPeaks, SpectrumID and analogHit when applicable. A scan number can refer to an acquisition rather than the aligned feature.
 2. **Study evidence** accepts measured MGF with FEATURE_ID and PEPMASS, an annotated MSP library, and standards or matrix records in CSV/TSV. A standard needs a full InChIKey, chebi_id or neutral SMILES, rt_min, and authentic=yes for authentic credit. Add method to distinguish gradients. Use database, matrix and evidence for documented detections. Save these files with the project only if appropriate. Limits are 4 MiB for standards and 16 MiB per spectra attachment.
@@ -195,7 +195,7 @@ Choose thresholds before examining biological differences. Presets change only t
 
 ## How to read confidence
 
-Scores are review heuristics. They have no calibrated probability or false identification rate. Different structures can share mass, formula, retention time and fragments. Use standards before reporting an identification. See the [Metabolomics Standards Initiative recommendations](https://pmc.ncbi.nlm.nih.gov/articles/PMC3772505/).
+In the three point-based workflows, scores are review heuristics. They have no calibrated probability or false identification rate. Open-world odds states a [calibrated confidence](#open-world-odds) instead. Different structures can share mass, formula, retention time and fragments. Use standards before reporting an identification. See the [Metabolomics Standards Initiative recommendations](https://pmc.ncbi.nlm.nih.gov/articles/PMC3772505/).
 
 | Evidence | Maximum points | Interpretation |
 | --- | ---: | --- |
@@ -216,7 +216,7 @@ Library, MS2Query, SIRIUS and MIST evidence can reuse one scan. Let S be the sum
 
 ## What qualifies as Good
 
-Auto-match 2.2 evaluates the rank-one hypothesis in each feature. The default minimum score is 75/100 with a lead of ≥ 10 points over the next comparable candidate when one exists. Evidence tiers compares points within the same tier. A plausible formula is required. Conflicts, a held or excluded feature, a possible isotope child and multiple full keys sharing the leader’s connectivity block the grade. Available blank and pooled QC checks must pass. **Require both blank and QC data** also rejects missing values. The two routes below apply to **Combined evidence**. See [Evidence tiers](#evidence-tiers) and [Classic](#classic-database-workflow) for their specific rules.
+Auto-match 2.3 evaluates the rank-one hypothesis in each feature. The default minimum score is 75/100 with a lead of ≥ 10 points over the next comparable candidate when one exists. Evidence tiers compares points within the same tier. A plausible formula is required. Conflicts, a held or excluded feature, a possible isotope child and multiple full keys sharing the leader’s connectivity block the grade. Available blank and pooled QC checks must pass. **Require both blank and QC data** also rejects missing values. The two routes below apply to **Combined evidence**. See [Evidence tiers](#evidence-tiers) and [Classic](#classic-database-workflow) for their specific rules.
 
 1. **Authentic standard.** Recorded authentic retention time within ±0.20 min on the same method, corroborated by a verified MS² match, a separated MIST result, isotope or adduct support, or the leading full-key SIRIUS result. Users must verify method equivalence when method labels are missing.
 2. **Spectral library.** A verified exact-key reference match needs cosine ≥ 0.80 and ≥ 3 matched fragments. For measured positive spectra MIST must also support the structure (cosine ≥ 0.80 with ≥ 3 assigned fragments). When a competing connectivity was scored for that formula and adduct, the proposed connectivity must beat the strongest such rival by ≥ 0.05, even if the rival falls below 0.80. With no scored rival, an additional isotope, adduct, leading full-key SIRIUS or compatible MS2Query match is required. The same extra support is required for negative ions and imported hits without a usable positive scan, where MIST does not apply. If a positive scan exists but MIST cannot score the candidate, this route fails.
@@ -227,7 +227,9 @@ Old saved reports retain their original decisions. The next search ignores the f
 
 ### Methods wording for the default positive-ion rule
 
-> We ranked structure and ion-form candidates within ±5 ppm using METIR Auto-match 2.0. Spectral scores shared a proportional 44-point cap. Good denoted a putative, conflict-free leader scoring ≥75/100 with a ≥10-point lead when alternatives existed. We required either a corroborated authentic retention time or a verified MS² library match (cosine ≥0.80, ≥3 shared fragments). For measured positive spectra the library route also required MIST cosine ≥0.80 with ≥3 assigned fragments and a ≥0.05 lead over the best other scored connectivity for that formula and adduct. Without a competing score, additional ion or structure evidence was required. Feature-test q values did not enter the identity rule.
+Copy the version from **Methods TXT** of your own run.
+
+> We ranked structure and ion-form candidates within ±5 ppm using METIR Auto-match 2.3 (Combined evidence). Spectral scores shared a proportional 44-point cap. Good denoted a putative, conflict-free leader scoring ≥75/100 with a ≥10-point lead when alternatives existed. We required either a corroborated authentic retention time or a verified MS² library match (cosine ≥0.80, ≥3 shared fragments). For measured positive spectra the library route also required MIST cosine ≥0.80 with ≥3 assigned fragments and a ≥0.05 lead over the best other scored connectivity for that formula and adduct. Without a competing score, additional ion or structure evidence was required. Feature-test q values did not enter the identity rule.
 
 Use **Methods & validation → Methods TXT** for the actual thresholds, additional checks, versions and coverage. Keep the **Evidence CSV** and full run details with the analysis. Scores and thresholds are decision rules. They do not imply a calibrated probability, confirmed identity, an MSI level or a 5% false discovery rate. Error estimation for spectral identifications needs its own validation. See [Scheubert and colleagues](https://www.nature.com/articles/s41467-017-01318-5).
 

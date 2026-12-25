@@ -814,7 +814,7 @@ MISSING = dict(
 
 def _percent(value):
     """Round down. A value below a limit must never read as equal to it."""
-    return f"{math.floor(100 * value + 1e-9)}%"
+    return f"{math.floor(1000 * value + 1e-9) / 10:g}%"
 
 
 def _supported(odds):

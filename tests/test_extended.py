@@ -5,6 +5,7 @@ from email.message import Message
 import errno
 import io as stdio
 import sqlite3
+import ssl
 import urllib.error
 import urllib.request
 
@@ -194,6 +195,20 @@ def test_no_connection_and_full_disk_are_explained(tmp_path, provider, monkeypat
     with pytest.raises(ValueError, match="disk is full"):
         catalog.install(dict(source="extended", download=True))
     assert not catalog.status()
+
+
+def test_an_unverified_connection_is_not_called_offline(tmp_path, monkeypatch):
+    """One attempt is enough. The message must not blame the connection."""
+    catalog, calls = catalogs.Catalog(tmp_path), []
+
+    def refuse(request, timeout):
+        calls.append(request.full_url)
+        raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "no issuer"))
+
+    monkeypatch.setattr(extended.urllib.request, "urlopen", refuse)
+    with pytest.raises(ValueError, match="could not be verified.*Nothing was changed"):
+        catalog.install(dict(source="extended", download=True))
+    assert len(calls) == 1 and not catalog.status()
 
 
 def test_a_busy_server_is_not_called_unreachable(tmp_path, provider, monkeypatch):

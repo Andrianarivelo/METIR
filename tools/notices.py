@@ -25,6 +25,7 @@ for name in (
     "openpyxl",
     "et_xmlfile",
     "defusedxml",
+    "certifi",
 ):
     dist = importlib.metadata.distribution(name)
     target = folder / (name + "-" + dist.version)

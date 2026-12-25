@@ -27,7 +27,7 @@ Windows Setup is unsigned and the Mac apps have ad hoc signatures without Apple 
 
 [SHA-256 checksums](https://github.com/Andrianarivelo/METIR/releases/download/v0.7.0/SHA256SUMS) · [Verify your installation](#prebuilt-desktop-apps) · [Build and test results](https://github.com/Andrianarivelo/METIR/actions/workflows/release.yml)
 
-> **New in v0.7.0** · [Open-world odds](#how-sure-is-this-name) states one confidence per ion and can answer "none of these". This release also adds a [study manager](#save-and-resume-a-study) with linked file auto-save, **Doctor** for databases and tools, and [animated tutorials](#animated-tutorials). [All changes](CHANGELOG.md)
+> **New in v0.7.0** · [Auto-match](#identify-features) ranks and pins names for your ions. Its [Open-world odds](#how-sure-is-this-name) workflow states one confidence per ion and can answer "none of these". This release also adds a [study manager](#save-and-resume-a-study) with linked file auto-save, **Doctor** for databases and tools, and [animated tutorials](#animated-tutorials). [All changes](CHANGELOG.md)
 
 **First launch** opens a synthetic study. Choose **Tour** for a guided visit or try **Search → Scan offline** to investigate feature 1042. [Follow the walkthrough](#try-the-new-tools) to compare groups and explore unusual samples. Thermo RAW files need a [separate converter](docs/MZMINE.md#thermo-raw-setup).
 
@@ -144,20 +144,21 @@ These short recordings use synthetic data. Expand a tutorial to watch it. The go
 
 ### How sure is this name?
 
-**Open-world odds** is a new Auto-match workflow. It states one confidence per ion, for example 96%, and "none of these" is always a possible answer.
+**Open-world odds** is one of four Auto-match workflows. It states one confidence per ion, for example 96%, and "none of these" is always a possible answer.
 
 - It compares the measured MS² spectrum with reference spectra.
 - It cuts each candidate structure with **virtual scissors** and checks whether the pieces explain the fragments. This also works for a compound without a reference spectrum.
-- It pins a name from 85% confidence. When only the stereoisomer is unknown, the name says "(isomer not resolved)".
+- It pins a name from 85% confidence. When the databases list several stereoisomers, the name says "(isomer not resolved)". MS² doesn't measure stereochemistry, so a name without this mark can still be the wrong stereoisomer.
 
 ![Choose Open-world odds, run Auto-match and compare a pinned name, a name with an open isomer and an ion that stays unpinned](metir/static/guide-odds.gif)
 
-1. Link your MS² spectra. Then open **Search → Settings**, choose **Open-world odds** under **Identification workflow** and save.
-2. For more matches, choose **Download GNPS2 collections** under **Reference libraries** (2.3 GB, once). This doubled the correct pins in our test.
-3. Run **Auto-match**. Select an ion and read **What the odds rest on**.
-4. Choose **Strict** (95%) in the settings when errors are costly.
+1. Link your MS² spectra on the **SIRIUS** page with **Link RAW or mzML** or **Attach MGF**. Runs processed on the **MZmine** page already include them. The built-in demo has no MS² spectra, so its ions stay **Not judged**.
+2. Open **Search → Settings** and choose **Open-world odds** under **Identification workflow**.
+3. For more matches, choose **Download GNPS2 collections** under **Reference libraries** (2.3 GB, once). This doubled the correct pins in our test.
+4. Save the settings and run **Auto-match**. Select an ion and read **What the odds rest on**.
+5. When errors are costly, set **Min confidence** to 0.95. **Strict** does the same and also narrows the mass window to 3 ppm.
 
-**How well does it work?** We asked 4,476 public spectra twice, once normally and once with the true answer removed from the databases. Both workflows had the same reference spectra. Errors include pins made after the answer was removed.
+**How well does it work?** We asked 4,476 public spectra. The databases listed the true structure for about 2,700 of them. These were asked a second time with that structure removed. Every pin in that round counts as an error. Both workflows had the same reference spectra.
 
 | Workflow and library | Right pins | Errors | Precision |
 | --- | ---: | ---: | ---: |
@@ -166,7 +167,9 @@ These short recordings use synthetic data. Expand a tutorial to watch it. The go
 | Evidence tiers, extended library | 406 | 76 | 84% |
 | **Open-world odds, extended library** | **687** | 75 | **90%** |
 
-**Know the limits.** Part of the gain comes from naming compounds with an open stereoisomer. With the extended library the stated confidence was about 3 points too high, and it was much too high for rare compounds. The older workflows ran without MS2Query and SIRIUS. All test spectra came from pure compounds, so confirm important names with a standard. [Read the full test](docs/ANNOTATION_VALIDATION.md#open-world-odds) · [How it decides](docs/AUTO_MATCH.md#open-world-odds) · [Tutoriel en français](docs/TUTORIEL-FR.md#demander-une-seule-probabilité-par-ion)
+Right means the correct atom connections, not the stereochemistry. Most ions stay unpinned: the odds pinned the right name for 12% of the answerable spectra with GNPS and 25% with the extended library. Evidence tiers received the extended spectra only for this comparison. In METIR only Open-world odds reads that library.
+
+**Know the limits.** Part of the gain comes from naming compounds with an open stereoisomer. With the extended library the stated confidence was about 3 points too high, and it was much too high for rare compounds. Precursor masses and isotope signals were simulated. The older workflows ran without MS2Query and SIRIUS. All test spectra came from pure compounds, so confirm important names with a standard. [Read the full test](docs/ANNOTATION_VALIDATION.md#open-world-odds) · [How it decides](docs/AUTO_MATCH.md#open-world-odds) · [Tutoriel en français](docs/TUTORIEL-FR.md#demander-une-seule-probabilité-par-ion)
 
 ### Which candidates agree across RPOS and RNEG?
 

@@ -439,6 +439,9 @@ def main():
         parser.error("Use --databases or --all with --doctor.")
     if args.smoke_test and (args.browser or args.serve or args.doctor or args.archive):
         parser.error("Use --smoke-test on its own.")
+    from . import certificates
+
+    certificates.prepare()
     if args.doctor:
         from .doctor import check
 

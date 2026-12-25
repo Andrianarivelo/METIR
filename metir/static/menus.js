@@ -56,7 +56,7 @@ const studyFiles = (() => {
   /** Default file name from the study title, safe on every platform. */
   function fileName() {
     const base = String(p?.title || "study")
-      .replace(/[^\w .()-]+/g, "_")
+      .replace(/[^\p{L}\p{M}\p{N}_ .()-]+/gu, "_")
       .trim()
       .slice(0, 80);
     return (base || "study") + ".metir";

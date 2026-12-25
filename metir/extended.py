@@ -17,6 +17,7 @@ from http.client import HTTPException
 from pathlib import Path
 import re
 import sqlite3
+import ssl
 import urllib.error
 import urllib.request
 
@@ -67,6 +68,10 @@ NOISE = re.compile(
     r"|^(MLS|NCGC|SMR)\d+-\d+(!|_(?:C\d+H\d+[A-Za-z0-9]*_)?)",
     re.I,
 )
+
+
+class Untrusted(ValueError):
+    """The provider could not prove its identity. Another try will not help."""
 
 
 def tidy(name):
@@ -288,6 +293,13 @@ def fetch(folder, destination, copy, agent, progress=None, required=()):
         except urllib.error.HTTPError:
             answered = True
             raise
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise Untrusted(
+                    "The connection to GNPS2 could not be verified. A company network or "
+                    "missing certificates can cause this. Nothing was changed."
+                ) from exc
+            raise
         with response:
             length = response.headers.get("Content-Length")
             digest = copy(
@@ -312,7 +324,7 @@ def fetch(folder, destination, copy, agent, progress=None, required=()):
                 try:
                     prints[name] = download(name, path)
                     break
-                except InterruptedError:
+                except (InterruptedError, Untrusted):
                     raise
                 except (OSError, ValueError, HTTPException) as exc:
                     path.unlink(missing_ok=True)

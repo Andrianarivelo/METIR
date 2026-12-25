@@ -12,7 +12,7 @@ Pour comparer des familles, ouvre **Blocks** en mode **POS**. Dans la démo, cho
 
 Avec **Edit blocks**, coche des familles ou colle les identifiants `1042, 1079, 1116`. Nomme le bloc, choisis **Of interest** ou **Background**, indique pourquoi puis clique sur **Apply**. Cette appréciation reste indépendante du q. Un même composé peut produire plusieurs signaux. Utilise **Review** pour filtrer et exporter les résultats, puis sauvegarde le projet. [Voir la démonstration](MANUAL.md#compare-molecular-blocks).
 
-Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les symboles et les légendes, puis choisis **Add to board**. Depuis **Export → Figure board**, organise les panneaux et utilise **All + CSV.zip** pour récupérer le PDF vectoriel, le SVG, le PNG et un CSV par panneau. Exporte la planche avant de changer de projet.
+Pour personnaliser un graphique, clique sur **Style**. Règle la palette, les symboles et les légendes, puis choisis **Add to board**. Depuis **Export → Figure board**, organise les panneaux et utilise **All + CSV.zip** pour récupérer le PDF vectoriel, le SVG, le PNG et un CSV par panneau. La planche est enregistrée avec l’étude. Ajoute de nouveau les panneaux concernés après une nouvelle analyse.
 
 Avec un tableau XCMS ou MS-DIAL, choisis **Import → Map columns**, vérifie l’unité du temps de rétention et sélectionne uniquement les intensités des échantillons. Pour comparer deux spectres, choisis **MZmine → Browse spectra** puis **Try example pair**.
 
@@ -126,15 +126,15 @@ Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif 
 
 ![Choisir Open-world odds, lancer Auto-match et comparer un nom épinglé, un isomère non résolu et un ion sans épingle](../metir/static/guide-odds.gif)
 
-1. Relie d’abord les spectres MS² mesurés. Sans spectre, un ion porte la mention **Not judged**.
+1. Relie d’abord les spectres MS² mesurés dans **SIRIUS** avec **Link RAW or mzML** ou **Attach MGF**. Les acquisitions traitées dans **MZmine** les contiennent déjà. La démo intégrée n’a pas de spectres MS². Ses ions y restent **Not judged**.
 2. Ouvre **Search → Settings** et choisis **Open-world odds** sous **Identification workflow**.
 3. Sous **Reference libraries**, clique sur **Download GNPS2 collections** (2,3 Go, une seule fois). Dans notre test, cette bibliothèque a doublé le nombre de noms corrects.
-4. Enregistre, puis lance **Auto-match**. À partir de **85 %**, le nom est épinglé. Choisis **Strict** (95 %) si une erreur coûte cher.
+4. Enregistre, puis lance **Auto-match**. À partir de **85 %**, le nom est épinglé. Si une erreur coûte cher, règle **Min confidence** sur 0,95. Le bouton **Strict** fait de même et réduit aussi la fenêtre de masse à 3 ppm.
 5. Sélectionne un ion et lis **What the odds rest on**.
 
 **Comment ça marche ?** METIR compare le spectre aux références mesurées. Il découpe aussi chaque structure candidate avec des « ciseaux virtuels » et vérifie si les morceaux expliquent les fragments. Il peut donc juger un composé sans spectre de référence.
 
-**Est-ce fiable ?** Le test porte sur 4 476 spectres publics de composés purs. Chaque question est posée deux fois, dont une sans la bonne réponse dans les bases. Les deux méthodes ont reçu les mêmes spectres de référence.
+**Est-ce fiable ?** Le test porte sur 4 476 spectres publics de composés purs. Les bases contenaient la bonne structure pour environ 2 700 d’entre eux. Pour ceux-là, la question est posée une seconde fois sans elle. Chaque nom épinglé à ce second tour compte comme une erreur. Les deux méthodes ont reçu les mêmes spectres de référence.
 
 | Méthode et bibliothèque | Noms corrects | Erreurs | Précision |
 | --- | ---: | ---: | ---: |
@@ -143,11 +143,14 @@ Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif 
 | Evidence tiers, bibliothèque étendue | 406 | 76 | 84 % |
 | **Open-world odds, bibliothèque étendue** | **687** | 75 | **90 %** |
 
+« Correct » signifie que les atomes sont reliés de la bonne façon. La stéréochimie n’est pas vérifiée. La plupart des ions restent sans épingle : Open-world odds a trouvé le bon nom pour 12 % des spectres dont la réponse figurait dans les bases avec GNPS, et 25 % avec la bibliothèque étendue. Evidence tiers n’a reçu les spectres étendus que pour cette comparaison. Dans METIR, seul Open-world odds lit cette bibliothèque.
+
 **Garde en tête ces limites.**
 
-- Une partie du gain vient des noms épinglés dont le stéréoisomère reste ouvert. Ils portent la mention « (isomer not resolved) ».
+- Une partie du gain vient des noms épinglés dont le stéréoisomère reste ouvert. Ils portent la mention « (isomer not resolved) ». Sans cette mention, le stéréoisomère indiqué peut aussi être faux.
 - Avec la bibliothèque étendue, le pourcentage affiché était trop élevé d’environ 3 points.
 - Pour les composés rares, mesurés par un seul laboratoire, il était beaucoup trop élevé.
+- Les masses des ions et les signaux isotopiques du test étaient simulés.
 - Les anciennes méthodes ont été testées sans MS2Query ni SIRIUS.
 - Aucune étude biologique réelle n’a été testée. Confirme les résultats importants avec un standard.
 
@@ -155,9 +158,9 @@ Dans **Evidence**, le rang fourni par SIRIUS est prioritaire. Un score négatif 
 
 ## Examiner toutes les molécules
 
-1. Dans **ASCA+**, choisissez un effet puis **Review all**. METIR examine toutes les lignes de la polarité active et conserve les choix précédents. **Match significant** limite la recherche aux lignes qui passent le seuil.
-2. Dans **Search → Overview**, cliquez sur **Good**, **Average** ou **Poor** pour ouvrir la liste correspondante. Ces niveaux décrivent les preuves en faveur de la structure. **Near significance** signale séparément les valeurs q proches du seuil. Par défaut, pour ASCA+, 0,05 < q ≤ 0,06 reste non significatif.
-3. Cliquez sur **Review** à droite de la ligne. Comparez les familles, les identifiants, les structures et les spectres. **Next check** suggère une vérification adaptée aux données disponibles.
+1. Dans **ASCA+**, choisis un effet puis **Review all**. METIR examine toutes les lignes de la polarité active et conserve les choix précédents. **Match significant** limite la recherche aux lignes qui passent le seuil.
+2. Dans **Search → Overview**, clique sur **Good**, **Average** ou **Poor** pour ouvrir la liste correspondante. Ces niveaux décrivent les preuves en faveur de la structure. **Near significance** signale séparément les valeurs q proches du seuil. Par défaut, pour ASCA+, 0,05 < q ≤ 0,06 reste non significatif.
+3. Clique sur **Review** à droite de la ligne. Compare les familles, les identifiants, les structures et les spectres. **Next check** suggère une vérification adaptée aux données disponibles.
 4. **Pin manually** ou **Replace pin** permet de choisir une autre hypothèse. Son niveau de confiance et la valeur q restent inchangés. **Evidence CSV** conserve les autres candidats et le choix retenu.
 
 ![Examen de molécules sur des données simulées](../metir/static/guide-matching.gif)

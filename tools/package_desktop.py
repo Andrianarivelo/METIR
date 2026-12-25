@@ -8,6 +8,7 @@ import argparse
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,8 @@ def test_installed(exe, directory):
     for name in ("PYTHONPATH", "PYTHONHOME", "JAVA_HOME", "VIRTUAL_ENV"):
         env.pop(name, None)
     env["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
+    # The build machine has Python's certificate folder. Most Macs do not.
+    env["SSL_CERT_FILE"] = env["SSL_CERT_DIR"] = str(Path(directory) / "absent")
     for flag, expected in (("--doctor", "Ready."), ("--smoke-test", "[OK] Desktop")):
         launch = (
             ["xvfb-run", "-a"]
@@ -57,6 +60,12 @@ def test_installed(exe, directory):
         result.check_returncode()
         if expected not in output:
             raise RuntimeError(f"No completion message for {flag}")
+        if (
+            flag == "--doctor"
+            and sys.platform != "win32"
+            and not re.search(r"\[OK\] Secure downloads .*cacert\.pem", output)
+        ):
+            raise RuntimeError("The installed copy has no certificates of its own")
 
 
 def windows(work, verify):

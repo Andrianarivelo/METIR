@@ -4,7 +4,7 @@ Work from a measured ion to a hypothesis you can check. The examples below use *
 
 **New here?** Follow [your first session](#your-first-session). For a specific task, jump to [injections](#process-injections), [aligned tables](#import-an-alignment), [metadata](#edit-metadata), [QC](#check-data-quality), [ASCA+](#fit-asca), [Auto-match](#auto-match-molecules), [RPOS + RNEG](#combine-rpos-and-rneg), [pathways](#compare-pathways-and-learned-groups), [molecular blocks](#compare-molecular-blocks), [spectra](#inspect-spectra), [plot styling](#style-a-plot) or [multi-panel figures](#assemble-a-figure).
 
-> Open **Guide → Illustrated manual** for offline help. [METIR Studio v0.7.0](../README.md#start-here) adds Open-world odds, a study manager and Doctor.
+> Open **Guide → Illustrated manual** for offline help. [METIR Studio v0.7.0](../README.md#start-here) adds Auto-match with Open-world odds, a study manager and Doctor.
 
 ## Your first session
 
@@ -185,8 +185,8 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 
 ![Choosing Open-world odds and comparing a pinned name, a name with an open isomer and an ion that stays unpinned](../metir/static/guide-odds.gif)
 
-1. Link the measured MS² spectra first. An ion without a spectrum is **Not judged**.
-2. Open **Search → Settings** and choose **Open-world odds** under **Identification workflow**. **Min confidence** starts at 0.85. **Strict** asks for 95% and **Exploratory** for 75%.
+1. Link your MS² spectra on the **SIRIUS** page with **Link RAW or mzML** or **Attach MGF**. Runs processed on the **MZmine** page already include them. The built-in demo has no MS² spectra, so its ions stay **Not judged**.
+2. Open **Search → Settings** and choose **Open-world odds** under **Identification workflow**. **Min confidence** starts at 0.85. **Strict** sets 0.95 and narrows the mass window to 3 ppm. **Exploratory** sets 0.75 and widens it to 10 ppm. If your instrument is less exact, change **Min confidence** alone.
 3. Under **Reference libraries**, choose **Download GNPS2 collections** for many more matches. The download is 2.3 GB, once. The library then works offline.
 4. Save the settings and run **Auto-match**. A name is pinned when its confidence reaches the minimum, at least one fragment supports it and no other check conflicts.
 5. Select an ion and read **What the odds rest on**. It shows the chance that none of the candidates is correct, the closest reference spectrum and the fragments that the computed pieces explain.
@@ -197,6 +197,8 @@ Use **Search → Auto-match** for the active polarity or **ASCA+ → Match signi
 | (isomer not resolved) | The atoms are connected this way, but the stereoisomer is open. The pin has no exact structure key. |
 | (tautomer not resolved) | The structures differ only in the position of hydrogens. |
 | Not judged | The ion has no usable spectrum. The reason states what is missing. |
+
+A name without one of these marks can still be the wrong stereoisomer, because MS² doesn't measure stereochemistry.
 
 **Don't trust the percentage blindly.** With the extended library it was about 3 points too high in our test. It was much too high for compounds that only one laboratory has measured. Mixed spectra and very weak signals can add errors. Confirm important names with an authentic standard. The [full test](ANNOTATION_VALIDATION.md#open-world-odds) lists results and limits.
 
@@ -435,8 +437,10 @@ Plot CSV and full analysis CSV serve different questions. For a filtered feature
 
 | Symptom | First check |
 | --- | --- |
-| Open-world odds is missing | Install METIR Studio v0.7.0 or later. |
+| Auto-match, Open-world odds or the File menu is missing | Install METIR Studio v0.7.0 or later. |
 | Open-world odds says Not judged | Link the measured MS² spectra. Check that the spectrum has fragments below the precursor and a fitting ion form. |
+| A download "could not be verified" or reports CERTIFICATE_VERIFY_FAILED | Install METIR Studio v0.7.0 or later. If it still fails, your network may inspect secure traffic. Try another network or ask your IT team. |
+| You need the METIR version | Open **File → Doctor and setup** and read **Runtime**. |
 | Combine is missing | Install METIR Studio v0.5.0 or later. Open both polarities in the same project or use Combine to add a second project. |
 | Pathways is missing | Install METIR Studio v0.4.0 or later. |
 | Blocks, Style or Browse spectra is missing | Install METIR Studio v0.3.0 or later and reopen the project. |

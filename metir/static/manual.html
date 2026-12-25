@@ -35,7 +35,7 @@
 <p>Work from a measured ion to a hypothesis you can check. The examples below use <strong>simulated data</strong>. You can try the complete workflow without opening a private study.</p>
 <p><strong>New here?</strong> Follow <a href="#your-first-session">your first session</a>. For a specific task, jump to <a href="#process-injections">injections</a>, <a href="#import-an-alignment">aligned tables</a>, <a href="#edit-metadata">metadata</a>, <a href="#check-data-quality">QC</a>, <a href="#fit-asca">ASCA+</a>, <a href="#auto-match-molecules">Auto-match</a>, <a href="#combine-rpos-and-rneg">RPOS + RNEG</a>, <a href="#compare-pathways-and-learned-groups">pathways</a>, <a href="#compare-molecular-blocks">molecular blocks</a>, <a href="#inspect-spectra">spectra</a>, <a href="#style-a-plot">plot styling</a> or <a href="#assemble-a-figure">multi-panel figures</a>.</p>
 <blockquote>
-<p>Open <strong>Guide → Illustrated manual</strong> for offline help. METIR Studio v0.7.0 adds Open-world odds, a study manager and Doctor.</p>
+<p>Open <strong>Guide → Illustrated manual</strong> for offline help. METIR Studio v0.7.0 adds Auto-match with Open-world odds, a study manager and Doctor.</p>
 </blockquote>
 <h2 id="your-first-session">Your first session</h2>
 <ol>
@@ -239,8 +239,8 @@
 <h3 id="ask-for-one-confidence-per-ion">Ask for one confidence per ion</h3>
 <p><img loading="lazy" alt="Choosing Open-world odds and comparing a pinned name, a name with an open isomer and an ion that stays unpinned" src="guide-odds.gif" /></p>
 <ol>
-<li>Link the measured MS² spectra first. An ion without a spectrum is <strong>Not judged</strong>.</li>
-<li>Open <strong>Search → Settings</strong> and choose <strong>Open-world odds</strong> under <strong>Identification workflow</strong>. <strong>Min confidence</strong> starts at 0.85. <strong>Strict</strong> asks for 95% and <strong>Exploratory</strong> for 75%.</li>
+<li>Link your MS² spectra on the <strong>SIRIUS</strong> page with <strong>Link RAW or mzML</strong> or <strong>Attach MGF</strong>. Runs processed on the <strong>MZmine</strong> page already include them. The built-in demo has no MS² spectra, so its ions stay <strong>Not judged</strong>.</li>
+<li>Open <strong>Search → Settings</strong> and choose <strong>Open-world odds</strong> under <strong>Identification workflow</strong>. <strong>Min confidence</strong> starts at 0.85. <strong>Strict</strong> sets 0.95 and narrows the mass window to 3 ppm. <strong>Exploratory</strong> sets 0.75 and widens it to 10 ppm. If your instrument is less exact, change <strong>Min confidence</strong> alone.</li>
 <li>Under <strong>Reference libraries</strong>, choose <strong>Download GNPS2 collections</strong> for many more matches. The download is 2.3 GB, once. The library then works offline.</li>
 <li>Save the settings and run <strong>Auto-match</strong>. A name is pinned when its confidence reaches the minimum, at least one fragment supports it and no other check conflicts.</li>
 <li>Select an ion and read <strong>What the odds rest on</strong>. It shows the chance that none of the candidates is correct, the closest reference spectrum and the fragments that the computed pieces explain.</li>
@@ -271,6 +271,7 @@
 </tr>
 </tbody>
 </table>
+<p>A name without one of these marks can still be the wrong stereoisomer, because MS² doesn't measure stereochemistry.</p>
 <p><strong>Don't trust the percentage blindly.</strong> With the extended library it was about 3 points too high in our test. It was much too high for compounds that only one laboratory has measured. Mixed spectra and very weak signals can add errors. Confirm important names with an authentic standard. The full test lists results and limits.</p>
 <h3 id="review-every-feature">Review every feature</h3>
 <p><img loading="lazy" alt="Reviewing synthetic matches, comparing candidate families and pinning an alternative" src="guide-matching.gif" /></p>
@@ -582,12 +583,20 @@
 </thead>
 <tbody>
 <tr>
-<td>Open-world odds is missing</td>
+<td>Auto-match, Open-world odds or the File menu is missing</td>
 <td>Install METIR Studio v0.7.0 or later.</td>
 </tr>
 <tr>
 <td>Open-world odds says Not judged</td>
 <td>Link the measured MS² spectra. Check that the spectrum has fragments below the precursor and a fitting ion form.</td>
+</tr>
+<tr>
+<td>A download "could not be verified" or reports CERTIFICATE_VERIFY_FAILED</td>
+<td>Install METIR Studio v0.7.0 or later. If it still fails, your network may inspect secure traffic. Try another network or ask your IT team.</td>
+</tr>
+<tr>
+<td>You need the METIR version</td>
+<td>Open <strong>File → Doctor and setup</strong> and read <strong>Runtime</strong>.</td>
 </tr>
 <tr>
 <td>Combine is missing</td>

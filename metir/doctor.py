@@ -11,7 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import bundled, catalogs, mist_tool, ms2query_tool, sirius_tool
+from . import __version__, bundled, catalogs, certificates, mist_tool
+from . import ms2query_tool, sirius_tool
 
 # Names here are import names, so this also works in a frozen distribution
 # without requiring pip or the package manager's metadata on the target PC.
@@ -95,7 +96,7 @@ def _runtime():
         "Runtime",
         "Core",
         "ready",
-        f"Python {sys.version.split()[0]}, scientific packages, desktop and embedded mzmine.",
+        f"METIR {__version__}, Python {sys.version.split()[0]}, scientific packages, desktop and embedded mzmine.",
     )
 
 
@@ -335,7 +336,7 @@ def _console_setup(catalog, include_tools):
 
 def check(*, databases=False, all_tools=False):
     """Run the numerical smoke checks even if an optional provider fails."""
-    print("METIR doctor  •  Python", sys.version.split()[0])
+    print(f"METIR {__version__} doctor  •  Python", sys.version.split()[0])
     print("Interpreter", sys.executable)
     errors = []
     catalog = catalogs.Catalog(Path.home() / ".metir")
@@ -348,6 +349,7 @@ def check(*, databases=False, all_tools=False):
             errors.append(label)
             print("[FAIL]", label, exc)
 
+    step("Secure downloads", certificates.check)
     for name in PACKAGES:
         step(
             name,

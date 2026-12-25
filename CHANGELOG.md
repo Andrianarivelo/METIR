@@ -2,8 +2,10 @@
 
 - Add **Open-world odds**, a fourth Auto-match workflow. It states one confidence per ion, keeps "none of these" as a possible answer and scores compounds without a reference spectrum by cutting their structure on the computer. It works offline. See [how it decides](docs/AUTO_MATCH.md#open-world-odds) and [how it was tested](docs/ANNOTATION_VALIDATION.md#open-world-odds).
 - Add an optional **Extended MS²** library for this workflow. METIR downloads 22 public GNPS2 collections and indexes about 570,000 measured spectra.
-- Replace the first weights of Open-world odds. They stated 95% where 91% were right. The new ones were calibrated with every clue about the removed answer taken out. In a separate test 90% of the pins were right. The stated confidence was 91% with GNPS and 93% with the extended library.
+- In a separate test 90% of the pins of Open-world odds were right. The stated confidence was 91% with GNPS and 93% with the extended library.
 - Mark shared names as "(isomer not resolved)" or "(tautomer not resolved)" when Open-world odds can't separate the structures.
+- Include trusted certificates in the app. Database downloads failed on Macs without Python and on some Linux systems.
+- Show the METIR version in Doctor. Keep accents and non-Latin letters in the suggested file name.
 
 # 0.6.0
 
@@ -17,6 +19,7 @@ Source version without installers. Its changes are part of the 0.7.0 downloads.
 - Fit ASCA+ on matrices with undetected peaks: replace gaps with a fraction of each feature's smallest area up to a chosen missing share, or keep complete features only. The dialog counts kept features and filled cells before the run, and Match significant reuses the saved policy. The design check names every factor level and combination with its sample count.
 - Review every ion with confidence grades, feature q flags, chemical families, enlarged structures and evidence-specific advice. Compare the full run in Overview and export manual choices and alternatives.
 
+- Link RAW, mzML or MGF spectra to an existing alignment on the SIRIUS page.
 - Add one-click [Auto-match](docs/AUTO_MATCH.md) and ASCA+ feature screening, local GNPS and HMDB indexes, rodent study references, editable confidence thresholds, structure review and traceable names across plots and exports.
 - Allow injection order to fill missing positions after a biological metadata import. Keep earlier assignments protected during incremental metadata joins.
 

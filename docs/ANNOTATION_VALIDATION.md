@@ -1,6 +1,6 @@
 # Checking the Good annotation rule
 
-METIR 2.0 uses an experimental evidence rule with adjustable screening thresholds. The first two retrospective checks below evaluate different parts of that rule. [Open-world odds](#open-world-odds) uses another rule and has its own test. The unit is a compound connectivity, with one query per unit per analysis. No study data were used for this reference comparison. These analyses do not supply a study-wide false discovery rate or establish that a Good call is a confirmed identification.
+The point-based Auto-match workflows use an experimental evidence rule with adjustable screening thresholds. The first two retrospective checks below evaluate different parts of version 2.0 of that rule. [Open-world odds](#open-world-odds) uses another rule and has its own test. The unit is a compound connectivity, with one query per unit per analysis. No study data were used for this reference comparison. These analyses do not supply a study-wide false discovery rate or establish that a Good call is a confirmed identification.
 
 ## Can MIST discriminate among isomers?
 
@@ -19,8 +19,8 @@ Run `python tools/validate_library.py`. The panel includes 281 GNPS positive con
 
 | Policy | Good / 281 | Coverage, 95% interval | Full-key agreement, 95% interval |
 | --- | ---: | ---: | ---: |
-| 1.2 with MIST enabled | 21 | 7.5% (4.7 to 11.2%) | 21/21 (83.9 to 100%) |
-| 2.0 | 22 | 7.8% (5.0 to 11.6%) | 22/22 (84.6 to 100%) |
+| Auto-match 1.2 with MIST enabled | 21 | 7.5% (4.7 to 11.2%) | 21/21 (83.9 to 100%) |
+| Auto-match 2.0 | 22 | 7.8% (5.0 to 11.6%) | 22/22 (84.6 to 100%) |
 
 The earlier comparison used the scoring and model-evidence modules at revision `6519f70` with MIST enabled on the same anonymized panel. Twenty Good calls overlapped. There was one earlier-only call and two new-only calls. These results do not demonstrate an improvement in precision. The exact two-sided binomial intervals assume independent trials. Families, shared library conditions and possible model training overlap limit interpretation.
 
@@ -32,12 +32,14 @@ This section tests the [Open-world odds](AUTO_MATCH.md#open-world-odds) workflow
 
 ### How the test works
 
-Every spectrum is asked twice. First with the normal candidate list, then with its own structure removed from every database. A pin in the second round is always false. This shows whether a workflow notices that the answer is missing.
+Every spectrum is asked with the normal candidate list. If the databases listed its true structure, it is asked again with that structure removed from every database. A pin in the second round is always false. This shows whether a workflow notices that the answer is missing.
 
 - **Right** is a pin with the correct connectivity. **Wrong** is a pin with another one.
 - **False** is a pin after the listed answer was removed.
 - **Precision** is right / (right + wrong + false).
 - Shared names count as pins for every workflow.
+
+Only high-resolution spectra with at least three fragments were used, one per molecule, laboratory and polarity. The precursor mass was calculated from the true structure with a simulated error (standard deviation 1.5 ppm, at most 4 ppm). Isotope signals of the true formula were simulated for every ion. All workflows received the same inputs.
 
 All copies of a test spectrum were removed from the reference libraries. The extended library also lost every collection that comes from a test laboratory or mixes several laboratories (78,000 spectra). The GNPS library may still hold other spectra from the test laboratories. No test molecule was used for training. The code, the settings and the scoring script were fixed before the test was opened, and it was run once.
 
@@ -81,7 +83,7 @@ These checks were added after the test was opened. They changed no setting.
 | 95 to 100% | 96.4% | 96.2% | 96.5% | 96.2% |
 | All pins | 91.4% | 90.3% | 93.1% | 90.2% |
 
-**With the extended library the confidence was about 3 points too high** (interval 0 to 6). The weakest band is 85 to 90%, where 80% were right. Use a minimum confidence of 0.90 (93% right in this test) or **Strict** (96%) when errors are costly. The weights weren't adjusted afterwards, because a test used for tuning no longer tests anything.
+**With the extended library the confidence was about 3 points too high** (interval 0 to 6). The weakest band is 85 to 90%, where 80% were right. Use a minimum confidence of 0.90 (93% right in this test) or 0.95 (96%) when errors are costly. The test used ±5 ppm. **Strict** also narrows the mass window to 3 ppm. The weights weren't adjusted afterwards, because a test used for tuning no longer tests anything.
 
 **Rare compounds get too much confidence.** This check was added after the test was opened. Of the pins for compounds that only one laboratory in the public data has measured, 9 of 16 were right with the extended library, where 90% was stated. Cross-validation shows the same (40% of 82 pins, stated 91%). For compounds known from three or more laboratories, 91 to 92% were right and 93% was stated.
 
@@ -113,6 +115,7 @@ The other values come from the [FLARE](https://doi.org/10.64898/2026.01.27.70208
 ### Limits
 
 - Public spectra come from pure compounds. Mixed spectra, weak signals and other instruments can give more errors.
+- Masses and isotope signals were simulated. With larger mass errors expect fewer correct pins.
 - The test molecules were new, but their laboratories also supplied training spectra.
 - 13 of 5,745 substances reserved for tests occur in the training data under another tautomeric drawing.
 - Ammonium adducts were right less often than stated in cross-validation (77% against 92%, 65 pins).

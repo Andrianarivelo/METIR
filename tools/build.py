@@ -99,6 +99,8 @@ subprocess.run(
         str(Path(jpype.__file__).resolve().parent.parent / "org.jpype.jar") + ":.",
         "--collect-data",
         "metir",
+        "--collect-data",
+        "certifi",
         # The isolated MIST environment executes this worker as Python source.
         "--add-data",
         str(root / "metir/mist_worker.py") + ":metir",

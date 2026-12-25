@@ -20,7 +20,7 @@ const settingHelp = (() => {
     scope:
       "Current ion uses the feature selected in Explore. Retained uses the processing decisions. The ASCA+ button always uses its selected effect, regardless of this scope.",
     species:
-      "Choose the organism the specimen came from. A matching species increases the weight of published rodent evidence. HMDB searches human candidates for any species.",
+      "Choose the organism the specimen came from. A matching species increases the weight of published rodent evidence. HMDB searches human candidates for any species. Open-world odds does not use the species for its confidence.",
     matrix:
       "Enter the actual sample type, such as plasma or serum. This helps METIR compare your sample with study records and rodent references. Leave it empty if unknown.",
     alpha:
